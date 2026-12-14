@@ -43,7 +43,10 @@ export const TIME_MODES = [
 ];
 
 export function createDayNight({ scene, root = scene, sun, hemi, sky, renderer, bloom, ocean }) {
-  const state = { hour: 9.5, mode: 0, night: 0, sunDir: new THREE.Vector3() };
+  // speed: how fast the auto day runs (sitting under the jamun tree speeds it up); overcast: 0..1 rain clouds
+  const state = { hour: 9.5, mode: 0, night: 0, sunDir: new THREE.Vector3(), speed: 1, overcast: 0 };
+  const GREY = new THREE.Color('#9aa6b4');
+  const GREY_N = new THREE.Color('#1a2232');
 
   // Stars
   const N = 1500;
@@ -85,6 +88,14 @@ export function createDayNight({ scene, root = scene, sun, hemi, sky, renderer, 
   function apply() {
     const s = sample(state.hour);
     state.night = s.night;
+    // rain clouds: a flatter, greyer sky and a weaker sun
+    const oc = state.overcast;
+    if (oc > 0.001) {
+      const grey = GREY.clone().lerp(GREY_N, s.night);
+      for (const k of ['top', 'mid', 'hor', 'fog']) s[k].lerp(grey, oc * (k === 'fog' ? 0.6 : 0.7));
+      s.sunI *= 1 - oc * 0.65;
+      s.env *= 1 - oc * 0.3;
+    }
     skyU.top.value.copy(s.top);
     skyU.mid.value.copy(s.mid);
     skyU.horizon.value.copy(s.hor);
@@ -101,8 +112,8 @@ export function createDayNight({ scene, root = scene, sun, hemi, sky, renderer, 
     scene.fog.color.copy(s.fog);
     renderer.toneMappingExposure = s.exp;
     scene.environmentIntensity = s.env;
-    starMat.opacity = s.night * 0.95;
-    moon.material.opacity = s.night;
+    starMat.opacity = s.night * 0.95 * (1 - oc * 0.9);
+    moon.material.opacity = s.night * (1 - oc * 0.8);
     moon.position.copy(moonDir).multiplyScalar(800);
     if (bloom) {
       bloom.strength = 0.1 + s.night * 0.26;
@@ -119,7 +130,7 @@ export function createDayNight({ scene, root = scene, sun, hemi, sky, renderer, 
 
   function update(dt) {
     const mode = TIME_MODES[state.mode];
-    if (mode.id === 'auto') state.hour = (state.hour + dt * (24 / 480)) % 24; // a full day every 8 minutes
+    if (mode.id === 'auto') state.hour = (state.hour + dt * (24 / 480) * state.speed) % 24; // a full day every 8 minutes
     else {
       const diff = mode.hour - state.hour;
       state.hour += Math.sign(diff) * Math.min(Math.abs(diff), Math.max(Math.abs(diff) * dt * 1.5, dt * 2));
@@ -133,7 +144,7 @@ export function createDayNight({ scene, root = scene, sun, hemi, sky, renderer, 
   }
 
   apply();
-  return { state, update, cycle, label: () => {
+  return { state, update, cycle, moonDir, label: () => {
     const h = Math.floor(state.hour);
     const m = Math.floor((state.hour - h) * 60);
     return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;

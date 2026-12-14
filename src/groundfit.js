@@ -10,7 +10,7 @@ import * as THREE from 'three';
 
 // top-level groups that are not standing on the terrain, or that move
 // (anything that moves is told apart at run time)
-const SKIP = /^(sky|clouds|terrain|ocean|mountains|trees|pond|pollen|smoke)$/;
+const SKIP = /^(sky|clouds|terrain|ocean|mountains|trees|pond|pollen|smoke|activities)$/;
 
 export function snapshotMatrices(root) {
   const snap = new Map();

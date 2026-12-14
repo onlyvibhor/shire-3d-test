@@ -290,6 +290,20 @@ function poseRex(rex, t, speed, mood) {
     open = Math.abs(Math.sin(t * 9)) * 0.8;
     head.rotation.x = 0.35;
   }
+  if (mood === 'sleep') {
+    // crouched low, head down, breathing slowly
+    legs.forEach((l) => {
+      l.hip.rotation.x = -0.55;
+      l.knee.rotation.x = 1.05;
+      l.foot.rotation.x = -0.5;
+    });
+    body.position.y = 2.25 + Math.sin(t * 0.9) * 0.05;
+    body.rotation.set(0.12, 0, 0);
+    head.rotation.set(0.55, 0.15, 0);
+    tail.forEach((s, k) => s.rotation.set(0.08 + k * 0.04, Math.sin(t * 0.3 - k) * 0.04, 0));
+    arms.forEach((a) => (a.rotation.x = 0.5));
+    open = 0.02;
+  }
   jaw.rotation.x = open;
 }
 
@@ -475,8 +489,27 @@ export function buildCreatures(scene, ctx) {
     if (R.calm > 0) R.calm -= dt;
     let want = 0;
     let goal = null;
+    // at night it goes home and sleeps (set by the night events); a running player wakes it
+    if (R.sleepy && R.state === 'roam' && Math.hypot(home.x - root.position.x, home.z - root.position.z) < 3) R.state = 'sleep';
+    if (!R.sleepy && R.state === 'sleep') R.state = 'roam';
     switch (R.state) {
+      case 'sleep':
+        R.target = null;
+        if (outdoors && (pd < 3.2 || (pd < 14 && state.speed > 5.5))) {
+          R.state = 'chase';
+          R.chaseT = 0;
+          R.rampage = false;
+          R.woke = t;
+          sfx('roar', { pos: root.position, range: 90, gap: 2 });
+          ui.toast('<b>🦖 You woke the T-rex!</b> Should have tiptoed. RUN!', 2600);
+        }
+        break;
       case 'roam':
+        if (R.sleepy) {
+          goal = home;
+          want = 2.4;
+          break;
+        }
         if (!R.target || Math.hypot(R.target.x - root.position.x, R.target.z - root.position.z) < 2) {
           R.timer -= dt;
           if (R.timer <= 0) {
@@ -501,10 +534,12 @@ export function buildCreatures(scene, ctx) {
         want = R.rampage ? 7.4 : 6.6;
         const escaped = !outdoors || pd > (R.rampage ? 55 : 34) || (!R.rampage && !inTerritory(px, pz) && pd > 8) || R.chaseT > (R.rampage ? 45 : 20);
         if (escaped) {
+          R.chaseEnd = { t, result: 'escaped', time: R.chaseT };
           R.state = 'return';
           R.calm = 8;
           if (outdoors && pd > 20) ui.toast('<b>Phew.</b> The T-rex gives up and stomps back to the woods.', 2600);
         } else if (pd < 2.9) {
+          R.chaseEnd = { t, result: 'caught', time: R.chaseT };
           if (R.rampage) {
             R.state = 'eat';
             R.timer = 1.6;
@@ -540,8 +575,8 @@ export function buildCreatures(scene, ctx) {
             player.root.visible = true;
             respawn();
           }
-          R.state = R.chaseT > 0 && R.rampage && R.eatenPlayerAt === t ? 'return' : 'return';
-          R.calm = 14;
+          R.state = 'return';
+          R.calm = Math.max(R.calm, 14);
         }
         break;
       case 'return':
@@ -585,7 +620,7 @@ export function buildCreatures(scene, ctx) {
     }
     root.position.y = groundAt(root.position.x, root.position.z);
     root.rotation.y = R.heading;
-    poseRex(rex, t, R.speed, R.state === 'chase' ? 'chase' : R.state === 'roar' ? 'roar' : R.state === 'eat' ? 'eat' : 'calm');
+    poseRex(rex, t, R.speed, R.state === 'chase' ? 'chase' : R.state === 'roar' ? 'roar' : R.state === 'eat' ? 'eat' : R.state === 'sleep' ? 'sleep' : 'calm');
     const stride = Math.floor((t * (1.4 + R.speed * 0.55)) / Math.PI);
     if (R.speed > 1 && stride !== R.lastStride) sfx('stomp', { pos: root.position, range: 70, gap: 0.2 });
     R.lastStride = stride;
@@ -611,5 +646,14 @@ export function buildCreatures(scene, ctx) {
     }
   }
 
-  return { update, rex: rex.root, smoker: smoker.p, state: R, smokerState: S, smokerPos: smoker.pos };
+  // a jamun calms it: a happy munch, then it leaves you alone for a good while
+  function feed() {
+    R.state = 'eat';
+    R.timer = 2.2;
+    R.calm = 90;
+    R.rampage = false;
+    R.push = null;
+    sfx('chomp', { pos: rex.root.position, range: 60, gap: 0.5 });
+  }
+  return { update, feed, home, rex: rex.root, head: rex.head, smoker: smoker.p, state: R, smokerState: S, smokerPos: smoker.pos };
 }

@@ -39,6 +39,7 @@ import { createNav } from './nav.js';
 import { buildGrid, findPath } from './pathfind.js';
 import { createMapView } from './mapview.js';
 import { isTouch, stick, stickKeys, initTouch, goLandscape, resetStick } from './touch.js';
+import { createActivities } from './activities/index.js';
 
 // ---------- Renderer, scene, light ----------
 
@@ -197,6 +198,9 @@ const state = {
   ovDist: 190,
   tourIndex: 0,
   tourT: 0,
+  boost: 1, // a chai makes you quicker for a while
+  carry: false, // carrying a parcel
+  camShot: null, // an activity's camera: { pos, look, k }
 };
 state.pos.y = heightAt(state.pos.x, state.pos.z);
 
@@ -517,12 +521,14 @@ function feedAudio(dt) {
   let dd = Infinity;
   for (const d of village.drones) dd = Math.min(dd, d.position.distanceTo(state.pos));
   A.droneDist = dd;
+  A.rain = acts ? acts.rain : 0;
   updateAudio(A, dt);
 }
 
 // ---------- Input ----------
 
 const keys = new Set();
+let acts = null; // the island's activities, built once the world is up
 let nearThing = null;
 window.addEventListener('keydown', (e) => {
   const k = e.key.toLowerCase();
@@ -539,6 +545,11 @@ window.addEventListener('keydown', (e) => {
       focus.index = (focus.index + (k === 'arrowright' ? 1 : -1) + focus.targets.length) % focus.targets.length;
       showFocus(focus);
     }
+    e.preventDefault();
+    return;
+  }
+  // the island's activities (mini-games, emotes, photo mode) get first go at a key
+  if (acts && state.mode === 'walk' && !e.repeat && acts.onKey(k)) {
     e.preventDefault();
     return;
   }
@@ -592,9 +603,13 @@ initTouch({
       sfx('jump');
     }
   },
-  onBell: () => sfx('bell', { gap: 0.4 }),
+  onBell: () => {
+    sfx('bell', { gap: 0.4 });
+    acts?.bell();
+  },
   onGetOff: () => ride.dismount(),
   onUse: () => {
+    if (acts?.onUse()) return;
     if (nearThing) act(nearThing);
   },
   isRiding: () => ride.active,
@@ -866,7 +881,7 @@ function movePlayer(dt, rawDt = dt) {
     moving = false;
   }
   const running = keys.has('shift') || (stick.active && stickMag > 0.93) || (state.target && !state.indoor && Math.hypot(state.target.x - state.pos.x, state.target.z - state.pos.z) > 18);
-  const want = moving ? (running ? 9 : 4.2 * Math.max(0.35, stickMag)) : 0;
+  const want = (moving ? (running ? 9 : 4.2 * Math.max(0.35, stickMag)) : 0) * (state.indoor ? 1 : state.boost || 1);
   // speeding up follows the (capped) frame step; slowing down follows real time, so letting go
   // stops you just as quickly on a slow device as a fast one
   state.speed = THREE.MathUtils.lerp(state.speed, want, want === 0 && state.speed > want ? 1 - Math.exp(-7 * rawDt) : Math.min(1, dt * 7));
@@ -948,7 +963,7 @@ function movePlayer(dt, rawDt = dt) {
   state.pos.y = ground + state.air;
   player.root.position.copy(state.pos);
   player.root.rotation.y = state.heading;
-  animate(player, state.forcePose && state.speed < 1 ? state.forcePose : state.air > 0.05 ? 'jump' : 'walk', elapsed, state.speed);
+  animate(player, state.forcePose && state.speed < 1 ? state.forcePose : state.air > 0.05 ? 'jump' : state.carry ? 'carry' : 'walk', elapsed, state.speed);
   halo.visible = state.air < 0.05;
   if (state.target) {
     marker.position.set(state.target.x, (state.indoor ? state.indoor.origin.y : walkY(state.target.x, state.target.z)) + 0.05, state.target.z);
@@ -1094,6 +1109,12 @@ function updateCamera(dt, t) {
     desiredPos.fromArray(ft.pos);
     desiredLook.fromArray(ft.look);
     k = 2.2;
+  }
+  // an activity's camera: the jamun-tree time-lapse, the lighthouse panorama, the kite
+  if (state.camShot && state.mode === 'walk') {
+    desiredPos.fromArray(state.camShot.pos);
+    desiredLook.fromArray(state.camShot.look);
+    k = state.camShot.k || 3;
   }
   // a fixed shot, for screenshots and debugging: __shire.state.shot = { pos: [x, y, z], look: [x, y, z] }
   if (state.shot) {
@@ -1577,6 +1598,7 @@ function frame() {
   pond.update(t);
   gallery.update(t, dt, camera, !state.indoor);
   quest.update(t, dt, { pos: state.pos, indoorId: state.indoor?.id || null, mode: state.mode, blocked: ui.modalOpen() });
+  acts?.update(t, dt);
   playerPos.copy(state.pos);
   updateCamera(dt, t);
   feedAudio(dt);
@@ -1598,6 +1620,7 @@ function frame() {
     fitDone();
   }
   composer.render();
+  acts?.afterRender();
   requestAnimationFrame(frame);
 }
 await step('Waking everyone up', 0.95);
@@ -1623,6 +1646,14 @@ await step('Waking everyone up', 0.95);
     o.updateMatrixWorld(true);
   }
 }
+// the island's activities: night events, mini-games, emotes, photo mode and the passport.
+// Built after the signs are seated; their own group is skipped by the ground fit.
+acts = createActivities({
+  state, player, ui, sfx, camera, renderer, canvas, outdoor, keys, scene, LITE, PLACES, PROJECTS, village, rooms, coast, pond, ride, dayNight, quest,
+  elapsed: () => elapsed,
+  ready: () => document.body.classList.contains('is-ready'),
+  isTouch, sitDown, groundAt, walkY, heightAt, POND, BAZAAR, PATHS, colliders, SEA_LEVEL, jettyAt, CONTACT, act, travelTo,
+});
 const fitSnap = snapshotMatrices(outdoor);
 let fitPending = true;
 let fitFrames = 0;
@@ -1636,4 +1667,4 @@ await fitted;
 hideLoader();
 ui.ready();
 
-window.__shire = { places: PLACES, Walker, useFromAfar, act, pathfind: { buildGrid, findPath }, sitDown, elapsed: () => elapsed, keys, nav, mapView, goTo, distToPath, PATHS, fit: () => fitResult, hidden, colliders, gallery, quest, story, ride, audioDebug, state, setMode, travelTo, ui, renderer, scene, dayNight, village, rooms, coast, enterRoom, exitRoom, walkY, groundAt, THREE };
+window.__shire = { acts, places: PLACES, Walker, useFromAfar, act, pathfind: { buildGrid, findPath }, sitDown, elapsed: () => elapsed, keys, nav, mapView, goTo, distToPath, PATHS, fit: () => fitResult, hidden, colliders, gallery, quest, story, ride, audioDebug, state, setMode, travelTo, ui, renderer, scene, dayNight, village, rooms, coast, enterRoom, exitRoom, walkY, groundAt, THREE };

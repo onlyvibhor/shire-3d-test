@@ -636,6 +636,7 @@ function buildHamlet(scene, h, i, ctx) {
   // the department's own scene (its sculpture and the people at work round it) is anchored where
   // the config puts it
   const L = new THREE.Group();
+  L.name = 'landmark:' + h.id;
   L.position.set(C.landmark[0], 0, C.landmark[1]);
   L.rotation.y = C.landmark[2] || 0;
   g.add(L);
@@ -1131,6 +1132,7 @@ function barkTexture() {
 function buildJamun(g, r) {
   const bark = new THREE.MeshStandardMaterial({ map: barkTexture(), roughness: 0.95 });
   const tree = new THREE.Group();
+  tree.name = 'jamun-tree';
   g.add(tree);
   // trunk with flared roots
   const trunk = mesh(new THREE.CylinderGeometry(0.72, 1.15, 5.6, 14), bark, 0, 2.8, 0);

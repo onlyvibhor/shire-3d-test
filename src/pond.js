@@ -270,16 +270,34 @@ export function buildPond(scene, colliders) {
   // the water blocks the way; the ghat steps lead right to its edge
   colliders.push({ x: POND.x, z: POND.z, r: POND.r + 0.2 });
 
-  return {
+  const api = {
+    fish,
+    water: W,
+    // feeding: { x, z, until } draws the koi to that spot for a while
+    lure: null,
     update(t) {
       normal.offset.set(t * 0.012, t * 0.008);
-      for (const { f, tail, r, sp, ph, wob } of fish) {
+      const lure = api.lure && t < api.lure.until ? api.lure : null;
+      for (const k of fish) {
+        const { f, tail, r, sp, ph, wob } = k;
         const a = ph + t * sp;
         const rr = r + Math.sin(t * 0.3 + wob) * 0.6;
-        f.position.set(POND.x + Math.cos(a) * rr, W - 0.004 + Math.sin(t * 0.7 + wob) * 0.012, POND.z + Math.sin(a) * rr);
-        // face along the circle
-        f.rotation.y = Math.atan2(-Math.sin(a) * Math.sign(sp), Math.cos(a) * Math.sign(sp));
-        tail.rotation.y = Math.sin(t * 6 + wob) * 0.35;
+        let x = POND.x + Math.cos(a) * rr;
+        let z = POND.z + Math.sin(a) * rr;
+        // drawn to the food: ease towards it (and back out again after)
+        k.pull = Math.min(1, Math.max(0, (k.pull || 0) + (lure ? 0.012 : -0.006)));
+        if (k.pull > 0 && (lure || k.last)) {
+          const L = lure || k.last;
+          if (lure) k.last = lure;
+          x += (L.x + Math.cos(t * 1.7 + wob) * 0.5 - x) * k.pull;
+          z += (L.z + Math.sin(t * 1.9 + wob) * 0.5 - z) * k.pull;
+        }
+        const px = f.position.x;
+        const pz = f.position.z;
+        f.position.set(x, W - 0.004 + Math.sin(t * 0.7 + wob) * 0.012, z);
+        // face the way it swims
+        if (Math.hypot(x - px, z - pz) > 1e-4) f.rotation.y = Math.atan2(x - px, z - pz);
+        tail.rotation.y = Math.sin(t * (k.pull > 0.3 ? 14 : 6) + wob) * 0.35;
       }
       for (let i = 0; i < pads.length; i++) pads[i].position.y = W + 0.02 + i * 0.002 + Math.sin(t * 0.8 + i) * 0.006;
       for (const { tuft, ph } of reeds) {
@@ -288,4 +306,5 @@ export function buildPond(scene, colliders) {
       }
     },
   };
+  return api;
 }

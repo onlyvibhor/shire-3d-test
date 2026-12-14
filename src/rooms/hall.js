@@ -150,6 +150,7 @@ export function buildHall(origin) {
   hero.position.set(0, 1.28, 13.5);
   g.add(hero);
   room.updaters.push({ update: (t) => (hero.rotation.y = t * 0.3) });
+  room.hero = { trophy: hero, x: 0, z: 13.5, y: 1.28 }; // lifted by the activities (src/activities)
   pendant(room, 0, 13.5, 5.6, { color: '#fff1cf', shade: GOLD_C, r: 0.45 });
   lamp(room, 0, 5, 13.5, '#ffe8bd', 9, 10);
   addThing(room, 0, 15.2, { kind: 'place', id: 'awards', label: 'The Hall of Fame', verb: 'About the hall' });

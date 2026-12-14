@@ -5,7 +5,7 @@ import { FONT, fit, fillFit } from './type.js';
 import { HAMLETS } from './data.js';
 import { groundAt, walkY, rng, distToPath, ROAD_HALF, PATHS, ZONES, coastR, SEA_LEVEL, SURFACE } from './world.js';
 import { hiddenSites } from './hidden.js';
-import { WHITE_METAL, BRUSHED, CHROME, GLASS, DARK as DARK_RAIL, mesh, canvasTexture, glow, mergeStatic, lightPool, solid } from './materials.js';
+import { WHITE_METAL, BRUSHED, CHROME, GLASS, DARK as DARK_RAIL, mesh, canvasTexture, glow, mergeStatic, lightPool, solid, nightGlow } from './materials.js';
 
 // White-metal monoliths, fluted columns and arches lining the roads.
 export function buildMonoliths(world, colliders) {
@@ -284,14 +284,34 @@ export function buildFloatingProps(scene) {
   };
 }
 
+// At dusk the street lamps come on in a wave spreading out from the jamun tree: everything further
+// from the tree than LAMP_WAVE.value metres stays dark (set by the night events, src/activities).
+export const LAMP_WAVE = { value: 1e5 };
+function waveLit(m, how) {
+  m.onBeforeCompile = (sh) => {
+    sh.uniforms.uWave = LAMP_WAVE;
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec2 vLampXZ;')
+      .replace('#include <project_vertex>', '#include <project_vertex>\nvLampXZ = (modelMatrix * vec4(transformed, 1.0)).xz;');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uWave;\nvarying vec2 vLampXZ;');
+    const on = 'float lampOn = 1.0 - smoothstep(uWave - 3.0, uWave, length(vLampXZ));';
+    if (how === 'emissive') sh.fragmentShader = sh.fragmentShader.replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>\n${on}\ntotalEmissiveRadiance *= lampOn;`);
+    else sh.fragmentShader = sh.fragmentShader.replace('#include <dithering_fragment>', `#include <dithering_fragment>\n${on}\ngl_FragColor.a *= lampOn;`);
+  };
+  m.customProgramCacheKey = () => 'lampwave-' + how;
+  return m;
+}
+
 // Street lamps along every road; their heads glow and pool light on the road at night.
 export function buildStreetLamps(world, colliders) {
   const spots = [];
   const group = new THREE.Group();
   const pools = new THREE.Group();
   world.add(group, pools);
-  const head = glow('#fff1c9', 1.6);
-  const poolMat = lightPool('#ffd99a', 0.38);
+  // the lamps get their own materials, so they can come on one by one at dusk (LAMP_WAVE)
+  const head = waveLit(glow('#fff1c9', 1.6).clone(), 'emissive');
+  nightGlow(head);
+  const poolMat = waveLit(lightPool('#ffd99a', 0.38), 'alpha');
   const poolGeo = new THREE.PlaneGeometry(7, 7, 8, 8); // subdivided so it can lie along a slope
   poolGeo.rotateX(-Math.PI / 2);
   for (const [ax, az, bx, bz, half = ROAD_HALF, kind] of PATHS) {
@@ -648,6 +668,7 @@ export function buildCoast(scene, colliders) {
   return {
     jetty: piers[1],
     piers,
+    lighthouse: { x: lx, z: lz, y: ly, a: la, pivot: beamPivot, beam, lamp },
     ferry,
     ferryBoat: F.boat,
     onFerry,

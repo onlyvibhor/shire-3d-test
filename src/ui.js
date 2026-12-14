@@ -171,8 +171,10 @@ export function createUI({ owner, pillars, places, projects, awards, contact, fa
   let quest = null;
   let campaigns = [0, 0];
   let hidden = { n: 0, total: 0, spots: [] };
+  // the island passport: stamps, collections, records and rewards (src/activities)
+  let passport = null;
   const ICON = {
-    places: '🧭', files: '📂', ship: '📁', hidden: '✨', trophy: '🏆',
+    places: '🧭', files: '📂', ship: '📁', hidden: '✨', trophy: '🏆', stamps: '🛂',
   };
   function missionRows() {
     return [
@@ -181,6 +183,7 @@ export function createUI({ owner, pillars, places, projects, awards, contact, fa
       ...(campaigns[1] ? [{ id: 'ship', label: 'Ship the campaigns', n: campaigns[0], total: campaigns[1], tab: 'campaigns' }] : []),
       ...(hidden.total ? [{ id: 'hidden', label: 'Find the hidden places', n: hidden.n, total: hidden.total, tab: 'secrets' }] : []),
       { id: 'trophy', label: 'Find the golden trophies', n: trophies.size, total: awards.length, tab: 'secrets' },
+      ...(passport ? [{ id: 'stamps', label: 'Fill your island passport', n: passport.n(), total: passport.total(), tab: 'passport' }] : []),
     ];
   }
   function renderMissions() {
@@ -201,6 +204,7 @@ export function createUI({ owner, pillars, places, projects, awards, contact, fa
       ['missions', 'Missions', `${rows.filter((r) => r.n >= r.total).length}/${rows.length}`],
       ['campaigns', 'Campaigns', `${campaigns[0]}/${briefs.length}`],
       ['secrets', 'Secrets', `${secretsFound}/${secretsTotal}`],
+      ...(passport ? [['passport', 'Passport', `${passport.n()}/${passport.total()}`]] : []),
     ];
     let body = '';
     if (journalTab === 'missions') {
@@ -221,6 +225,8 @@ export function createUI({ owner, pillars, places, projects, awards, contact, fa
               : `<button class="jbrief__go" data-brief="${b.id}">${b.done ? '✓ Shipped · run it again' : `Take this brief · ${b.stops} stops`}</button>`}
           </li>`)
           .join('')}</ul>`;
+    } else if (journalTab === 'passport' && passport) {
+      body = passport.html();
     } else {
       body = `<h4 class="jh">Hidden places <em>${hidden.n}/${hidden.total}</em></h4>
         <ul class="jlist">${hidden.spots
@@ -237,6 +243,7 @@ export function createUI({ owner, pillars, places, projects, awards, contact, fa
       <div class="jbody">${body}</div>`;
   }
   journalEl.addEventListener('click', (e) => {
+    if (passport?.click && e.target.closest('[data-pp]')) return passport.click(e.target.closest('[data-pp]'), e);
     const t = e.target.closest('[data-tab], [data-go], [data-brief], [data-drop], [data-close]');
     if (!t) return;
     if (t.dataset.close !== undefined) return toggleJournal(false);
@@ -1225,6 +1232,12 @@ export function createUI({ owner, pillars, places, projects, awards, contact, fa
       renderMissions();
     },
     refreshJournal: () => journalEl.classList.contains('is-open') && renderJournal(),
+    setPassport: (p) => {
+      passport = p;
+      renderMissions();
+    },
+    refreshPassport: () => renderMissions(),
+    journalTab: () => (journalEl.classList.contains('is-open') ? journalTab : null),
     onCampaigns: (n, total) => {
       campaigns = [n, total];
       renderMissions();

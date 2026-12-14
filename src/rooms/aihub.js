@@ -136,6 +136,7 @@ export function buildAIHub(origin) {
   coreLabel.position.set(0, 6.4, 0);
   core.add(coreLabel);
   g.add(core);
+  room.core = { group: core, brain, inner, rings, x: 0, z: 4 }; // touched by the activities (src/activities)
   addCollider(room, 0, 4, 2.7);
   room.updaters.push({
     update: (t) => {

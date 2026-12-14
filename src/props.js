@@ -21,7 +21,13 @@ export function imageTexture(src, aspect) {
   tex.anisotropy = 8;
   return (texCache[key] = tex);
 }
-export const screenMat = (src, aspect) => new THREE.MeshBasicMaterial({ map: imageTexture(src, aspect), toneMapped: false });
+// every picture screen, so the night events can brighten them after dark
+export const SCREEN_MATS = new Set();
+export const screenMat = (src, aspect) => {
+  const m = new THREE.MeshBasicMaterial({ map: imageTexture(src, aspect), toneMapped: false });
+  SCREEN_MATS.add(m);
+  return m;
+};
 
 // ---------- Geodesic-style dome ----------
 const FACETED = new THREE.MeshPhysicalMaterial({ color: '#f1f4f7', metalness: 0.5, roughness: 0.25, clearcoat: 1, flatShading: true });

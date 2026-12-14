@@ -125,7 +125,14 @@ export function animateBlend(p, from, to, w, t, speed = 0) {
 export function animate(p, action, t, speed = 0) {
   const r = p.react;
   if (r && r.type === 'wave' && t - r.t0 < 2.4) pose(p, 'wave', t, 0);
+  // joining in with something (the trend dance, a cheer): set by the activities
+  else if (p.join && t < p.join.until && t > p.join.from) pose(p, p.join.pose, t, 0);
   else pose(p, action, t, speed);
+  // stepping aside for a bicycle bell
+  if (p.aside && t < p.aside.until) {
+    const u = (t - p.aside.t0) / (p.aside.until - p.aside.t0);
+    p.parts.hips.position.x += p.aside.dir * 0.85 * Math.min(1, u * 5, (1 - u) * 3);
+  }
   if (p.lookW > 0.01) {
     p.parts.head.rotation.y = THREE.MathUtils.lerp(p.parts.head.rotation.y, p.look, p.lookW);
     p.parts.chest.rotation.y += p.look * 0.25 * p.lookW;

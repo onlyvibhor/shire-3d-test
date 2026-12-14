@@ -292,6 +292,7 @@ export function createRide({ scene, player, state, colliders, npcs, groundAt, wa
       return R.active && R.v > 0.3;
     },
     interact,
+    bike,
     mount,
     dismount,
     bring,

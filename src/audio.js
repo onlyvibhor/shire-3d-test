@@ -324,6 +324,69 @@ const SFX = {
   },
   tick: (o) => burst({ kind: 'white', d: 0.012, v: 0.05, f: 6000, q: 3, dest: o }),
   splash: (o) => burst({ kind: 'white', a: 0.01, d: 0.5, v: 0.2, f: 1800, f2: 600, q: 0.5, dest: o }),
+  // ----- the activities (src/activities) -----
+  // a stone skipping off the water: a short bright plip
+  skip: (o, { n = 0 } = {}) => {
+    tone({ f: 900 + n * 120, f2: 1500 + n * 160, d: 0.07, v: 0.07, dest: o });
+    burst({ kind: 'white', d: 0.06, v: 0.06, f: 3200, q: 2, dest: o });
+  },
+  plop: (o) => {
+    tone({ f: 420, f2: 160, d: 0.16, v: 0.18, dest: o });
+    burst({ kind: 'white', t: now() + 0.03, d: 0.25, v: 0.07, f: 1400, f2: 500, q: 0.7, dest: o });
+  },
+  rustle: (o) => {
+    const t = now();
+    for (let k = 0; k < 5; k++) burst({ kind: 'white', t: t + k * 0.09, a: 0.02, d: 0.14, v: 0.08, f: 3800, q: 0.6, type: 'highpass', dest: o });
+  },
+  collect: (o, { n = 0 } = {}) => [0, 7].forEach((s, i) => tone({ type: 'triangle', f: midi(81 + (n % 5) * 2 + s), t: now() + i * 0.05, d: 0.18, v: 0.06, dest: o })),
+  // a crowd cheering and clapping
+  cheer: (o) => {
+    const t = now();
+    burst({ kind: 'pink', t, a: 0.15, d: 1.6, v: 0.16, f: 1100, q: 0.5, dest: o });
+    burst({ kind: 'pink', t: t + 0.05, a: 0.2, d: 1.3, v: 0.08, f: 2400, q: 0.9, dest: o });
+    for (let k = 0; k < 18; k++) burst({ kind: 'white', t: t + 0.1 + Math.random() * 1.4, d: 0.03, v: 0.06, f: 1800 + Math.random() * 1500, q: 1.5, dest: o });
+  },
+  clap: (o) => {
+    burst({ kind: 'white', d: 0.04, v: 0.28, f: 2200, q: 1.2, dest: o });
+    tone({ f: 260, f2: 150, d: 0.05, v: 0.12, dest: o });
+  },
+  beep: (o, { hi = false } = {}) => tone({ type: 'square', f: hi ? 1320 : 880, d: hi ? 0.5 : 0.14, v: 0.05, dest: o, filter: { f: 3000 } }),
+  // a firework: a rising whistle, then a boom and a crackle
+  launch: (o) => {
+    tone({ f: 600, f2: 2400, a: 0.02, d: 0.9, v: 0.035, dest: o });
+    burst({ kind: 'pink', a: 0.05, d: 0.8, v: 0.06, f: 900, f2: 2600, q: 2, dest: o });
+  },
+  boom: (o) => {
+    const t = now();
+    tone({ f: 70, f2: 35, t, d: 0.7, v: 0.4, dest: o });
+    burst({ kind: 'brown', t, d: 0.9, v: 0.45, f: 300, type: 'lowpass', dest: o });
+    for (let k = 0; k < 14; k++) burst({ kind: 'white', t: t + 0.25 + Math.random() * 0.9, d: 0.025, v: 0.05, f: 5000, q: 2, dest: o });
+  },
+  snore: (o) => {
+    const t = now();
+    burst({ kind: 'brown', t, a: 0.6, d: 0.9, v: 0.5, f: 140, q: 2.5, dest: o });
+    tone({ type: 'sawtooth', f: 52, f2: 46, t, a: 0.6, d: 0.8, v: 0.06, dest: o, filter: { f: 260 } });
+    burst({ kind: 'pink', t: t + 1.6, a: 0.4, d: 0.8, v: 0.06, f: 700, f2: 300, q: 0.6, dest: o });
+  },
+  flap: (o) => {
+    const t = now();
+    for (let k = 0; k < 8; k++) burst({ kind: 'pink', t: t + k * 0.05 + Math.random() * 0.03, a: 0.005, d: 0.05, v: 0.12, f: 700, q: 0.8, dest: o });
+  },
+  whoosh: (o) => burst({ kind: 'pink', a: 0.12, d: 0.45, v: 0.12, f: 400, f2: 2200, q: 0.8, dest: o }),
+  reel: (o) => {
+    const t = now();
+    for (let k = 0; k < 10; k++) burst({ kind: 'white', t: t + k * 0.035, d: 0.012, v: 0.06, f: 5200, q: 4, dest: o });
+  },
+  shutter: (o) => {
+    burst({ kind: 'white', d: 0.02, v: 0.18, f: 4200, q: 1, dest: o });
+    burst({ kind: 'white', t: now() + 0.09, d: 0.03, v: 0.12, f: 2600, q: 1, dest: o });
+  },
+  pop: (o) => tone({ f: 600, f2: 1400, d: 0.06, v: 0.09, dest: o }),
+  thunder: (o) => {
+    const t = now();
+    burst({ kind: 'brown', t, a: 0.08, d: 2.6, v: 0.5, f: 220, type: 'lowpass', dest: o });
+    burst({ kind: 'brown', t: t + 0.3, a: 0.3, d: 2.2, v: 0.3, f: 120, type: 'lowpass', dest: o });
+  },
 };
 
 // play(name, { pos, range, ...args }) — pos makes it positional
@@ -364,6 +427,7 @@ function buildAmbience() {
   amb.leaves = ambLayer('white', 'highpass', 3800, 0.4);
   amb.room = ambLayer('brown', 'lowpass', 180, 0.5);
   amb.tyre = ambLayer('pink', 'bandpass', 500, 0.9);
+  amb.rain = ambLayer('white', 'bandpass', 2600, 0.35);
   amb.buzz = (() => {
     const o = ctx.createOscillator();
     o.type = 'sawtooth';
@@ -634,7 +698,8 @@ export function updateAudio(s, dt) {
   setLevelSmooth(amb.leaves.g, outside ? s.woods * (0.015 + Math.max(0, Math.sin(t * 0.5 + Math.sin(t * 1.3))) * 0.03) : 0, 0.4);
   setLevelSmooth(amb.room.g, s.room ? 0.05 : 0, 0.8);
   setLevelSmooth(amb.buzz.g, outside ? Math.max(0, 1 - s.droneDist / 22) ** 2 * 0.05 : 0, 0.2);
-  setLevelSmooth(amb.crickets.g, outside ? s.night * 0.012 * (0.6 + 0.4 * Math.sin(t * 0.3)) : 0, 0.8);
+  setLevelSmooth(amb.crickets.g, outside ? s.night * 0.012 * (0.6 + 0.4 * Math.sin(t * 0.3)) * (1 - (s.rain || 0)) : 0, 0.8);
+  setLevelSmooth(amb.rain.g, (s.rain || 0) * (outside ? 0.09 : 0.025), 0.6);
   // birds by day, more of them away from the crowds
   if (outside && day > 0.3 && t > env.birdsAt) {
     chirp(Math.random() * 1.6 - 0.8, day * (0.5 + s.woods * 0.5));
