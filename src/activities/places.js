@@ -69,6 +69,8 @@ export function buildPlaces(A) {
     g.add(board);
     g.userData.board = board;
     root.add(g);
+    // walkers and riders steer round the post; you can walk right up to it
+    A.colliders.push({ x, z, r: 0.2, walkers: true });
     // turn the board to face whoever walks up
     out.push(() => {
       if (!A.near(x, z, 30)) return;
@@ -99,6 +101,19 @@ export function buildPlaces(A) {
     ui.refreshPassport();
   }
   A.addJamuns = addJamuns;
+  out.push(() => {
+    const s = shake.step;
+    if (!s) return;
+    const u = Math.min(1, (A.now() - s.t0) / 0.35);
+    if (state.speed > 1 || state.indoor) shake.step = null;
+    else {
+      const e = u * u * (3 - 2 * u);
+      const x = s.x0 + (s.x1 - s.x0) * e;
+      const z = s.z0 + (s.z1 - s.z0) * e;
+      state.pos.set(x, walkY(x, z), z);
+      if (u >= 1) shake.step = null;
+    }
+  });
   A.reg({
     label: 'Shake the jamun tree',
     verb: 'Shake',
@@ -109,7 +124,10 @@ export function buildPlaces(A) {
       if (A.now() - shake.t < 3.5) return;
       shake.t = A.now();
       faceTo(0, 0);
-      A.pose('cheer', 1.4);
+      // step up and put both hands on the trunk
+      const d0 = Math.hypot(state.pos.x, state.pos.z) || 1;
+      if (d0 > 2.42) shake.step = { x0: state.pos.x, z0: state.pos.z, x1: (state.pos.x / d0) * 2.37, z1: (state.pos.z / d0) * 2.37, t0: A.now() };
+      A.pose('push', 1.3, ['cheer', 1.2]);
       sfx('rustle', { pos: v1.set(0, treeY + 6, 0) });
       sfx('rustle', { pos: v1, gap: 0 });
       A.stamp('shake');
@@ -310,6 +328,9 @@ export function buildPlaces(A) {
         faceTo(POND.x, POND.z);
         state.speed = 0;
         A.pose('windup', Infinity);
+        A.hold(stone);
+        stone.position.set(0, -0.3, 0.04);
+        state.camShot = pondShot();
         A.hud.show(skipHud(0), 'skip');
         if (!A.has('skip')) ui.toast('<b>🪨 Skip a stone.</b> Press <kbd>E</kbd> when the meter is in the green.', 3000, { quiet: true });
       },
@@ -358,6 +379,8 @@ export function buildPlaces(A) {
       },
       end(reason) {
         A.unpose();
+        if (stone.parent && stone.parent !== root) A.drop();
+        state.camShot = null;
         A.hud.hide('skip');
         if (phase === 'flying') root.remove(stone);
         void reason;
@@ -365,6 +388,7 @@ export function buildPlaces(A) {
     };
     function release() {
       phase = 'flying';
+      A.drop();
       A.pose('fling', 1.2);
       sfx('whoosh');
       // the sweet spot is near the top, but not right at it
@@ -407,6 +431,12 @@ export function buildPlaces(A) {
       }, hops.reduce((a, h) => a + h.dur, 0) * 1000 + 200);
     }
   }
+  // a camera out over the water's edge, beside you: the frames on the bank would hide you from behind
+  function pondShot() {
+    const fx0 = Math.sin(state.heading);
+    const fz0 = Math.cos(state.heading);
+    return { pos: [state.pos.x + fx0 * 1.4 + fz0 * 3.4, state.pos.y + 2.3, state.pos.z + fz0 * 1.4 - fx0 * 3.4], look: [state.pos.x + fx0 * 2.6, state.pos.y + 0.6, state.pos.z + fz0 * 2.6], k: 3 };
+  }
   function skipHud(p) {
     return `<span class="ah-label">🪨 Power</span><span class="ah-meter"><i style="--p:${p.toFixed(3)}"></i><em style="left:62%;width:30%"></em></span><kbd>E</kbd>`;
   }
@@ -419,7 +449,7 @@ export function buildPlaces(A) {
     z: feedSpot.z,
     fn: () => {
       faceTo(POND.x, POND.z);
-      A.pose('fling', 1);
+      A.pose('fling', 0.6, ['sprinkle', 2.2]);
       sfx('whoosh');
       const lx = feedSpot.x + (POND.x - feedSpot.x) * 0.35;
       const lz = feedSpot.z + (POND.z - feedSpot.z) * 0.35;
@@ -429,6 +459,10 @@ export function buildPlaces(A) {
         sfx('plop', { pos: v2, range: 30 });
       }, 900);
       A.pond.lure = { x: lx, z: lz, until: A.now() + 14 };
+      if (!A.current()) {
+        const shot = (state.camShot = { ...pondShot(), auto: true });
+        setTimeout(() => state.camShot === shot && (state.camShot = null), 4200);
+      }
       setTimeout(() => {
         fx.pop(v2.set(lx, W + 0.8, lz), '🐟 🦆 🐟', { t: 1.8 });
         A.stamp('feed');
@@ -643,9 +677,10 @@ export function buildPlaces(A) {
         const d = turn ? turn * dt * 0.8 : dt * 0.05;
         th += d;
         seat.heading = Math.atan2(Math.cos(th), Math.sin(th));
-        const cx = LH.x - Math.cos(th) * 3.2;
-        const cz = LH.z - Math.sin(th) * 3.2;
-        state.camShot = { pos: [cx, topY + 2.4, cz], look: [LH.x + Math.cos(th) * 60, topY - 3.5, LH.z + Math.sin(th) * 60], k: 3 };
+        // out past the rail, a little to one side and under the roof's eave, looking out to sea
+        const cx = LH.x + Math.cos(th + 0.55) * 2.9;
+        const cz = LH.z + Math.sin(th + 0.55) * 2.9;
+        state.camShot = { pos: [cx, topY + 1.15, cz], look: [LH.x + Math.cos(th - 0.12) * 60, topY - 7, LH.z + Math.sin(th - 0.12) * 60], k: 3 };
         if (A.isNight()) {
           LH.pivot.rotation.y = -th;
           LH.beam.material.opacity = 0.2;

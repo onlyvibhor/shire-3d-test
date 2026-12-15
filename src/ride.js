@@ -215,6 +215,7 @@ export function createRide({ scene, player, state, colliders, npcs, groundAt, wa
       nz = pos.z;
     }
     for (const c of colliders) {
+      if (c.walkers) continue;
       if (c.box) {
         const b = c.box;
         if (nx > b.minX - 0.4 && nx < b.maxX + 0.4 && nz > b.minZ - 0.4 && nz < b.maxZ + 0.4) {

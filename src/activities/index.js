@@ -59,6 +59,57 @@ registerPose('lift', (p, { armR, armL, hips, head, legL, legR }, ph) => {
   hips.position.y = 0.95 + j * 0.06;
   legL.knee.rotation.x = legR.knee.rotation.x = (1 - j) * 0.15;
 }, [1.0, 1.0]);
+// both hands on the trunk, shoving in time
+registerPose('push', (p, { armR, armL, chest, head, hips, legL, legR }, ph) => {
+  const j = Math.max(0, Math.sin(ph * 9));
+  armR.shoulder.rotation.set(-1.45 + j * 0.15, 0, -0.2);
+  armL.shoulder.rotation.set(-1.45 + j * 0.15, 0, 0.2);
+  armR.elbow.rotation.x = armL.elbow.rotation.x = -0.35 - j * 0.35;
+  chest.rotation.x = 0.25 + j * 0.08;
+  head.rotation.x = -0.1;
+  hips.position.y = 0.93;
+  legL.hip.rotation.x = -0.35;
+  legL.knee.rotation.x = 0.45;
+  legR.hip.rotation.x = 0.3;
+}, [0.2, 0.2]);
+// a hand out over the water, shaking out the feed
+registerPose('sprinkle', (p, { armR, armL, chest, head }, ph) => {
+  armR.shoulder.rotation.set(-1.15 + Math.sin(ph * 14) * 0.06, 0, -0.15 + Math.sin(ph * 7) * 0.12);
+  armR.elbow.rotation.x = -0.25;
+  armL.shoulder.rotation.set(-0.5, 0, 0.2);
+  armL.elbow.rotation.x = -1.3;
+  chest.rotation.x = 0.18;
+  head.rotation.x = 0.35;
+}, [0.2, 0.3]);
+// leaning back, pulling the kite string in
+registerPose('kitetug', (p, { armR, armL, chest, head, hips, legL, legR }, ph) => {
+  const j = Math.max(0, Math.sin(ph * 7));
+  armR.shoulder.rotation.set(-0.9 + j * 0.35, 0, -0.1);
+  armL.shoulder.rotation.set(-0.7 + j * 0.3, 0, 0.15);
+  armR.elbow.rotation.x = -0.9 - j * 0.4;
+  armL.elbow.rotation.x = -1.0 - j * 0.4;
+  chest.rotation.x = -0.18 - j * 0.06;
+  head.rotation.x = -0.45;
+  hips.position.y = 0.95;
+  legL.hip.rotation.x = 0.35;
+  legL.knee.rotation.x = 0.3;
+}, [0.2, 0.2]);
+// hands up under something, then letting it go
+registerPose('release', (p, { armR, armL, head }, ph) => {
+  armR.shoulder.rotation.set(-2.7, 0, -0.25);
+  armL.shoulder.rotation.set(-2.7, 0, 0.25);
+  armR.elbow.rotation.x = armL.elbow.rotation.x = -0.3;
+  head.rotation.x = -0.5;
+  void ph;
+}, [0.25, 0.15]);
+// handing something over
+registerPose('handover', (p, { armR, armL, chest, head }) => {
+  armR.shoulder.rotation.set(-1.25, 0, -0.1);
+  armL.shoulder.rotation.set(-1.25, 0, 0.1);
+  armR.elbow.rotation.x = armL.elbow.rotation.x = -0.2;
+  chest.rotation.x = 0.2;
+  head.rotation.x = 0.15;
+}, [0.2, 0.2]);
 registerPose('crouch', (p, { armR, armL, hips, legL, legR, chest, head }) => {
   hips.position.y = 0.62;
   legL.hip.rotation.x = legR.hip.rotation.x = -1.2;
@@ -364,16 +415,20 @@ export function createActivities(ctx) {
   // ---------- quick poses for the player ----------
   let poseUntil = 0;
   let poseName = null;
-  function pose(name, secs = 3) {
+  // `then`: [name, secs] to move on to when this one's done (a shove, then a cheer)
+  let poseNext = null;
+  function pose(name, secs = 3, then = null) {
     if (state.seat) return;
     state.forcePose = name;
     poseName = name;
     poseUntil = secs === Infinity ? Infinity : ctx.elapsed() + secs;
+    poseNext = then;
   }
   function unpose() {
     if (state.forcePose === poseName && !state.seat) state.forcePose = null;
     poseName = null;
     poseUntil = 0;
+    poseNext = null;
   }
   // a prop in the right hand (a phone, a rod, a stone)
   let handProp = null;
@@ -627,7 +682,12 @@ export function createActivities(ctx) {
     const fwdZ = Math.cos(state.heading);
     const v = new THREE.Vector3();
     for (const n of state.indoor ? [] : ctx.village.npcs) {
+      // riders stay on their bikes; they ring back instead
       if (!n.p.root.visible || n.d > 10) continue;
+      if (n.rider) {
+        if (n.d < 8 && Math.random() < 0.5) setTimeout(() => sfx('bell', { gap: 1 }), 350);
+        continue;
+      }
       n.p.root.getWorldPosition(v);
       const dx = v.x - state.pos.x;
       const dz = v.z - state.pos.z;
@@ -724,6 +784,8 @@ export function createActivities(ctx) {
   let syncT = 0;
   let lastPlace = null;
   function update(t, dt) {
+    // a passing camera shot (not a mini-game's own) lets go as soon as you walk off
+    if (state.camShot?.auto && state.speed > 1.5) state.camShot = null;
     fx.update(dt);
     if ((syncT -= dt) <= 0) {
       syncT = 0.2;
@@ -733,7 +795,11 @@ export function createActivities(ctx) {
       if (id && id !== lastPlace) stamp('place:' + id, { quiet: has('place:' + id) || !ctx.ready() });
       lastPlace = id;
     }
-    if (poseUntil && t > poseUntil) unpose();
+    if (poseUntil && t > poseUntil) {
+      const next = poseNext;
+      if (next && state.forcePose === poseName && state.speed < 1) pose(next[0], next[1]);
+      else unpose();
+    }
     // moving off cancels a pose (and anything held for it)
     if (poseName && state.speed > 1.2) {
       unpose();

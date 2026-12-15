@@ -898,6 +898,7 @@ function movePlayer(dt, rawDt = dt) {
   }
   const room = state.indoor;
   for (const c of room ? room.colliders : colliders) {
+    if (c.walkers) continue; // only there to steer the island's walkers and riders
     if (c.box) {
       const b = c.box;
       if (state.pos.x > b.minX - PLAYER_R && state.pos.x < b.maxX + PLAYER_R && state.pos.z > b.minZ - PLAYER_R && state.pos.z < b.maxZ + PLAYER_R) {
@@ -1654,6 +1655,8 @@ acts = createActivities({
   ready: () => document.body.classList.contains('is-ready'),
   isTouch, sitDown, groundAt, walkY, heightAt, POND, BAZAAR, PATHS, colliders, SEA_LEVEL, jettyAt, CONTACT, act, travelTo,
 });
+// the activities brought new props: walkers and riders route round them too
+setSolids(colliders);
 const fitSnap = snapshotMatrices(outdoor);
 let fitPending = true;
 let fitFrames = 0;

@@ -141,6 +141,7 @@ export function buildIsland(A) {
           A.stamp('delivery');
           A.did('delivery');
           A.end('done');
+          A.pose('handover', 1.2, ['cheer', 1.4]);
         } else if (left <= 0) {
           sfx('bump');
           ui.toast('<b>⏰ Too late.</b> The parcel goes back to the counter. Try again?', 2800);
@@ -487,6 +488,7 @@ export function buildIsland(A) {
     let len = 4;
     let up = 0;
     let crashed = false;
+    let tugUntil = 0;
     const hand = new THREE.Vector3();
     return {
       name: 'kite',
@@ -505,6 +507,7 @@ export function buildIsland(A) {
             vel = 0;
             len = 4;
           } else vel += 0.22;
+          tugUntil = A.now() + 0.45;
           sfx('whoosh', { gap: 0.1 });
           return true;
         }
@@ -513,6 +516,9 @@ export function buildIsland(A) {
       },
       update(t, dt) {
         if (A.moving()) return A.end();
+        // lean back and haul on the string while tugging
+        const tug = A.now() < tugUntil || A.held.has('e') || A.held.has(' ') ? 'kitetug' : 'kite';
+        if (state.forcePose !== tug) A.pose(tug, Infinity);
         // face the kite (downwind is behind you: kites fly with their backs to the wind)
         state.heading = Math.atan2(Math.cos(wind.dir), Math.sin(wind.dir));
         player.parts.armR.elbow.getWorldPosition(hand);
@@ -645,7 +651,8 @@ export function buildIsland(A) {
         <p class="gb__note">Your notes stay in this book on this device. Tick the box to send a copy to Vibhor as well; it isn’t shown to other visitors.</p>
         <div class="act-card__row"><button class="btn" type="submit">Sign the book</button></div>
       </form>
-      ${notes.length ? `<h4 class="jh">Your notes</h4><ul class="gb__list">${notes.slice(-5).reverse().map((n) => `<li><p>${A.esc(n.msg)}</p><em>${A.esc(n.name || 'You')} · ${new Date(n.t).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}${n.sent ? ' · sent' : ''}</em></li>`).join('')}</ul>` : ''}`, { color: '#a8432f' });
+      ${notes.length ? `<h4 class="jh">Your notes</h4><ul class="gb__list">${notes.slice(-5).reverse().map((n) => `<li><p>${A.esc(n.msg)}</p><em>${A.esc(n.name || 'You')} · ${new Date(n.t).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}${n.sent ? ' · sent' : ''}</em></li>`).join('')}</ul>` : ''}`, { color: '#a8432f', onClose: () => state.forcePose === 'write' && A.unpose() });
+    A.pose('write', Infinity);
     const f = A.card.box.querySelector('[data-gb]');
     setTimeout(() => f.msg.focus(), 50);
     f.addEventListener('submit', async (e) => {
@@ -664,6 +671,7 @@ export function buildIsland(A) {
       A.S.notes.push(note);
       A.save();
       A.card.close();
+      A.pose('cheer', 1.4);
       sfx('stamp');
       A.stamp('guestbook');
       ui.toast(`<b>✍️ Signed.</b> ${note.sent ? 'A copy is on its way to Vibhor.' : 'It’s in the book.'} Thank you!`, 3000, { priority: 2, kind: 'success' });

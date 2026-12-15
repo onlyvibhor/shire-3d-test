@@ -8,6 +8,7 @@ import { buildSocialStudio, buildBrandShoot, buildLaunchCentre, buildMentorStudi
 import { makePillar } from './pillars.js';
 import { projectPlateTexture, metricTexture, signPlateTexture, FONT, fit, fitWrap, fillFit } from './type.js';
 import { buildTraffic } from './traffic.js';
+import { sfx } from './audio.js';
 import { buildJaipur, makePol, cuspedArchPoints, makeBeliefSign, PINK as JAIPUR_PINK, OCHRE } from './jaipur.js';
 import { ARENAS, P, faceTo, furnishArena, makeExhibitFrame, TOKENS, makeLantern, makeBed, makeBench } from './arena.js';
 import { WHITE_METAL, BRUSHED, CHROME, GLASS, GOLD, WOOD, DARK, MOUND, WINDOW_GLOW, CONCRETE, solid, glow, mesh, canvasTexture, deepMerge, mergeStatic } from './materials.js';
@@ -146,6 +147,24 @@ function detour(a, b, depth = 0) {
   }
   const R = (c.r + BODY) * 1.18 + 0.15;
   const w = [c.x + (nx / n) * R, c.z + (nz / n) * R];
+  // the side of one solid can be inside its neighbour (a row of posts): ease the point out of all of them
+  for (let it = 0; it < 8; it++) {
+    let moved = false;
+    for (const o of solidNear(w[0], w[1])) {
+      const ox = w[0] - o.x;
+      const oz = w[1] - o.z;
+      const od = Math.hypot(ox, oz);
+      const OR = o.r + BODY + 0.08;
+      if (od < OR) {
+        const ux = od > 1e-3 ? ox / od : nx / n;
+        const uz = od > 1e-3 ? oz / od : nz / n;
+        w[0] = o.x + ux * OR;
+        w[1] = o.z + uz * OR;
+        moved = true;
+      }
+    }
+    if (!moved) break;
+  }
   return [...detour(a, w, depth + 1), w, ...detour(w, b, depth + 1)];
 }
 export function setSolids(colliders) {
@@ -160,7 +179,17 @@ export function setSolids(colliders) {
         SOLID.grid.get(k).push(c);
       }
   }
-  for (const w of Walker.all) w.reroute();
+  // called again once later props exist: start each walker from its own route and redo the detours
+  for (const w of Walker.all) {
+    if (w.base) {
+      const next = w.origOf.findIndex((o, k) => k >= w.idx && o >= 0);
+      w.points = w.base;
+      w.idx = next >= 0 ? w.origOf[next] : 0;
+      w.through = null;
+    }
+    w.rerouted = false;
+    w.reroute();
+  }
 }
 
 export class Walker {
@@ -202,14 +231,30 @@ export class Walker {
     const px = playerPos.x - _wp.x;
     const pz = playerPos.z - _wp.z;
     const pd = Math.hypot(px, pz);
-    if (pd < 1.1 && Math.abs(playerPos.y - _wp.y) < 1.5 && Math.sin(root.rotation.y + root.parent.rotation.y) * px + Math.cos(root.rotation.y + root.parent.rotation.y) * pz > 0.2) {
+    // ...but not for ever: after a moment, they go round you
+    if (pd < 1.1 && Math.abs(playerPos.y - _wp.y) < 1.5 && Math.sin(root.rotation.y + root.parent.rotation.y) * px + Math.cos(root.rotation.y + root.parent.rotation.y) * pz > 0.2 && (this.held = (this.held || 0) + dt) < 1.4) {
+      if (this.held < dt * 1.5) this.onHeld?.();
       animate(this.p, this.action === 'walk' || this.action === 'carry' ? 'idle' : this.action, t, 0);
       return;
     }
+    if (pd > 1.6) this.held = 0;
+    // never stuck: no headway towards a point for a while, and they move on to the next one
+    if (d < (this.bestD ?? Infinity) - 0.05) {
+      this.bestD = d;
+      this.stall = 0;
+    } else if ((this.stall = (this.stall || 0) + dt) > 0.9) this.skip = true;
+    if (this.ghost > 0) this.ghost -= dt;
     const step = this.speed * dt;
-    if (d <= step) {
-      root.position.x = tx;
-      root.position.z = tz;
+    if (d <= step || this.skip || (d < 0.9 && this.through?.has(this.idx))) {
+      // wedged in a pocket between solids: squeeze straight through to the next point
+      if (this.skip) this.ghost = 1.2;
+      this.skip = false;
+      this.bestD = Infinity;
+      this.stall = 0;
+      if (d <= step) {
+        root.position.x = tx;
+        root.position.z = tz;
+      }
       this.wait = this.through?.has(this.idx) ? 0 : this.pause;
       if (this.loop) this.idx = (this.idx + 1) % this.points.length;
       else {
@@ -304,6 +349,8 @@ export class Walker {
     });
     // keep the walker heading for the same original point it was going to
     const target = fixed.findIndex((f) => f.orig === this.idx);
+    this.base = this.points;
+    this.origOf = fixed.map((f) => f.orig);
     this.points = local;
     this.idx = Math.max(0, target);
     // only detour points are pass-throughs: no pause there
@@ -311,6 +358,7 @@ export class Walker {
   }
   // never inside a solid: if a step would end inside one, slide out to its edge
   keepOut(root) {
+    if (this.ghost > 0) return;
     if (!SOLID.list.length || root.parent.rotation.y !== 0 || root.parent.position.lengthSq() !== 0) return;
     const p = root.position;
     for (const c of solidNear(p.x, p.z)) {
@@ -2182,6 +2230,8 @@ function buildScooters(scene, ctx) {
     p.mount = sc.userData.mount;
     const w = new Walker(scene, p, route, { loop: true, speed: k < 6 ? 7 : 6, pause: 0.05, heightFn: walkY, action: 'scoot', idle: 'scoot' });
     w.idx = (k * 3 + 3) % route.length;
+    // a toot when you're standing in the road
+    w.onHeld = () => sfx('toot', { pos: p.root.position, range: 25, gap: 3 });
     const [x, z] = route[(k * 3 + 2) % route.length];
     p.root.position.set(x, groundAt(x, z), z);
     const last = new THREE.Vector3().copy(p.root.position);

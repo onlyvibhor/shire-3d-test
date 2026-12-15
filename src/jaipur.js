@@ -1173,6 +1173,7 @@ function buildBicycles(scene, ctx) {
     p.mount = bike.userData.mount;
     const w = new ctx.Walker(scene, p, route, { loop: true, speed: 3.2 + (k % 3) * 0.3, pause: 0.01, heightFn: walkY, action: 'cycle', idle: 'cycle' });
     w.idx = (k * 3 + 1) % route.length;
+    w.onHeld = () => sfx('bell', { pos: p.root.position, range: 25, gap: 3 });
     const [x, z] = route[(k * 3) % route.length];
     p.root.position.set(x, walkY(x, z), z);
     const last = new THREE.Vector3().copy(p.root.position);

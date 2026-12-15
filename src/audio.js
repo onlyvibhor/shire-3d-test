@@ -294,6 +294,11 @@ const SFX = {
     burst({ kind: 'white', d: 0.06, v: 0.3, f: 1200, dest: o });
     tone({ f: 120, f2: 60, t: now() + 0.05, d: 0.2, v: 0.35, dest: o });
   },
+  // a scooter's little two-note toot
+  toot: (o) => [0, 0.16].forEach((dt) => {
+    tone({ type: 'square', f: 520, t: now() + dt, a: 0.01, d: 0.11, v: 0.05, dest: o, filter: { f: 1800 } });
+    tone({ type: 'square', f: 655, t: now() + dt, a: 0.01, d: 0.11, v: 0.035, dest: o, filter: { f: 1800 } });
+  }),
   horn: (o) => {
     const t = now();
     for (const [f, dt] of [[110, 0], [110, 0.9]]) {

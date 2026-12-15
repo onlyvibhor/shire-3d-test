@@ -167,7 +167,7 @@ export function buildNight(A) {
     z: 6.4,
     when: () => night() > 0.55 && !state.indoor,
     fn: () => {
-      A.pose('cheer', 2.2);
+      A.pose('release', 1.1, ['cheer', 1.6]);
       sfx('whoosh');
       lantern(state.pos.x + Math.sin(state.heading) * 0.5, state.pos.y + 1.9, state.pos.z + Math.cos(state.heading) * 0.5);
       // people round the tree join in
