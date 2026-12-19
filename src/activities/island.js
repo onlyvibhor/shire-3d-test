@@ -137,8 +137,9 @@ export function buildIsland(A) {
           sfx('cheer');
           fx.confetti(v1.set(state.pos.x, state.pos.y + 2, state.pos.z), { n: 100 });
           const rec = A.best('delivery', secs);
-          ui.toast(`<b>📦 Delivered to ${A.esc(p.name)}</b> in ${A.fmt(secs)}${rec ? ' · a new record!' : ''}`, 3200, { priority: 2, kind: 'reward' });
+          ui.toast(`<b>📦 Delivered to ${A.esc(p.name)}</b> in ${A.fmt(secs)}${rec ? ' · a new record!' : ''} · <b>+₹40</b> 🪙`, 3200, { priority: 2, kind: 'reward' });
           A.stamp('delivery');
+          A.earn?.(40);
           A.did('delivery');
           A.end('done');
           A.pose('handover', 1.2, ['cheer', 1.4]);

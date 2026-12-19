@@ -217,6 +217,10 @@ export class Walker {
   }
   update(t, dt) {
     const root = this.p.root;
+    if (this.p.halt && t < this.p.halt) {
+      animate(this.p, this.action === 'walk' || this.action === 'carry' ? 'idle' : this.idle, t, 0);
+      return;
+    }
     if (this.p.react && this.p.react.type !== 'wave') {
       animate(this.p, this.idle, t, 0);
       return;

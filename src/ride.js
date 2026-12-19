@@ -279,6 +279,17 @@ export function createRide({ scene, player, state, colliders, npcs, groundAt, wa
     state.air = R.air;
   }
 
+  // move the (parked) bike to a spot and heading: a borrowed bicycle becomes this one for a while
+  function placeAt(x, z, heading) {
+    if (R.active) return;
+    pos.set(x, 0, z);
+    R.heading = heading;
+    R.fallen = null;
+    R.v = 0;
+    park();
+    marker.visible = true;
+  }
+
   return {
     get active() {
       return R.active;
@@ -297,6 +308,10 @@ export function createRide({ scene, player, state, colliders, npcs, groundAt, wa
     mount,
     dismount,
     bring,
+    placeAt,
+    get heading() {
+      return R.heading;
+    },
     update,
     pos,
   };

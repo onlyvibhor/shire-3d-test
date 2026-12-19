@@ -16,6 +16,7 @@ import { createFX } from './fx.js';
 import { buildNight } from './night.js';
 import { buildPlaces } from './places.js';
 import { buildIsland } from './island.js';
+import { buildHands } from './hands.js';
 import './activities.css';
 
 const KEY = 'shire-play';
@@ -164,6 +165,29 @@ const STAMPS = [
   ['trial', '⏱️', 'Set a time-trial record', 'The race signs at the tree'],
   ['daily', '📅', 'Joined the day’s event', 'Something different every day'],
   ['emote', '🕺', 'Struck a pose', 'Press G'],
+  // hands: picking up, throwing, eating, people, bicycles, carts and gardens
+  ['pick', '✋', 'Picked something up', 'Balls, pots, coconuts, crates… press E'],
+  ['throw', '🤾', 'A 25 m throw', 'Hold R to wind up, let go to throw'],
+  ['kick', '⚽', 'Kicked a ball', 'Run into one'],
+  ['bonk', '🎯', 'Bonked someone', 'Throw something at a passer-by (sorry)'],
+  ['catch', '🤾', 'Played catch', 'Throw a ball to someone, catch it three times'],
+  ['smash', '🏺', 'Smashed a clay pot', 'Throw it hard'],
+  ['highfive', '✋', 'Five high fives', 'Walk up to people, press E'],
+  ['gift', '🎁', 'Gave someone a present', 'Hold something, walk up to them, press E'],
+  ['flowers', '💐', 'Gave someone flowers', 'Grow them first'],
+  ['honest', '🪙', 'Paid at a food cart', 'Take something, then pay at the cart'],
+  ['thief', '🏃', 'Got away without paying', 'Outrun a cart vendor'],
+  ['foodie', '😋', 'Tried five foods', 'Samosa, mango, banana, bhutta, jalebi, and what you grow'],
+  ['chilli', '🌶️', 'Ate a green chilli', 'Grow one'],
+  ['bin', '♻️', 'Binned your litter', 'Throw or drop it in a green bin'],
+  ['threepointer', '🏀', 'A three-pointer into the bin', 'From over 4 m away'],
+  ['slip', '🍌', 'Someone slipped on your peel', 'Leave a banana peel where people walk'],
+  ['borrow', '🚲', 'Borrowed a stranger’s bicycle', 'Walk up to a cyclist, press E'],
+  ['parked', '🔓', 'Rode off on a parked bicycle', 'Bike racks by the tree, bazaar, pond and hills'],
+  ['weeds', '🌿', 'Pulled the weeds', 'The community gardens'],
+  ['water', '💧', 'Watered a plot', 'Fetch the can from the tap'],
+  ['gardener', '🧑‍🌾', 'Harvested something you grew', 'Weed, plant, water, wait'],
+  ['market', '🧺', 'Sold your harvest', 'At any food cart'],
 ];
 
 // rewards: unlocked by stamps (or jamuns), worn from the passport
@@ -197,6 +221,11 @@ export function createActivities(ctx) {
     notes: saved.notes || [],
     shots: saved.shots || {},
     day: saved.day || null,
+    coins: saved.coins ?? 100,
+    ate: saved.ate || {},
+    garden: saved.garden || {},
+    hi5: saved.hi5 || 0,
+    rally: saved.rally || 0,
   };
   const save = () => {
     try {
@@ -707,6 +736,7 @@ export function createActivities(ctx) {
   }
   A.bell = bell;
 
+  let placeTouch = null;
   // ---------- touch: a pose button and a camera button ----------
   if (ctx.isTouch) {
     const tb = document.getElementById('touchbar');
@@ -734,19 +764,25 @@ export function createActivities(ctx) {
       const mr = mm && getComputedStyle(mm).display !== 'none' && mm.offsetWidth ? mm.getBoundingClientRect() : null;
       const top = Math.min(bar.top, mr && mr.right > innerWidth - 160 ? mr.top : Infinity);
       const right = innerWidth - bar.right;
-      ['tb-ring', 'tb-photo', 'tb-emote'].forEach((id, k) => {
+      let k = 0;
+      ['tb-ring', 'tb-photo', 'tb-emote', 'tb-drop', 'tb-throw'].forEach((id) => {
         const b = document.getElementById(id);
+        if (!b || b.style.display === 'none') return;
         b.style.right = `${right}px`;
         b.style.bottom = `${innerHeight - top + 10 + k * (b.offsetHeight + 8)}px`;
+        k++;
       });
     };
+    placeTouch = place;
     addEventListener('resize', () => setTimeout(place, 300));
     setTimeout(place, 500);
     setInterval(place, 2000); // the HUD moves as drawers open and close
   }
 
   // ---------- the modules ----------
-  const mods = [buildNight(A), buildPlaces(A), buildIsland(A)];
+  A.paintBike = (color) => (color ? recolourBike(ctx.ride.bike, color) : applyWear());
+  A.placeTouch = () => placeTouch?.();
+  const mods = [buildNight(A), buildPlaces(A), buildIsland(A), buildHands(A)];
 
   // ---------- hooks for main.js ----------
   function onKey(k) {
@@ -778,6 +814,7 @@ export function createActivities(ctx) {
   // the Use button on phones, before the game's own use
   function onUse() {
     if (current?.onKey) return current.onKey('e');
+    for (const m of mods) if (m.onUse?.()) return true;
     return false;
   }
 
@@ -810,7 +847,7 @@ export function createActivities(ctx) {
     // the sparkle trail cosmetic: a few gold sparks behind you while you move
     if (S.wear.trail === 'sparkle' && !state.indoor && state.speed > 1.5) {
       trailAcc += dt * Math.min(40, 10 + state.speed * 3);
-      const p = player.position;
+      const p = state.pos;
       while (trailAcc >= 1) {
         trailAcc -= 1;
         fx.spark(p.x + (Math.random() - 0.5) * 0.5, p.y + 0.2 + Math.random() * 1.1, p.z + (Math.random() - 0.5) * 0.5,

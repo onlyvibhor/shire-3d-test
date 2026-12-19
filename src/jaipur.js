@@ -1113,6 +1113,8 @@ export function makeBicycle(color = '#1f2937') {
   g.traverse((o) => {
     if (o.isMesh) o.castShadow = true;
   });
+  g.userData.color = color;
+  g.userData.bicycle = true;
   let crankAngle = 0;
   g.userData.spin = (d) => {
     for (const w of wheels) w.rotation.x += d / R;

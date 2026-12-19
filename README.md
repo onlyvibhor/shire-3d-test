@@ -55,6 +55,8 @@ pages but restyled as a dark, glassy 3D page. All popups use the same frosted-gl
 - **E** interact, **F** wave, **L** day/night, **O** bird's-eye overview, **T** guided tour, **H** hire-me and contact, **M** objectives, **0–9** fast travel.
 - Add `?lite` to the URL for a lighter mode. Phones get it automatically.
 - **G** emotes (cheer, point, think, coffee, phone, dance; **1–6** to pick), **P** photo mode (**Space** snap, **F** filter, **V** frame), **B** bike bell. On touch screens these are the three small buttons above Use and Jump.
+- Holding something: **R** throw (hold to throw further), **X** put it down, **E** eat it (if it's food). On touch
+  screens, two more buttons appear while your hands are full, and Use eats.
 
 ## Things to do
 
@@ -73,6 +75,20 @@ Journal (**J**), and stamps unlock things to wear: a Jaipur safa, sunglasses, bi
   spots, time trials (the grand tour by bike, the race to the lighthouse, the ferry crossing), a different event each
   day, drizzle with puddles and a rainbow, and the T-rex: it sleeps at night, chases you by day, loves jamuns, and
   its footprints lead somewhere.
+- **With your hands:** pick up balls, coconuts, paper planes, clay pots, crates and the watering can, and throw them.
+  Balls bounce and float, pots smash, a thrown thing knocks people over, and a ball thrown to someone comes back.
+  Run into a ball to kick it.
+- **People:** walk up to anyone for a high five (sometimes they're too quick for you), or give them what you're
+  holding: they eat food, smell flowers, throw a ball back. Ask a cyclist and you can borrow their bicycle (they
+  walk, grumbling). Parked bikes stand in racks round the island; ride off on one. A borrowed bike finds its own
+  way back once you leave it and walk off.
+- **Food carts:** samosas in the bazaar, mangoes and bananas by the tree, bhutta and jalebi by the pond. Take
+  something and pay at the cart, or walk off without paying and the vendor chases you. You start with ₹100 and earn
+  more from parcel runs and by selling what you grow. Eating gives you energy, a sugar rush or (the chilli) steam out
+  of your ears. Bin the wrapper; a banana peel left on the path will have someone over.
+- **Community gardens:** behind the bazaar and past the pond. Pull the weeds, plant the seeds, water them with the
+  can by the tap, and come back as they grow (a stage every 40 s or so, when watered) to harvest tomatoes, carrots,
+  chillies, marigolds and sunflowers. Plots stay as you left them between visits.
 - **The visitors' book** keeps notes on your own device. Tick "Also send it to Vibhor" to send a copy through the
   contact form endpoint; nothing is shown to other visitors.
 
@@ -105,4 +121,4 @@ npm run build    # static site in dist/
 - `src/characters.js`: procedural people, their animations, look-at, and knock-down rag-doll reactions.
 - `src/main.js`: renderer, bloom, camera, controls, interactions.
 - `src/ui.js`: HUD, panels, project modal.
-- `src/activities/`: the things to do. `index.js` (stamps, passport, rewards, emotes, photo mode, the HUD strip and cards), `night.js` (lamps, fireflies, lanterns, fireworks, the moonlit door, the sleeping T-rex, the Night Lab, rain), `places.js` (jamun tree, pond, jetty, lighthouse and the team activities), `island.js` (chai, parcels, pigeons, kites, photo spots, the guestbook, time trials, the daily event), `fx.js` (sparks, confetti, ripples, fireworks).
+- `src/activities/`: the things to do. `index.js` (stamps, passport, rewards, emotes, photo mode, the HUD strip and cards), `night.js` (lamps, fireflies, lanterns, fireworks, the moonlit door, the sleeping T-rex, the Night Lab, rain), `places.js` (jamun tree, pond, jetty, lighthouse and the team activities), `island.js` (chai, parcels, pigeons, kites, photo spots, the guestbook, time trials, the daily event), `hands.js` (picking up, throwing, eating, high fives and gifts, borrowed and parked bicycles, food carts, gardens, litter), `fx.js` (sparks, confetti, ripples, fireworks).

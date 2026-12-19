@@ -1656,6 +1656,7 @@ acts = createActivities({
   elapsed: () => elapsed,
   ready: () => document.body.classList.contains('is-ready'),
   isTouch, sitDown, groundAt, walkY, heightAt, POND, BAZAAR, PATHS, colliders, SEA_LEVEL, jettyAt, CONTACT, act, travelTo,
+  roadDist: distToPath, nearThing: () => nearThing,
 });
 // the activities brought new props: walkers and riders route round them too
 setSolids(colliders);
