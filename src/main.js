@@ -20,7 +20,7 @@ import {
 import { buildMonoliths, buildSkyRail, buildFloatingProps, buildStreetLamps, buildCoast, PIERS } from './landmarks.js';
 import { buildInteriors } from './interiors.js';
 import { createDayNight } from './daynight.js';
-import { buildVillage, playerPos, setSolids, Walker } from './village.js';
+import { buildVillage, playerPos, setSolids, Walker, routeAround } from './village.js';
 import { makePerson, animate, hit } from './characters.js';
 import { createUI } from './ui.js';
 import { placeSignPairs } from './signpairs.js';
@@ -760,6 +760,8 @@ function clearRoute() {
 function goTo(x, z, pending = null) {
   let path = [{ x, z }];
   if (state.indoor) path = findPath(gridFor(state.indoor), state.pos.x, state.pos.z, x, z) || [];
+  // outdoors, round the trees, stalls and statues in the way rather than into them
+  else if (state.mode === 'walk' && !ride.active) path = [...routeAround(state.pos.x, state.pos.z, x, z), { x, z }];
   state.path = path;
   state.pending = pending;
   routeStall = 0;

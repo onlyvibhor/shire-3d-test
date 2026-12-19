@@ -167,6 +167,10 @@ function detour(a, b, depth = 0) {
   }
   return [...detour(a, w, depth + 1), w, ...detour(w, b, depth + 1)];
 }
+// a walk across open ground for the player (click to walk): the waypoints round anything solid in the way
+export function routeAround(ax, az, bx, bz) {
+  return detour([ax, az], [bx, bz]).map(([x, z]) => ({ x, z }));
+}
 export function setSolids(colliders) {
   SOLID.list = colliders.filter((c) => !c.box && c.r > 0.15);
   SOLID.grid.clear();
