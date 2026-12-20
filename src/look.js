@@ -5,6 +5,8 @@ import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { Pass, FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
+import { HAMLETS, LAB } from './data.js';
+import { ZONES } from './world.js';
 
 export const LOOK = (() => {
   const q = new URLSearchParams(location.search).get('look');
@@ -190,7 +192,7 @@ export function restyleSky(keys) {
 export const HEMI_SKY = PINK ? '#ffe4d8' : '#cfe9ff';
 
 // the whole island, once, after it's built
-export function applyLook({ root, renderer, sun, hemi, colliders, terrain, LITE, paths, walkY }) {
+export function applyLook({ root, renderer, sun, hemi, colliders, terrain, LITE, paths, walkY, ocean }) {
   if (!PINK) return null;
   const t0 = performance.now();
   // light: softer shadow edges, and a warm bounce from the ground
@@ -279,9 +281,12 @@ export function applyLook({ root, renderer, sun, hemi, colliders, terrain, LITE,
     o.geometry = rg;
     nb++;
   }
+  const nature = restyleNature(root, ocean);
+  const chhatris = paths ? addChhatris(root, paths, colliders, walkY) : 0;
+  const surf = paintSurfaces(root, terrain);
   const flags = paths ? addBunting(root, paths, colliders, walkY) : 0;
   renderer.shadowMap.needsUpdate = true;
-  return { flags, materials: nm, painted: geos.size + inst.size, boxes: nb, ms: Math.round(performance.now() - t0) };
+  return { flags, chhatris, nature, surf, materials: nm, painted: geos.size + inst.size, boxes: nb, ms: Math.round(performance.now() - t0) };
 }
 
 // darken the ground a little under and round things: a baked stand-in for ambient occlusion
@@ -403,4 +408,296 @@ function addBunting(root, paths, colliders, walkY) {
     root.add(o);
   }
   return flagsPer.length;
+}
+
+// ---------- painted surfaces ----------
+// Hand-painted texture without UVs or images: each surface is patterned in world space, so blocks line
+// up across walls and nothing stretches. Sandstone courses on buildings and walls, laid stones on the
+// roads, painterly mottling on the ground, grain on timber. Fine detail fades out with distance.
+const SURF_GLSL = `
+varying vec3 vLkP; varying vec3 vLkN;
+float lkH( vec3 p ) { p = fract( p * 0.3183099 + 0.1 ); p *= 17.0; return fract( p.x * p.y * p.z * ( p.x + p.y + p.z ) ); }
+float lkN( vec3 x ) {
+  vec3 i = floor( x ); vec3 f = fract( x ); f = f * f * ( 3.0 - 2.0 * f );
+  return mix( mix( mix( lkH( i ), lkH( i + vec3( 1, 0, 0 ) ), f.x ), mix( lkH( i + vec3( 0, 1, 0 ) ), lkH( i + vec3( 1, 1, 0 ) ), f.x ), f.y ),
+              mix( mix( lkH( i + vec3( 0, 0, 1 ) ), lkH( i + vec3( 1, 0, 1 ) ), f.x ), mix( lkH( i + vec3( 0, 1, 1 ) ), lkH( i + vec3( 1, 1, 1 ) ), f.x ), f.y ), f.z );
+}
+float lkF( vec3 p ) { return 0.55 * lkN( p ) + 0.3 * lkN( p * 2.1 ) + 0.15 * lkN( p * 4.3 ); }
+// a running-bond block pattern on a plane: x 0..1 tint factor; returns shade
+float lkBlocks( vec2 uv, vec2 size, float mortar, out vec2 id ) {
+  vec2 q = uv / size;
+  q.x += 0.5 * mod( floor( q.y ), 2.0 );
+  id = floor( q );
+  vec2 f = fract( q );
+  vec2 w = fwidth( q );
+  vec2 m = mortar / size;
+  vec2 e = smoothstep( m, m + w * 1.5, f ) * smoothstep( m, m + w * 1.5, 1.0 - f );
+  float line = e.x * e.y;
+  float far = smoothstep( 0.12, 0.35, max( w.x, w.y ) ); // lines thinner than a pixel: let them go
+  return mix( line, 1.0, far );
+}
+// rangoli: a painted mandala on every plaza floor, in rani pink, marigold, turquoise and cream
+vec3 lkRangoli( vec3 c, vec3 p ) {
+  for ( int i = 0; i < LK_NPLZ; i++ ) {
+    vec3 z = LK_PLZ[ i ];
+    vec2 d = p.xz - z.xy;
+    float r = length( d ) / ( z.z * 0.78 );
+    if ( r > 1.0 ) continue;
+    float a = atan( d.y, d.x );
+    float aa = fwidth( r ) * 1.5;
+    float band = 0.0; vec3 tone = vec3( 0.0 );
+    // outer ring of petals
+    float pet = abs( cos( a * 8.0 ) );
+    float petal = smoothstep( 0.0, aa * 6.0, pet * 0.34 - abs( r - 0.82 ) );
+    // a turquoise ring, a marigold star, a pink core
+    float ring = smoothstep( aa, 0.0, abs( r - 0.62 ) - 0.035 );
+    float star = smoothstep( 0.0, aa * 6.0, ( 0.5 - r ) - 0.16 * ( 1.0 - abs( cos( a * 6.0 ) ) ) ) * step( 0.2, r );
+    float dots = smoothstep( 0.05, 0.03, length( vec2( fract( a * 16.0 / 6.2831853 ) - 0.5, ( r - 0.71 ) * 6.0 ) ) );
+    float core = smoothstep( aa, 0.0, r - 0.18 );
+    c = mix( c, vec3( 0.80, 0.07, 0.20 ), petal * 0.85 );
+    c = mix( c, vec3( 0.03, 0.45, 0.40 ), ring * 0.9 );
+    c = mix( c, vec3( 1.0, 0.36, 0.02 ), star * 0.85 );
+    c = mix( c, vec3( 0.95, 0.88, 0.74 ), dots * 0.9 );
+    c = mix( c, vec3( 0.80, 0.07, 0.20 ), core * 0.85 );
+    c = mix( c, vec3( 1.0, 0.62, 0.05 ), smoothstep( aa, 0.0, r - 0.09 ) * 0.9 );
+  }
+  return c;
+}
+vec3 lkSurface( vec3 col, int kind ) {
+  vec3 p = vLkP; vec3 n = normalize( vLkN ); vec3 an = abs( n );
+  float dist = length( cameraPosition - p );
+  float near = 1.0 - smoothstep( 40.0, 140.0, dist );
+  if ( kind == 1 ) { // masonry
+    vec2 id; float line;
+    if ( an.y > 0.7 ) line = lkBlocks( p.xz, vec2( 0.9, 0.9 ), 0.03, id );
+    else line = lkBlocks( vec2( an.x > an.z ? p.z : p.x, p.y ), vec2( 0.8, 0.36 ), 0.025, id );
+    float tint = 0.93 + 0.12 * lkH( vec3( id, 7.0 ) );
+    float grain = 0.94 + 0.12 * lkF( p * 3.0 );
+    float k = mix( 1.0, tint * grain * mix( 0.72, 1.0, line ), near );
+    k *= 0.93 + 0.07 * lkN( p * 0.45 ); // patchy weathering
+    return col * k;
+  }
+  if ( kind == 2 ) { // laid paving
+    vec2 id;
+    float line = lkBlocks( p.xz, vec2( 1.1, 0.7 ), 0.04, id );
+    float tint = 0.9 + 0.18 * lkH( vec3( id, 3.0 ) );
+    float big = 0.92 + 0.16 * lkF( p * 0.12 );
+    vec3 c = col * big * mix( 1.0, tint * mix( 0.7, 1.0, line ), near );
+    return lkRangoli( c, p );
+  }
+  if ( kind == 3 ) { // ground: painterly mottling, warm and cool patches
+    float big = lkF( p * 0.045 );
+    float mid = lkF( p * 0.32 );
+    vec3 c = col * ( 0.84 + 0.3 * big );
+    c = mix( c, c * vec3( 1.12, 1.04, 0.78 ), smoothstep( 0.55, 0.75, mid ) * 0.5 ); // sunny dry patches
+    c = mix( c, c * vec3( 0.8, 0.92, 1.05 ), smoothstep( 0.45, 0.2, mid ) * 0.4 ); // cool damp patches
+    return c;
+  }
+  if ( kind == 4 ) { // timber grain
+    float axis = an.x > an.z ? p.z : p.x;
+    float g = sin( ( p.y + axis * 0.15 ) * 38.0 + lkN( p * vec3( 0.6, 3.0, 0.6 ) ) * 9.0 );
+    return col * mix( 1.0, 0.92 + 0.08 * g + 0.06 * lkN( p * 6.0 ), near );
+  }
+  return col;
+}
+`;
+function plazaGLSL() {
+  const list = [...HAMLETS.map((h) => [h.x, h.z, 9.4]), [0, 0, 9.2], [LAB.x, LAB.z, 8.4], ...ZONES.map((z) => [z.x, z.z, 12.5])].filter((v) => Number.isFinite(v[0]));
+  return `#define LK_NPLZ ${list.length}\nconst vec3 LK_PLZ[ ${list.length} ] = vec3[]( ${list.map((v) => `vec3( ${v.map((n) => n.toFixed(2)).join(', ')} )`).join(', ')} );\n`;
+}
+function surfaceMaterial(src, kind) {
+  const m = src.clone();
+  m.userData = { ...src.userData, surface: kind };
+  m.onBeforeCompile = (sh) => {
+    sh.vertexShader = 'varying vec3 vLkP; varying vec3 vLkN;\n' + sh.vertexShader.replace(
+      '#include <project_vertex>',
+      `#include <project_vertex>
+      {
+        vec4 lkp = vec4( transformed, 1.0 ); vec3 lkn = objectNormal;
+        #ifdef USE_INSTANCING
+        lkp = instanceMatrix * lkp; lkn = mat3( instanceMatrix ) * lkn;
+        #endif
+        vLkP = ( modelMatrix * lkp ).xyz; vLkN = mat3( modelMatrix ) * lkn;
+      }`,
+    );
+    sh.fragmentShader = plazaGLSL() + SURF_GLSL + sh.fragmentShader.replace(
+      '#include <color_fragment>',
+      `#include <color_fragment>\n diffuseColor.rgb = lkSurface( diffuseColor.rgb, ${kind} );`,
+    );
+  };
+  m.customProgramCacheKey = () => 'lksurf' + kind;
+  return m;
+}
+function paintSurfaces(root, terrain) {
+  const made = new Map();
+  const box = new THREE.Box3();
+  const size = new THREE.Vector3();
+  const count = [0, 0, 0, 0, 0];
+  const pick = (o, m) => {
+    if (o === terrain) return 3;
+    if (/^roads-(spoke|plaza|ring|lane)$/.test(o.name)) return 2;
+    if (!m.isMeshStandardMaterial || m.map || m.userData.noInk || m.transparent) return 0;
+    if (m.emissive && m.emissive.getHex() !== 0 && m.emissiveIntensity > 0) return 0; // glows keep their identity
+    if (m.metalness > 0.3 || m.roughness < 0.3) return 0;
+    if (o.isInstancedMesh || o.isSkinnedMesh) return 0;
+    if (!o.geometry.boundingBox) o.geometry.computeBoundingBox();
+    box.copy(o.geometry.boundingBox).applyMatrix4(o.matrixWorld).getSize(size);
+    const big = Math.max(size.x, size.y, size.z);
+    if (big < 2.2 || Math.min(size.x, size.z) < 0.12) return 0; // people, props and thin panels stay plain
+    m.color.getHSL(hsl, S);
+    if (hsl.h > 0.04 && hsl.h < 0.12 && hsl.s > 0.25 && hsl.l < 0.4) return 4; // timber
+    if (hsl.h > 0.17 && hsl.h < 0.5 && hsl.s > 0.25) return 0; // living green things
+    if (hsl.h < 0.13 || hsl.h > 0.88 || hsl.s < 0.25) return 1; // sandstone, plaster, cream, stone
+    return 0;
+  };
+  root.traverse((o) => {
+    if (!o.isMesh || Array.isArray(o.material)) return;
+    const m = o.material;
+    const kind = pick(o, m);
+    if (!kind) return;
+    const key = m.uuid + kind;
+    if (!made.has(key)) made.set(key, surfaceMaterial(m, kind));
+    o.material = made.get(key);
+    count[kind]++;
+  });
+  return { masonry: count[1], paving: count[2], ground: count[3], timber: count[4], materials: made.size };
+}
+
+// ---------- storybook nature ----------
+// Trees become soft puffy clumps (same footprint and height, so colliders and sign-clearing still
+// hold), poplars become tiered cypresses, the far mountains become rounded mauve hills, and the sea is
+// painted: hard sparkles, drawn ripple lines and banded foam.
+function puffGeo(parts, detail) {
+  const gs = parts.map(([x, y, z, r, sy = 1]) => {
+    const g = new THREE.IcosahedronGeometry(r, detail);
+    g.scale(1, sy, 1);
+    g.translate(x, y, z);
+    return g;
+  });
+  const g = mergeGeometries(gs);
+  g.computeVertexNormals();
+  return g;
+}
+function restyleNature(root, ocean) {
+  let trees = 0;
+  let hills = 0;
+  root.traverse((o) => {
+    if (o.name === 'tree-round') {
+      o.geometry = puffGeo([[0, 3.7, 0, 1.9, 0.9], [1.35, 3.25, 0.35, 1.35, 0.85], [-1.25, 3.35, -0.25, 1.45, 0.85], [0.1, 4.85, -0.15, 1.45, 0.8], [-0.35, 3.15, 1.15, 1.2, 0.85], [0.55, 3.3, -1.15, 1.15, 0.85], [-0.6, 4.4, 0.7, 1.05, 0.8]], 2);
+      o.material.flatShading = false;
+      o.material.roughness = 0.9;
+      o.material.needsUpdate = true;
+      trees += o.count;
+    }
+    if (o.name === 'tree-poplar') {
+      // tiers of a cypress, widest at the bottom
+      o.geometry = puffGeo([[0, 2.6, 0, 1.15, 1.25], [0, 4.0, 0, 1.0, 1.3], [0, 5.3, 0, 0.82, 1.35], [0, 6.5, 0, 0.62, 1.4], [0, 7.4, 0, 0.38, 1.6]], 2);
+      o.material.flatShading = false;
+      o.material.needsUpdate = true;
+      trees += o.count;
+    }
+    if (o.name === 'mountain' && o.geometry.type === 'ConeGeometry') {
+      const { radius: r, height: h } = o.geometry.parameters;
+      const pts = [];
+      for (let i = 0; i <= 14; i++) {
+        const t = i / 14;
+        // a soft bell: broad shoulders, a rounded top
+        pts.push(new THREE.Vector2(r * Math.max(0.001, Math.sin((1 - t) * Math.PI / 2)) ** 0.8, h * (t ** 0.9) - h / 2));
+      }
+      o.geometry = new THREE.LatheGeometry(pts, 24);
+      o.material = HILL;
+      for (const c of [...o.children]) c.visible = false; // the old snow caps
+      hills++;
+    }
+  });
+  if (ocean?.fragmentShader) {
+    let f = ocean.fragmentShader;
+    // calmer long swells (the crossed ones read as a checkerboard from above)
+    f = f.replace('g += vec2(cos(p.x * 0.21 + t * 1.3), 0.0) * 0.20;', 'g += vec2(cos(p.x * 0.21 + p.y * 0.07 + t * 1.3), 0.0) * 0.07;');
+    f = f.replace('g += vec2(0.0, cos(p.y * 0.17 - t * 1.1)) * 0.20;', 'g += vec2(0.0, cos(p.y * 0.17 + p.x * 0.05 - t * 1.1)) * 0.07;');
+    f = f.replace('float spec = pow(max(dot(n, h), 0.0), 220.0) * (1.0 - uNight * 0.8);', 'float spec = step(0.985, max(dot(n, h), 0.0)) * 0.6 * (1.0 - uNight * 0.8);');
+    f = f.replace('col = mix(col, vec3(1.0), clamp(foam, 0.0, 1.0) * 0.8);', `col = mix(col, vec3(1.0), step(0.45, foam) * 0.85);
+        // drawn ripple lines on open water
+        float rw = sin(p.x * 0.16 + p.y * 0.05 + sin(p.y * 0.09 + t * 0.4) * 2.5 + sin(p.x * 0.031) * 3.0 - t * 0.5);
+        float rm = sin(p.y * 0.043 + p.x * 0.021 + sin(p.x * 0.017) * 2.0) * 0.5 + 0.5;
+        float rip = smoothstep(0.93, 0.97, rw) * smoothstep(0.45, 0.85, rm);
+        col = mix(col, vec3(0.95, 1.0, 1.0), rip * 0.3 * (1.0 - shore) * (1.0 - smoothstep(120.0, 420.0, length(cameraPosition.xz - p))));`);
+    ocean.fragmentShader = f;
+    ocean.uniforms.uDeep.value.set('#1a86b8');
+    ocean.uniforms.uShallow.value.set('#56dcd0');
+    ocean.needsUpdate = true;
+  }
+  return { trees, hills };
+}
+const HILL = new THREE.MeshStandardMaterial({ color: '#b596cf', roughness: 1 });
+
+// ---------- chhatris ----------
+// Domed sandstone pavilions flanking the main avenues, in pairs, set back from the road. Each gets a
+// round collider the size of its plinth; spots that would touch a road, a building or anything solid are
+// skipped.
+function addChhatris(root, paths, colliders, walkY) {
+  const spots = [];
+  const segDist = (x, z, [x0, z0, x1, z1]) => {
+    const dx = x1 - x0, dz = z1 - z0;
+    const t = Math.max(0, Math.min(1, ((x - x0) * dx + (z - z0) * dz) / (dx * dx + dz * dz)));
+    return Math.hypot(x - x0 - dx * t, z - z0 - dz * t);
+  };
+  const H = 1.5; // half the plinth
+  const clear = (x, z) =>
+    paths.every((p) => segDist(x, z, p) > p[4] / 2 + H + 0.6) &&
+    !colliders.some((c) => (c.box ? x > c.box.minX - H - 1 && x < c.box.maxX + H + 1 && z > c.box.minZ - H - 1 && z < c.box.maxZ + H + 1 : Math.hypot(c.x - x, c.z - z) < c.r + H + 1)) &&
+    spots.every((s) => Math.hypot(s.x - x, s.z - z) > 8);
+  for (const [x0, z0, x1, z1, w, kind] of paths) {
+    if (kind !== 'spoke') continue;
+    const L = Math.hypot(x1 - x0, z1 - z0);
+    const dx = (x1 - x0) / L, dz = (z1 - z0) / L;
+    for (const d of [34, 46]) {
+      if (d > L - 16) continue;
+      for (const side of [1, -1]) {
+        for (const off of [w / 2 + H + 1.2, w / 2 + H + 2.4]) {
+          const x = x0 + dx * d - dz * off * side;
+          const z = z0 + dz * d + dx * off * side;
+          if (!clear(x, z)) continue;
+          spots.push({ x, z, yaw: Math.atan2(dx, dz) });
+          break;
+        }
+      }
+    }
+  }
+  if (!spots.length) return 0;
+  const parts = {
+    plinth: [new THREE.BoxGeometry(3, 1.4, 3).translate(0, -0.3, 0), new THREE.BoxGeometry(2.6, 0.2, 2.6).translate(0, 0.5, 0)],
+    pillar: [],
+    eave: [new THREE.CylinderGeometry(2.05, 1.7, 0.22, 4, 1).rotateY(Math.PI / 4).translate(0, 3.05, 0), new THREE.BoxGeometry(2.3, 0.35, 2.3).translate(0, 3.32, 0)],
+    dome: [new THREE.SphereGeometry(1.05, 20, 10, 0, Math.PI * 2, 0, Math.PI / 2).scale(1, 1.15, 1).translate(0, 3.5, 0), new THREE.CylinderGeometry(1.08, 1.08, 0.18, 20).translate(0, 3.55, 0)],
+    finial: [new THREE.SphereGeometry(0.16, 10, 8).translate(0, 4.82, 0), new THREE.ConeGeometry(0.06, 0.45, 8).translate(0, 5.12, 0), new THREE.CylinderGeometry(0.05, 0.08, 0.2, 8).translate(0, 4.68, 0)],
+  };
+  for (const [px, pz] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) {
+    parts.pillar.push(new THREE.CylinderGeometry(0.13, 0.16, 2.4, 10).translate(px * 0.95, 1.8, pz * 0.95));
+    parts.pillar.push(new THREE.BoxGeometry(0.42, 0.2, 0.42).translate(px * 0.95, 0.7, pz * 0.95));
+    parts.pillar.push(new THREE.BoxGeometry(0.36, 0.18, 0.36).translate(px * 0.95, 2.92, pz * 0.95));
+  }
+  const mats = {
+    plinth: new THREE.MeshStandardMaterial({ color: '#d98068', roughness: 0.85 }),
+    pillar: new THREE.MeshStandardMaterial({ color: '#f7d9bd', roughness: 0.8 }),
+    eave: new THREE.MeshStandardMaterial({ color: '#e99a7d', roughness: 0.85 }),
+    dome: new THREE.MeshStandardMaterial({ color: '#f6c3a6', roughness: 0.75 }),
+    finial: new THREE.MeshStandardMaterial({ color: '#ffc94a', roughness: 0.4, metalness: 0.5 }),
+  };
+  const m4 = new THREE.Matrix4();
+  const q = new THREE.Quaternion();
+  const one = new THREE.Vector3(1, 1, 1);
+  const up = new THREE.Vector3(0, 1, 0);
+  for (const [k, gs] of Object.entries(parts)) {
+    const im = new THREE.InstancedMesh(mergeGeometries(gs.map((g) => (g.index ? g.toNonIndexed() : g))), mats[k], spots.length);
+    spots.forEach((s, i) => im.setMatrixAt(i, m4.compose(new THREE.Vector3(s.x, walkY(s.x, s.z), s.z), q.setFromAxisAngle(up, s.yaw), one)));
+    im.castShadow = im.receiveShadow = true;
+    im.name = 'chhatri-' + k;
+    im.userData.looked = true;
+    for (const mm of [mats[k]]) mm.userData.looked = true;
+    root.add(im);
+  }
+  // a round collider just inside the plinth's corners: walkers steer round it too
+  for (const s of spots) colliders.push({ x: s.x, z: s.z, r: 2.0 });
+  return spots.length;
 }

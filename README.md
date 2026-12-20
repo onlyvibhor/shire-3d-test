@@ -55,8 +55,9 @@ pages but restyled as a dark, glassy 3D page. All popups use the same frosted-gl
 - **E** interact, **F** wave, **L** day/night, **O** bird's-eye overview, **T** guided tour, **H** hire-me and contact, **M** objectives, **0–9** fast travel.
 - Add `?lite` to the URL for a lighter mode. Phones get it automatically.
 - The island is drawn in an illustrated Pink City style by default: painted light in flat bands with crisp
-  shadows, ink outlines, a storybook colour grade, terracotta roads and buildings, rounded edges and festival
-  bunting. `?look=classic` switches back to the original look; `?look=pink` returns. The choice is remembered.
+  shadows, ink outlines, a storybook colour grade, hand-painted surfaces (sandstone courses on walls, laid
+  stone roads, rangoli mandalas on every plaza, timber grain), puffy painted trees and cypresses, rounded mauve
+  hills, a painted sea, chhatri pavilions along the avenues and festival bunting. `?look=classic` switches back to the original look; `?look=pink` returns. The choice is remembered.
 - **G** emotes (cheer, point, think, coffee, phone, dance; **1–6** to pick), **P** photo mode (**Space** snap, **F** filter, **V** frame), **B** bike bell. On touch screens these are the three small buttons above Use and Jump.
 - Holding something: **R** throw (hold to throw further), **X** put it down, **E** eat it (if it's food). On touch
   screens, two more buttons appear while your hands are full, and Use eats.

@@ -847,6 +847,9 @@ export function buildTrees(scene, colliders) {
     poplarMesh.setMatrixAt(i, m);
     poplarMesh.setColorAt(i, col.set(greens[1 + Math.floor(s.hue * 4)]));
   });
+  trunk.name = 'tree-trunks';
+  roundMesh.name = 'tree-round';
+  poplarMesh.name = 'tree-poplar';
   for (const im of [trunk, roundMesh, poplarMesh]) {
     im.castShadow = true;
     im.receiveShadow = true;
@@ -882,6 +885,7 @@ export function buildMountains(scene) {
     const m = new THREE.Mesh(new THREE.ConeGeometry(rad, h, 8), mat);
     m.position.set(Math.cos(a) * d, h / 2 - 12, Math.sin(a) * d);
     m.rotation.y = r() * 3;
+    m.name = 'mountain';
     scene.add(m);
     if (h > 110) {
       const cap = new THREE.Mesh(new THREE.ConeGeometry(rad * 0.3, h * 0.3, 8), snow);

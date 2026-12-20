@@ -1668,7 +1668,7 @@ acts = createActivities({
 });
 // the Pink City look (?look=pink): recolour and soften everything now that it's all built
 outdoor.updateMatrixWorld(true);
-const lookStats = applyLook({ root: outdoor, renderer, sun, hemi, colliders, terrain, LITE, paths: PATHS, walkY });
+const lookStats = applyLook({ root: outdoor, renderer, sun, hemi, colliders, terrain, LITE, paths: PATHS, walkY, ocean });
 // the activities (and the look's bunting) brought new props: walkers and riders route round them too
 setSolids(colliders);
 const fitSnap = snapshotMatrices(outdoor);
