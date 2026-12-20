@@ -14,7 +14,7 @@ import './theme.css';
 import './mobile.css';
 import { OWNER, PILLARS, CENTER, HAMLETS, DEPARTMENTS, LAB, HOME, FUN, AIHUB, HALL, PROJECTS, AWARDS, ASSETS, NPC_TALK, CONTACT, FAVOURITES, TOOLS, AWARD_LIST, BELIEFS } from './data.js';
 import {
-  buildSky, makeSkyMaterial, buildClouds, buildTerrain, buildGrass, buildLavender, buildFlowers, buildMountains, buildTrees, buildPollen,
+  buildSky, makeSkyMaterial, buildClouds, buildTerrain, buildGrass, buildLavender, buildFlowers, buildMountains, buildTrees, buildStreetPlanting, streetHalf, buildPollen,
   heightAt, groundAt, walkY, POND, PATHS, WORLD_RADIUS, buildOcean, SEA_LEVEL, coastR, onPaving, BAZAAR, distToPath,
 } from './world.js';
 import { buildMonoliths, buildSkyRail, buildFloatingProps, buildStreetLamps, buildCoast, PIERS } from './landmarks.js';
@@ -151,6 +151,7 @@ await step('Growing the woods', 0.3);
 named('mountains', () => buildMountains(outdoor));
 const colliders = [];
 const trees = named('trees', () => buildTrees(outdoor, colliders));
+const streetPlanting = named('street-planting', () => buildStreetPlanting(outdoor, colliders));
 const monoliths = named('monoliths', () => buildMonoliths(outdoor, colliders));
 const updateRail = named('skyrail', () => buildSkyRail(outdoor, colliders));
 const pond = named('pond', () => buildPond(outdoor, colliders));
@@ -317,6 +318,8 @@ declutter(outdoor, clutter);
 // each place's two signs (belief, name), one each side of the road just outside its gate
 placeSignPairs(outdoor, {
   departments: DEPARTMENTS,
+  // beside the avenue's footpaths, not on them
+  spokeHalf: streetHalf('spoke') - 0.2,
   // a department's road runs from its gateway towards the tree: 23 m out from its centre
   deptEntrance: (h) => {
     const g = outdoor.getObjectByName('hamlet:' + h.id);

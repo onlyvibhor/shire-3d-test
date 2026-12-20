@@ -23,8 +23,24 @@ export const PLAN = {
   // places built on an empty corner of the hexagon, this far past the corner
   corners: { ai: ['design', 15], awards: ['product', 14] },
   // half-widths: main spokes from the tree, the ring road between departments, lanes to places
-  roads: { spoke: 2.3, ring: 1.85, lane: 1.35 },
+  roads: { spoke: 2.3, ring: 1.9, lane: 1.35 },
+  // between the plazas the spokes and the ring road open into avenues: a carriageway for scooters and
+  // bicycles in the middle, a planted verge each side (trees in guards, marigolds), then a footpath.
+  // They narrow back to the plain road this far from the tree and from each department, so the
+  // gateways and plazas keep their approach.
+  street: {
+    spoke: { carriage: 2.3, verge: 1.0, foot: 1.7 },
+    ring: { carriage: 1.9, verge: 0.9, foot: 1.5 },
+    fromTree: 19, // clear of the sculptures, fingerposts and boards round the tree
+    fromPlaza: 20, // the ring road
+    fromGate: 24, // the spokes: clear of each department's gateway and its approach lanterns
+  },
 };
+// where people walk and ride across a street of this kind: the middle of the footpath, and a riding
+// line on the left of the carriageway (traffic keeps left)
+export const streetHalf = (kind) => { const s = PLAN.street[kind]; return s.carriage + s.verge + s.foot; };
+export const FOOT = { spoke: PLAN.street.spoke.carriage + PLAN.street.spoke.verge + PLAN.street.spoke.foot / 2, ring: PLAN.street.ring.carriage + PLAN.street.ring.verge + PLAN.street.ring.foot / 2 };
+export const RIDE = { spoke: 1.15, ring: 0.95 };
 
 HAMLETS.forEach((h, i) => {
   const a = -Math.PI / 2 + (i / HAMLETS.length) * Math.PI * 2;
@@ -74,11 +90,30 @@ export const BAZAAR = (() => {
 
 // Every path is [ax, az, bx, bz, halfWidth, kind]: spokes from the tree, the ring road, lanes.
 export const PATHS = [];
+// a road from a to b: plain for `plainA` metres at a's end and `plainB` at b's, an avenue between
+function road(ax, az, bx, bz, kind, plainA, plainB, avenue = true) {
+  const L = Math.hypot(bx - ax, bz - az);
+  const at = (d) => [ax + ((bx - ax) * d) / L, az + ((bz - az) * d) / L];
+  if (!avenue || L - plainA - plainB < 12) {
+    PATHS.push([ax, az, bx, bz, PLAN.roads[kind], kind]);
+    return;
+  }
+  const [p0x, p0z] = at(plainA);
+  const [p1x, p1z] = at(L - plainB);
+  PATHS.push([ax, az, p0x, p0z, PLAN.roads[kind], kind]);
+  const seg = [p0x, p0z, p1x, p1z, streetHalf(kind), kind];
+  seg.street = PLAN.street[kind];
+  PATHS.push(seg);
+  PATHS.push([p1x, p1z, bx, bz, PLAN.roads[kind], kind]);
+}
 HAMLETS.forEach((h, i) => {
   const n = HAMLETS[(i + 1) % HAMLETS.length];
-  PATHS.push([0, 0, h.x, h.z, PLAN.roads.spoke, 'spoke']);
-  PATHS.push([h.x, h.z, n.x, n.z, PLAN.roads.ring, 'ring']);
+  const S = PLAN.street;
+  road(0, 0, h.x, h.z, 'spoke', S.fromTree, S.fromGate);
+  // the ring road between Mentorship and the AI Lab is the bazaar street: it stays a market lane
+  road(h.x, h.z, n.x, n.z, 'ring', S.fromPlaza, S.fromPlaza, i !== 4);
 });
+export const STREETS = PATHS.filter((p) => p.street);
 // Branch paths from the nearest spoke into each inner zone, keeping the centre plaza clear.
 for (const [z, i, r, edge] of [[FUN, 2, 32, 11], [HOME, 5, 32, 11], [LAB, 1, 19, 7.4]]) {
   const a = HAMLETS[i].angle;
@@ -487,8 +522,8 @@ export function buildTerrain(scene) {
   // Roads as real ribbons, so their edges stay crisp at any distance. Three kinds, read at a glance:
   // the spokes from the tree in warm white stone, the ring road a touch greyer, lanes in pale
   // sand. Every road and plaza sits on a slightly wider band of pink Jaipur sandstone: the edge.
-  const ROAD_TONE = { spoke: '#e7e3da', ring: '#dcd9d1', lane: '#e9dfcb', plaza: '#e7e3da' };
-  const byKind = { spoke: [], ring: [], lane: [], plaza: [], edge: [] };
+  const ROAD_TONE = { spoke: '#e7e3da', ring: '#dcd9d1', lane: '#e9dfcb', plaza: '#e7e3da', foot: '#efe6d6', verge: '#6f8f3c', zebra: '#f7f5ef' };
+  const byKind = { spoke: [], ring: [], lane: [], plaza: [], edge: [], foot: [], verge: [], zebra: [] };
   // the ground under a paving vertex, raised by however much the terrain bulges between it and its
   // neighbours: on a crest the terrain's triangles rise above the straight run from one paving
   // vertex to the next, and the grass would show through the road (a plain slope adds nothing)
@@ -500,14 +535,20 @@ export function buildTerrain(scene) {
     }
     return g + Math.min(bulge, 0.1);
   };
-  const ribbon = (ax, az, bx, bz, half, lift) => {
+  const ribbon = (ax, az, bx, bz, half, lift, off = 0) => {
     const len = Math.hypot(bx - ax, bz - az);
     const steps = Math.ceil(len / 0.6); // dense enough to follow the ground between terrain vertices
     const nx = -(bz - az) / len;
     const nz = (bx - ax) / len;
+    ax += nx * off;
+    az += nz * off;
+    bx += nx * off;
+    bz += nz * off;
     const pos = [];
     const idx = [];
-    const across = [-1, -0.5, 0, 0.5, 1]; // several vertices across so the road follows cross-slopes
+    // vertices across every ~0.7 m so the road follows cross-slopes (wide avenue bands included)
+    const nA = Math.max(4, Math.ceil((half * 2) / 0.7));
+    const across = Array.from({ length: nA + 1 }, (_, i) => -1 + (2 * i) / nA);
     const W = across.length;
     for (let k = 0; k <= steps; k++) {
       const t = k / steps;
@@ -531,9 +572,34 @@ export function buildTerrain(scene) {
     g.computeVertexNormals();
     return g;
   };
-  for (const [ax, az, bx, bz, half = ROAD_HALF, kind = 'spoke'] of PATHS) {
-    byKind[kind].push(ribbon(ax, az, bx, bz, half, SURFACE));
-    byKind.edge.push(ribbon(ax, az, bx, bz, half + 0.38, SURFACE - 0.012));
+  for (const seg of PATHS) {
+    const [ax, az, bx, bz, half = ROAD_HALF, kind = 'spoke'] = seg;
+    const st = seg.street;
+    if (!st) {
+      byKind.edge.push(ribbon(ax, az, bx, bz, half + 0.38, SURFACE - 0.012));
+      byKind[kind].push(ribbon(ax, az, bx, bz, half, SURFACE));
+      continue;
+    }
+    // an avenue's sandstone kerb: a strip outside each footpath (a full-width band under ten metres
+    // of paving pokes through on curved ground)
+    for (const side of [-1, 1]) byKind.edge.push(ribbon(ax, az, bx, bz, 0.2, SURFACE - 0.006, side * (half + 0.18)));
+    // an avenue: carriageway, a planted verge each side, footpaths outside
+    byKind[kind].push(ribbon(ax, az, bx, bz, st.carriage, SURFACE));
+    for (const side of [-1, 1]) {
+      byKind.verge.push(ribbon(ax, az, bx, bz, st.verge / 2, SURFACE - 0.004, side * (st.carriage + st.verge / 2)));
+      byKind.foot.push(ribbon(ax, az, bx, bz, st.foot / 2, SURFACE, side * (st.carriage + st.verge + st.foot / 2)));
+    }
+    // a zebra crossing halfway along
+    const L = Math.hypot(bx - ax, bz - az);
+    const ux = (bx - ax) / L;
+    const uz = (bz - az) / L;
+    const mx = (ax + bx) / 2;
+    const mz = (az + bz) / 2;
+    for (let k = -st.carriage + 0.35; k < st.carriage - 0.2; k += 0.7) {
+      const cx = mx - uz * k;
+      const cz = mz + ux * k;
+      byKind.zebra.push(ribbon(cx - ux * 1.2, cz - uz * 1.2, cx + ux * 1.2, cz + uz * 1.2, 0.2, SURFACE + 0.006));
+    }
   }
   // plazas are laid on the ground like the roads: wherever two levelled areas meet, the paving
   // still lies exactly where feet stand
@@ -547,7 +613,7 @@ export function buildTerrain(scene) {
   };
   const plaza = (x, z, rad) => {
     byKind.plaza.push(drape(new THREE.RingGeometry(0.001, rad, 56, Math.ceil(rad / 1.25)), x, z, SURFACE + 0.004));
-    byKind.edge.push(drape(new THREE.RingGeometry(rad - 0.05, rad + 0.45, 56, 1), x, z, SURFACE + 0.002));
+    byKind.edge.push(drape(new THREE.RingGeometry(rad - 0.05, rad + 0.45, 140, 2), x, z, SURFACE + 0.008));
   };
   for (const h of HAMLETS) plaza(h.x, h.z, 9.4, h.y);
   plaza(0, 0, 9.2, heightAt(0, 0));
@@ -557,9 +623,13 @@ export function buildTerrain(scene) {
   for (const [kind, list] of Object.entries(byKind)) {
     if (!list.length) continue;
     const edge = kind === 'edge';
+    // stacking order where ribbons overlap: verge beds and footpaths lowest, then kerbs and plaza
+    // edges, then roads and plazas, zebra on top: where an avenue runs into a plaza (the AI Lab's
+    // sits right beside the Brand avenue) the plaza and its kerb win cleanly
+    const pri = edge ? -1 : kind === 'verge' ? -0.6 : kind === 'foot' ? -0.8 : kind === 'zebra' ? -3 : -2;
     const mat = new THREE.MeshStandardMaterial({
       color: edge ? '#e2b9a6' : ROAD_TONE[kind], roughness: edge ? 0.95 : 0.88,
-      polygonOffset: true, polygonOffsetFactor: edge ? -1 : -2, polygonOffsetUnits: edge ? -1 : -2,
+      polygonOffset: true, polygonOffsetFactor: pri, polygonOffsetUnits: pri,
     });
     const m = new THREE.Mesh(flat(list), mat);
     m.receiveShadow = true;
@@ -1008,4 +1078,128 @@ export function buildOcean(scene) {
   sea.position.y = SEA_LEVEL;
   scene.add(sea);
   return mat;
+}
+
+// ---------- Avenue planting: saplings in brick tree guards and marigold beds along every verge ----------
+// Trees every few metres with small round colliders; gaps where a lane joins and at the zebra crossing
+// so people can cross from footpath to footpath. The beds themselves are low enough to step over.
+export function buildStreetPlanting(scene, colliders) {
+  const r = rng(515);
+  const joins = [...ZONES, LAB].filter((z) => z.laneFrom).map((z) => z.laneFrom);
+  const trees = [];
+  const flowers = [];
+  for (const seg of STREETS) {
+    const [ax, az, bx, bz, , kind] = seg;
+    const st = seg.street;
+    const L = Math.hypot(bx - ax, bz - az);
+    const ux = (bx - ax) / L;
+    const uz = (bz - az) / L;
+    const nx = -uz;
+    const nz = ux;
+    const off = st.carriage + st.verge / 2;
+    const plazas = [[0, 0, 9.2], [LAB.x, LAB.z, 8.4], ...HAMLETS.map((h) => [h.x, h.z, 9.4]), ...ZONES.map((zn) => [zn.x, zn.z, 12.5])];
+    const onPlaza = (x, z) => plazas.some(([px, pz, pr]) => Math.hypot(x - px, z - pz) < pr + 1);
+    const gap = (x, z, d) => Math.abs(d - L / 2) < 2.6 || onPlaza(x, z) || joins.some(([jx, jz]) => Math.hypot(jx - x, jz - z) < off + 3.2);
+    for (const side of [-1, 1]) {
+      for (let d = 3; d < L - 2; d += 6.5) {
+        const x = ax + ux * d + nx * off * side;
+        const z = az + uz * d + nz * off * side;
+        if (gap(x, z, d)) continue;
+        trees.push({ x, z, s: 0.85 + r() * 0.3, rot: r() * 6, hue: r() });
+        colliders.push({ x, z, r: 0.45 });
+      }
+      for (let d = 1; d < L - 1; d += 0.42) {
+        const lat = (r() - 0.5) * (st.verge - 0.35);
+        const x = ax + ux * d + nx * (off + lat) * side;
+        const z = az + uz * d + nz * (off + lat) * side;
+        if (gap(x, z, d) || trees.some((t) => Math.abs(t.x - x) < 0.6 && Math.abs(t.z - z) < 0.6)) continue;
+        flowers.push({ x, z, s: 0.7 + r() * 0.6, c: r() });
+      }
+    }
+  }
+  const trunkGeo = new THREE.CylinderGeometry(0.07, 0.1, 2.6, 6);
+  trunkGeo.translate(0, 1.2, 0);
+  const guardGeo = new THREE.CylinderGeometry(0.36, 0.38, 0.75, 12, 1, true);
+  guardGeo.translate(0, 0.3, 0);
+  const crown = [];
+  for (const [x, y, z, s] of [[0, 2.75, 0, 0.95], [0.55, 2.45, 0.2, 0.62], [-0.5, 2.5, -0.15, 0.66], [0.05, 3.35, -0.1, 0.6]]) {
+    const g = new THREE.IcosahedronGeometry(s, 2);
+    g.translate(x, y, z);
+    crown.push(g);
+  }
+  const crownGeo = mergeGeometries(crown);
+  const n = trees.length;
+  const trunk = new THREE.InstancedMesh(trunkGeo, new THREE.MeshStandardMaterial({ color: '#6e5038' }), n);
+  const guard = new THREE.InstancedMesh(guardGeo, new THREE.MeshStandardMaterial({ color: '#b8553f', roughness: 0.9, side: THREE.DoubleSide }), n);
+  const leaves = new THREE.InstancedMesh(crownGeo, new THREE.MeshStandardMaterial({ roughness: 0.85 }), n);
+  const m = new THREE.Matrix4();
+  const q = new THREE.Quaternion();
+  const up = new THREE.Vector3(0, 1, 0);
+  const col = new THREE.Color();
+  const greens = ['#4fa336', '#5aae3a', '#3f8f2e', '#67b43f'];
+  trees.forEach((t, i) => {
+    const y = groundAt(t.x, t.z) + SURFACE - 0.02;
+    q.setFromAxisAngle(up, t.rot);
+    m.compose(new THREE.Vector3(t.x, y, t.z), q, new THREE.Vector3(t.s, t.s, t.s));
+    trunk.setMatrixAt(i, m);
+    leaves.setMatrixAt(i, m);
+    leaves.setColorAt(i, col.set(greens[Math.floor(t.hue * greens.length)]));
+    m.compose(new THREE.Vector3(t.x, y, t.z), q, new THREE.Vector3(1, 1, 1));
+    guard.setMatrixAt(i, m);
+  });
+  const flowerGeo = new THREE.IcosahedronGeometry(0.13, 0);
+  flowerGeo.translate(0, 0.16, 0);
+  const bloom = new THREE.InstancedMesh(flowerGeo, new THREE.MeshStandardMaterial({ roughness: 0.8 }), flowers.length);
+  const tones = ['#ff8a1c', '#ffb321', '#ff6a1a', '#ffd23a', '#e8457a'];
+  flowers.forEach((f, i) => {
+    m.compose(new THREE.Vector3(f.x, groundAt(f.x, f.z) + SURFACE - 0.02, f.z), q.setFromAxisAngle(up, f.c * 6), new THREE.Vector3(f.s, f.s * 0.8, f.s));
+    bloom.setMatrixAt(i, m);
+    bloom.setColorAt(i, col.set(tones[Math.floor(f.c * tones.length)]));
+  });
+  trunk.name = 'street-trunks';
+  guard.name = 'street-guards';
+  leaves.name = 'street-trees';
+  bloom.name = 'street-marigolds';
+  for (const im of [trunk, guard, leaves, bloom]) {
+    im.castShadow = im !== bloom;
+    im.receiveShadow = true;
+    scene.add(im);
+  }
+  return { trees: n, flowers: flowers.length };
+}
+
+// ---------- Routes along the streets ----------
+// The ring road as one loop, travelling department to department in order. Each mode keeps its own
+// line across the street, to the left of the direction of travel: walkers on the footpath, bicycles
+// at the carriageway's edge, scooters nearer the middle. Close to the plazas, where the avenue
+// narrows back to a plain road, everyone draws in.
+const LINES = { foot: [1.3, FOOT.ring], bike: [1.1, 1.35], scoot: [0.5, 0.55] };
+export function ringPath(mode = 'scoot') {
+  const [near, far] = LINES[mode];
+  const pts = [];
+  const S = PLAN.street;
+  HAMLETS.forEach((h, i) => {
+    const n = HAMLETS[(i + 1) % HAMLETS.length];
+    const avenue = i !== 4; // the bazaar street stays a market lane
+    const L = Math.hypot(n.x - h.x, n.z - h.z);
+    const ux = (n.x - h.x) / L;
+    const uz = (n.z - h.z) / L;
+    pts.push([h.x - Math.cos(h.angle) * 10, h.z - Math.sin(h.angle) * 10]);
+    const ds = avenue ? [14, S.fromPlaza + 2, L / 2, L - S.fromPlaza - 2, L - 14] : [14, L * 0.3, L / 2, L * 0.7, L - 14];
+    for (const d of ds) {
+      const off = avenue && d > S.fromPlaza && d < L - S.fromPlaza ? far : near;
+      pts.push([h.x + ux * d + uz * off, h.z + uz * d - ux * off]);
+    }
+  });
+  return pts;
+}
+// a walker's line out along a spoke: near the road's middle by the tree and the department, out on
+// the footpath (side +1 or -1) along the avenue
+export function spokeFootpath(h, side = 1, from = 11, to = 15) {
+  const ca = Math.cos(h.angle);
+  const sa = Math.sin(h.angle);
+  const R = Math.hypot(h.x, h.z);
+  const S = PLAN.street;
+  const at = (d, off) => [ca * d - sa * off * side, sa * d + ca * off * side];
+  return [at(from, 1.2), at(S.fromTree + 1.5, FOOT.spoke), at(R - S.fromGate - 1.5, FOOT.spoke), at(R - to, 1.2)];
 }

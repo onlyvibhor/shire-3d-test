@@ -1745,7 +1745,8 @@ export function buildHands(A) {
   {
     const g1 = spot(-47, -17.1, 3.6, 2.5);
     makeGarden('bazaar', g1.x, g1.z, Math.atan2(-g1.x, -g1.z));
-    const g2 = spot(A.POND.x - A.POND.r - 9, A.POND.z - 6, 3.6, 3.5);
+    // the whole bed (3.2 m round) clear of the road's edge, avenues included
+    const g2 = spot(A.POND.x - A.POND.r - 9, A.POND.z - 6, 3.6, 6.4);
     makeGarden('pond', g2.x, g2.z, Math.atan2(A.POND.x - g2.x, A.POND.z - g2.z));
   }
   // bike racks: the tree, the bazaar, the pond, Beacon Hill and the Launch Field

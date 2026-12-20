@@ -147,7 +147,7 @@ const BLUSH = new THREE.Color('#f2a58c'); // rose terracotta, for what was white
 const CREAM = new THREE.Color('#f8dcc0'); // warm cream, for light greys
 const STONE = new THREE.Color('#c0705a'); // deep sandstone, for what was grey
 // the roads, by name: Jaipur's pink sandstone paving
-const ROADS = { 'roads-spoke': '#f0ad92', 'roads-plaza': '#f4bfa3', 'roads-ring': '#e59a7e', 'roads-lane': '#f2c2a4', 'road-edges': '#b8604a' };
+const ROADS = { 'roads-spoke': '#e8a184', 'roads-plaza': '#f4bfa3', 'roads-ring': '#df947a', 'roads-lane': '#f2c2a4', 'roads-foot': '#f7d2b4', 'roads-verge': '#5f8a34', 'roads-zebra': '#fff6ea', 'road-edges': '#b8604a' };
 const hsl = { h: 0, s: 0, l: 0 };
 const tmp = new THREE.Color();
 
@@ -341,15 +341,17 @@ const FLAG_COLOURS = ['#e8457a', '#ff9f1c', '#1fb5a8', '#fff4e0', '#ffcf3a', '#7
 function addBunting(root, paths, colliders, walkY) {
   const strings = [];
   const clear = (x, z) => !colliders.some((c) => (c.box ? x > c.box.minX - 0.6 && x < c.box.maxX + 0.6 && z > c.box.minZ - 0.6 && z < c.box.maxZ + 0.6 : Math.hypot(c.x - x, c.z - z) < c.r + 0.6));
-  for (const [x0, z0, x1, z1, w, kind] of paths) {
+  for (const seg of paths) {
+    const [x0, z0, x1, z1, w, kind] = seg;
     if (kind !== 'spoke' && kind !== 'ring') continue;
     const L = Math.hypot(x1 - x0, z1 - z0);
     const dx = (x1 - x0) / L;
     const dz = (z1 - z0) / L;
-    const off = w / 2 + 0.75;
-    const at = kind === 'spoke' ? [15, 25] : [L / 2];
+    // strung from just outside the footpaths on the avenues; across the plain roads elsewhere
+    const off = w + 0.75;
+    const at = seg.street ? [L * 0.25, L * 0.75] : [L / 2];
     for (const d of at) {
-      if (d < 12 || d > L - 12) continue;
+      if (!seg.street && (d < 12 || d > L - 12)) continue;
       const cx = x0 + dx * d;
       const cz = z0 + dz * d;
       const a = { x: cx - dz * off, z: cz + dx * off };
@@ -535,7 +537,8 @@ function paintSurfaces(root, terrain) {
   const count = [0, 0, 0, 0, 0];
   const pick = (o, m) => {
     if (o === terrain) return 3;
-    if (/^roads-(spoke|plaza|ring|lane)$/.test(o.name)) return 2;
+    if (/^roads-(spoke|plaza|ring|lane|foot)$/.test(o.name)) return 2;
+    if (o.name === 'roads-verge') return 3;
     if (!m.isMeshStandardMaterial || m.map || m.userData.noInk || m.transparent) return 0;
     if (m.emissive && m.emissive.getHex() !== 0 && m.emissiveIntensity > 0) return 0; // glows keep their identity
     if (m.metalness > 0.3 || m.roughness < 0.3) return 0;
@@ -644,17 +647,17 @@ function addChhatris(root, paths, colliders, walkY) {
   };
   const H = 1.5; // half the plinth
   const clear = (x, z) =>
-    paths.every((p) => segDist(x, z, p) > p[4] / 2 + H + 0.6) &&
+    paths.every((p) => segDist(x, z, p) > p[4] + H + 0.6) &&
     !colliders.some((c) => (c.box ? x > c.box.minX - H - 1 && x < c.box.maxX + H + 1 && z > c.box.minZ - H - 1 && z < c.box.maxZ + H + 1 : Math.hypot(c.x - x, c.z - z) < c.r + H + 1)) &&
     spots.every((s) => Math.hypot(s.x - x, s.z - z) > 8);
-  for (const [x0, z0, x1, z1, w, kind] of paths) {
-    if (kind !== 'spoke') continue;
+  for (const seg of paths) {
+    const [x0, z0, x1, z1, w, kind] = seg;
+    if (kind !== 'spoke' || !seg.street) continue;
     const L = Math.hypot(x1 - x0, z1 - z0);
     const dx = (x1 - x0) / L, dz = (z1 - z0) / L;
-    for (const d of [34, 46]) {
-      if (d > L - 16) continue;
+    for (const d of [L * 0.35, L * 0.8]) {
       for (const side of [1, -1]) {
-        for (const off of [w / 2 + H + 1.2, w / 2 + H + 2.4]) {
+        for (const off of [w + H + 1.0, w + H + 2.2]) {
           const x = x0 + dx * d - dz * off * side;
           const z = z0 + dz * d + dx * off * side;
           if (!clear(x, z)) continue;

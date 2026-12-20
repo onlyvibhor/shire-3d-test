@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { HAMLETS } from './data.js';
-import { groundAt, walkY, rng, coastR, JANTAR, BAZAAR } from './world.js';
+import { groundAt, walkY, rng, coastR, JANTAR, BAZAAR, ringPath } from './world.js';
 import { solid, mesh, canvasTexture, deepMerge, WHITE_METAL, DARK, WOOD } from './materials.js';
 import { FONT, fit, fitWrap, wrap } from './type.js';
 import { makePerson, animate } from './characters.js';
@@ -1150,13 +1150,8 @@ function buildBicycles(scene, ctx) {
       scene.add(b);
     }
   });
-  // riders doing the ring road, the slow way
-  const ring = [];
-  HAMLETS.forEach((h, i) => {
-    const n = HAMLETS[(i + 1) % HAMLETS.length];
-    for (const u of [0.25, 0.5, 0.75]) ring.push([h.x + (n.x - h.x) * u, h.z + (n.z - h.z) * u]);
-    ring.push([h.x - Math.cos(h.angle) * 12, h.z - Math.sin(h.angle) * 12]);
-  });
+  // riders doing the ring road, the slow way, at the carriageway's edge
+  const ring = ringPath('bike');
   // seven on the ring road, three more out and back along the spokes from the tree
   const spoke = (h, lane = 1.3) => {
     const ca = Math.cos(h.angle);
@@ -1174,9 +1169,9 @@ function buildBicycles(scene, ctx) {
     p.root.add(bike);
     p.mount = bike.userData.mount;
     const w = new ctx.Walker(scene, p, route, { loop: true, speed: 3.2 + (k % 3) * 0.3, pause: 0.01, heightFn: walkY, action: 'cycle', idle: 'cycle' });
-    w.idx = (k * 3 + 1) % route.length;
+    w.idx = ((k < 7 ? k * 5 : k * 3) + 1) % route.length;
     w.onHeld = () => sfx('bell', { pos: p.root.position, range: 25, gap: 3 });
-    const [x, z] = route[(k * 3) % route.length];
+    const [x, z] = route[(k < 7 ? k * 5 : k * 3) % route.length];
     p.root.position.set(x, walkY(x, z), z);
     const last = new THREE.Vector3().copy(p.root.position);
     ctx.updaters.push(w, {

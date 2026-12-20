@@ -2,7 +2,7 @@
 // and the chatter overhead: envelopes, likes, messages and posts flying from hamlet to hamlet.
 import * as THREE from 'three';
 import { HAMLETS } from './data.js';
-import { walkY, rng } from './world.js';
+import { walkY, rng, FOOT, PLAN } from './world.js';
 import { canvasTexture } from './materials.js';
 import { makePerson, giveProp } from './characters.js';
 import { playerPos } from './village.js';
@@ -178,19 +178,29 @@ const ERRANDS = {
 function routeBetween(a, b, lane) {
   const pts = [];
   const along = (h, d, off) => [h.x - Math.cos(h.angle) * d + Math.sin(h.angle) * off, h.z - Math.sin(h.angle) * d - Math.cos(h.angle) * off];
-  const gap = Math.abs(HAMLETS.indexOf(a) - HAMLETS.indexOf(b));
+  const ia = HAMLETS.indexOf(a);
+  const ib = HAMLETS.indexOf(b);
+  const gap = Math.abs(ia - ib);
   const adjacent = gap === 1 || gap === HAMLETS.length - 1;
+  // on an avenue, people walk on the footpath on their side (a pair keeps a little apart)
+  const foot = (kind) => Math.sign(lane) * (FOOT[kind] + (Math.abs(lane) - 0.95) * 0.4);
+  const S = PLAN.street;
   if (adjacent) {
-    // the ring road between neighbours
-    for (const u of [0.18, 0.5, 0.82]) {
-      const x = a.x + (b.x - a.x) * u;
-      const z = a.z + (b.z - a.z) * u;
-      const L = Math.hypot(b.x - a.x, b.z - a.z);
-      pts.push([x + (-(b.z - a.z) / L) * lane, z + ((b.x - a.x) / L) * lane]);
+    // the ring road between neighbours (the bazaar stretch stays a market lane)
+    const avenue = Math.min(ia, ib) !== 4 || Math.max(ia, ib) !== 5;
+    const L = Math.hypot(b.x - a.x, b.z - a.z);
+    const nx = -(b.z - a.z) / L;
+    const nz = (b.x - a.x) / L;
+    const ds = avenue ? [0.18 * L, S.fromPlaza + 2, L / 2, L - S.fromPlaza - 2, 0.82 * L] : [0.18 * L, L / 2, 0.82 * L];
+    for (const d of ds) {
+      const off = avenue && d > S.fromPlaza && d < L - S.fromPlaza ? foot('ring') : lane;
+      pts.push([a.x + ((b.x - a.x) * d) / L + nx * off, a.z + ((b.z - a.z) * d) / L + nz * off]);
     }
     return pts;
   }
-  pts.push(along(a, 12, lane), along(a, 40, lane));
+  const Ra = Math.hypot(a.x, a.z);
+  const Rb = Math.hypot(b.x, b.z);
+  pts.push(along(a, 12, lane), along(a, S.fromGate + 1.5, foot('spoke')), along(a, Ra - S.fromTree - 1.5, foot('spoke')));
   // round the edge of the central plaza, the short way
   let d = b.angle - a.angle;
   d = Math.atan2(Math.sin(d), Math.cos(d));
@@ -198,7 +208,7 @@ function routeBetween(a, b, lane) {
     const t = a.angle + (d * k) / 4;
     pts.push([Math.cos(t) * (12 + lane), Math.sin(t) * (12 + lane)]);
   }
-  pts.push(along(b, 40, -lane), along(b, 12, -lane));
+  pts.push(along(b, Rb - S.fromTree - 1.5, -foot('spoke')), along(b, S.fromGate + 1.5, -foot('spoke')), along(b, 12, -lane));
   return pts;
 }
 

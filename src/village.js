@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { HAMLETS, DEPARTMENTS, PILLARS, CENTER, LAB, PROJECTS, AWARDS, HOME, FUN, FAVOURITES, OWNER, AIHUB, HALL, BELIEFS } from './data.js';
-import { groundAt, walkY, rng, PATHS, ROAD_HALF, distToPath, SURFACE, BAZAAR } from './world.js';
+import { groundAt, walkY, rng, PATHS, ROAD_HALF, distToPath, SURFACE, BAZAAR, ringPath, spokeFootpath } from './world.js';
 import { makeDome, makeDrone, makeScooter, makeDesk, makeMonitorWall, dashboardTexture, makeCafe, makeAdBoard, screenMat } from './props.js';
 import { makePerson, giveProp, animate } from './characters.js';
 import { buildCreatures } from './creatures.js';
@@ -1450,22 +1450,6 @@ function buildTrophies(scene, ctx) {
 
 // ---------- Couriers ----------
 
-function ringRoute() {
-  const ring = [];
-  HAMLETS.forEach((h, i) => {
-    const p = HAMLETS[(i + HAMLETS.length - 1) % HAMLETS.length];
-    const n = HAMLETS[(i + 1) % HAMLETS.length];
-    const toward = (o, d) => {
-      const dx = o.x - h.x;
-      const dz = o.z - h.z;
-      const l = Math.hypot(dx, dz);
-      return [h.x + (dx / l) * d, h.z + (dz / l) * d];
-    };
-    ring.push(toward(p, 14), [h.x - Math.cos(h.angle) * 10, h.z - Math.sin(h.angle) * 10], toward(n, 14));
-  });
-  return ring;
-}
-
 function buildCouriers(scene, ctx) {
   const r = rng(77);
   DEPARTMENTS.forEach((h) => {
@@ -1475,7 +1459,8 @@ function buildCouriers(scene, ctx) {
     giveProp(p, 'parcel', '#e9d5a6');
     ctx.npcs.push({ p, dept: h.id });
     ctx.updaters.push(
-      new Walker(scene, p, [[ca * 11 + sa * 1.2, sa * 11 - ca * 1.2], [h.x - ca * 15 + sa * 1.2, h.z - sa * 15 - ca * 1.2]], {
+      // out along the spoke on its footpath (the same side it always kept)
+      new Walker(scene, p, spokeFootpath(h, -1), {
         action: 'carry',
         speed: 2.1,
         pause: 3,
@@ -1484,12 +1469,12 @@ function buildCouriers(scene, ctx) {
       })
     );
   });
-  const ring = ringRoute();
+  const ring = ringPath('foot');
   for (let k = 0; k < 3; k++) {
     const p = makePerson({ accent: HAMLETS[k * 2].color, seed: r() });
     const w = new Walker(scene, p, ring, { loop: true, speed: 2.4, pause: 0.4, heightFn: walkY, idle: 'wave' });
-    w.idx = (k * 6 + 1) % ring.length;
-    const [x, z] = ring[k * 6];
+    w.idx = (k * 12 + 1) % ring.length;
+    const [x, z] = ring[k * 12];
     p.root.position.set(x, groundAt(x, z), z);
     ctx.updaters.push(w);
     ctx.npcs.push({ p, dept: 'hq' });
@@ -2226,7 +2211,7 @@ export function spokeRoute(h, lane = 1.1) {
 
 function buildScooters(scene, ctx) {
   const r = rng(808);
-  const ring = ringRoute();
+  const ring = ringPath('scoot');
   // six on the ring road, and three more running deliveries up and down the spokes
   for (let k = 0; k < 9; k++) {
     const h = DEPARTMENTS[k % DEPARTMENTS.length];
@@ -2237,10 +2222,10 @@ function buildScooters(scene, ctx) {
     p.root.add(sc);
     p.mount = sc.userData.mount;
     const w = new Walker(scene, p, route, { loop: true, speed: k < 6 ? 7 : 6, pause: 0.05, heightFn: walkY, action: 'scoot', idle: 'scoot' });
-    w.idx = (k * 3 + 3) % route.length;
+    w.idx = ((k < 6 ? k * 6 : k * 3) + 3) % route.length;
     // a toot when you're standing in the road
     w.onHeld = () => sfx('toot', { pos: p.root.position, range: 25, gap: 3 });
-    const [x, z] = route[(k * 3 + 2) % route.length];
+    const [x, z] = route[((k < 6 ? k * 6 : k * 3) + 2) % route.length];
     p.root.position.set(x, groundAt(x, z), z);
     const last = new THREE.Vector3().copy(p.root.position);
     ctx.updaters.push(w, {

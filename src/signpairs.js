@@ -9,11 +9,11 @@ import { makeSignPair } from './jaipur.js';
 const SPOKE_HALF = 2.3;
 const LANE_HALF = 1.35;
 
-export function placeSignPairs(parent, { departments, deptEntrance, groundAt = () => 0, lamps = [], colliders = [], roadDist = null }) {
+export function placeSignPairs(parent, { departments, deptEntrance, groundAt = () => 0, lamps = [], colliders = [], roadDist = null, spokeHalf = SPOKE_HALF }) {
   const entries = [];
   for (const h of departments) {
     const en = deptEntrance(h);
-    if (en) entries.push({ place: h, ...en, half: SPOKE_HALF });
+    if (en) entries.push({ place: h, ...en, half: spokeHalf });
   }
   // the places on lanes: out along the lane from their gate
   for (const [place, out] of [[AIHUB, 13], [HALL, 13], [HOME, 13], [FUN, 13]]) {
@@ -25,7 +25,7 @@ export function placeSignPairs(parent, { departments, deptEntrance, groundAt = (
   {
     const h = [...HAMLETS].sort((a, b) => Math.sin(b.angle) - Math.sin(a.angle))[0];
     const u = new THREE.Vector3(Math.cos(h.angle), 0, Math.sin(h.angle));
-    entries.push({ place: CENTER, e: u.clone().multiplyScalar(15.5), u, half: SPOKE_HALF });
+    entries.push({ place: CENTER, e: u.clone().multiplyScalar(15.5), u, half: spokeHalf });
   }
   const placed = [];
   // the Night Lab has no gate: its two signs stand on the grass just beyond the paving round the

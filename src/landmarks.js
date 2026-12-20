@@ -314,13 +314,15 @@ export function buildStreetLamps(world, colliders) {
   const poolMat = waveLit(lightPool('#ffd99a', 0.38), 'alpha');
   const poolGeo = new THREE.PlaneGeometry(7, 7, 8, 8); // subdivided so it can lie along a slope
   poolGeo.rotateX(-Math.PI / 2);
-  for (const [ax, az, bx, bz, half = ROAD_HALF, kind] of PATHS) {
+  for (const seg of PATHS) {
+    const [ax, az, bx, bz, half = ROAD_HALF, kind] = seg;
     const len = Math.hypot(bx - ax, bz - az);
     const nx = -(bz - az) / len;
     const nz = (bx - ax) / len;
-    // lamps alternate sides on the spokes and ring; lanes get them on one side, further apart
+    // lamps alternate sides on the spokes and ring; lanes get them on one side, further apart.
+    // Avenues are lit along their whole length, just outside the footpaths.
     const step = kind === 'lane' ? 12 : 10; // close enough that the roads read as lit streets at night
-    for (let d = 16, k = 0; d < len - 12; d += step, k++) {
+    for (let d = seg.street ? 2 : 16, k = 0; d < len - (seg.street ? 2 : 12); d += step, k++) {
       const t = d / len;
       const side = kind === 'lane' ? 1 : k % 2 ? 1 : -1;
       const x = ax + (bx - ax) * t + nx * (half + 0.9) * side;
