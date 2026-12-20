@@ -40,7 +40,7 @@ import { buildGrid, findPath } from './pathfind.js';
 import { createMapView } from './mapview.js';
 import { isTouch, stick, stickKeys, initTouch, goLandscape, resetStick } from './touch.js';
 import { createActivities } from './activities/index.js';
-import { applyLook, LOOK } from './look.js';
+import { applyLook, LOOK, PINK, InkPass } from './look.js';
 
 // ---------- Renderer, scene, light ----------
 
@@ -109,9 +109,16 @@ setShadowRange(50);
 const PR = renderer.getPixelRatio();
 const composer = new EffectComposer(
   renderer,
-  new THREE.WebGLRenderTarget(Math.round(window.innerWidth * PR), Math.round(window.innerHeight * PR), { type: THREE.HalfFloatType, samples: PR > 1.2 ? 2 : 4 }),
+  new THREE.WebGLRenderTarget(Math.round(window.innerWidth * PR), Math.round(window.innerHeight * PR), {
+    type: THREE.HalfFloatType,
+    samples: PR > 1.2 ? 2 : 4,
+    // the illustrated look reads depth for its ink lines
+    depthTexture: PINK ? new THREE.DepthTexture(1, 1, THREE.FloatType) : null,
+  }),
 );
 composer.addPass(new RenderPass(scene, camera));
+const ink = PINK ? new InkPass(camera, { lite: LITE, scale: Math.max(1, PR * 0.75) }) : null;
+if (ink) composer.addPass(ink);
 const bloom = new UnrealBloomPass(new THREE.Vector2(window.innerWidth, window.innerHeight), 0.2, 0.5, 0.95);
 if (!LITE) composer.addPass(bloom);
 composer.addPass(new OutputPass());
