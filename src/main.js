@@ -40,6 +40,7 @@ import { buildGrid, findPath } from './pathfind.js';
 import { createMapView } from './mapview.js';
 import { isTouch, stick, stickKeys, initTouch, goLandscape, resetStick } from './touch.js';
 import { createActivities } from './activities/index.js';
+import { applyLook, LOOK } from './look.js';
 
 // ---------- Renderer, scene, light ----------
 
@@ -1658,7 +1659,10 @@ acts = createActivities({
   isTouch, sitDown, groundAt, walkY, heightAt, POND, BAZAAR, PATHS, colliders, SEA_LEVEL, jettyAt, CONTACT, act, travelTo,
   roadDist: distToPath, nearThing: () => nearThing,
 });
-// the activities brought new props: walkers and riders route round them too
+// the Pink City look (?look=pink): recolour and soften everything now that it's all built
+outdoor.updateMatrixWorld(true);
+const lookStats = applyLook({ root: outdoor, renderer, sun, hemi, colliders, terrain, LITE, paths: PATHS, walkY });
+// the activities (and the look's bunting) brought new props: walkers and riders route round them too
 setSolids(colliders);
 const fitSnap = snapshotMatrices(outdoor);
 let fitPending = true;
@@ -1673,4 +1677,4 @@ await fitted;
 hideLoader();
 ui.ready();
 
-window.__shire = { acts, places: PLACES, Walker, useFromAfar, act, pathfind: { buildGrid, findPath }, sitDown, elapsed: () => elapsed, keys, nav, mapView, goTo, distToPath, PATHS, fit: () => fitResult, hidden, colliders, gallery, quest, story, ride, audioDebug, state, setMode, travelTo, ui, renderer, scene, dayNight, village, rooms, coast, enterRoom, exitRoom, walkY, groundAt, THREE };
+window.__shire = { lookStats, LOOK, acts, places: PLACES, Walker, useFromAfar, act, pathfind: { buildGrid, findPath }, sitDown, elapsed: () => elapsed, keys, nav, mapView, goTo, distToPath, PATHS, fit: () => fitResult, hidden, colliders, gallery, quest, story, ride, audioDebug, state, setMode, travelTo, ui, renderer, scene, dayNight, village, rooms, coast, enterRoom, exitRoom, walkY, groundAt, THREE };

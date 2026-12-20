@@ -54,6 +54,8 @@ pages but restyled as a dark, glassy 3D page. All popups use the same frosted-gl
 - **Click or tap** the ground to walk there. Click a billboard (or walk up and press **E**) to open a project.
 - **E** interact, **F** wave, **L** day/night, **O** bird's-eye overview, **T** guided tour, **H** hire-me and contact, **M** objectives, **0–9** fast travel.
 - Add `?lite` to the URL for a lighter mode. Phones get it automatically.
+- Add `?look=pink` for the Pink City look (sandstone-pink roads and buildings, softer clay-like materials,
+  rounded edges, festival bunting, warmer light); `?look=classic` switches back. The choice is remembered.
 - **G** emotes (cheer, point, think, coffee, phone, dance; **1–6** to pick), **P** photo mode (**Space** snap, **F** filter, **V** frame), **B** bike bell. On touch screens these are the three small buttons above Use and Jump.
 - Holding something: **R** throw (hold to throw further), **X** put it down, **E** eat it (if it's food). On touch
   screens, two more buttons appear while your hands are full, and Use eats.
@@ -121,4 +123,7 @@ npm run build    # static site in dist/
 - `src/characters.js`: procedural people, their animations, look-at, and knock-down rag-doll reactions.
 - `src/main.js`: renderer, bloom, camera, controls, interactions.
 - `src/ui.js`: HUD, panels, project modal.
+- `src/look.js`: the Pink City look. It recolours and softens the island once it's built and adds the bunting;
+  nothing that was already there changes shape, so walking, riding and collisions stay as they were (the bunting
+  poles stand just off the road edges).
 - `src/activities/`: the things to do. `index.js` (stamps, passport, rewards, emotes, photo mode, the HUD strip and cards), `night.js` (lamps, fireflies, lanterns, fireworks, the moonlit door, the sleeping T-rex, the Night Lab, rain), `places.js` (jamun tree, pond, jetty, lighthouse and the team activities), `island.js` (chai, parcels, pigeons, kites, photo spots, the guestbook, time trials, the daily event), `hands.js` (picking up, throwing, eating, high fives and gifts, borrowed and parked bicycles, food carts, gardens, litter), `fx.js` (sparks, confetti, ripples, fireworks).

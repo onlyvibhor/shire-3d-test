@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { NIGHT_GLOWS, NIGHT_POOLS } from './materials.js';
+import { restyleSky, HEMI_SKY } from './look.js';
 
 // Lighting keyframes by hour of day.
 const KEYS = [
@@ -14,6 +15,8 @@ const KEYS = [
   { h: 20.6, top: '#0b1736', mid: '#1c2b57', hor: '#34456f', sun: '#9fb6ff', sunI: 0.55, hemiI: 0.34, fog: '#1d2b51', exp: 0.95, env: 0.25, night: 1 },
   { h: 24, top: '#08122a', mid: '#15244a', hor: '#2d3d66', sun: '#9fb6ff', sunI: 0.55, hemiI: 0.32, fog: '#18264a', exp: 0.95, env: 0.22, night: 1 },
 ];
+restyleSky(KEYS);
+const HEMI_TINT = new THREE.Color(HEMI_SKY);
 const COLOR_KEYS = ['top', 'mid', 'hor', 'sun', 'fog'];
 const parsed = KEYS.map((k) => {
   const o = { ...k };
@@ -108,7 +111,7 @@ export function createDayNight({ scene, root = scene, sun, hemi, sky, renderer, 
     sun.color.copy(s.sun);
     sun.intensity = s.sunI;
     hemi.intensity = s.hemiI;
-    hemi.color.copy(s.mid).lerp(new THREE.Color('#cfe9ff'), 0.5);
+    hemi.color.copy(s.mid).lerp(HEMI_TINT, 0.5);
     scene.fog.color.copy(s.fog);
     renderer.toneMappingExposure = s.exp;
     scene.environmentIntensity = s.env;
