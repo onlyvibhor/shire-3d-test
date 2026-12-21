@@ -293,6 +293,16 @@ const story = buildStory(outdoor, { colliders, interactables: village.interactab
 story.board.name = 'brief-board';
 // two hidden places, off the paths: the Grofers years in the woods, the Razorpay years by the sea
 const hidden = buildHidden(outdoor, { colliders, interactables: village.interactables, clickables: village.clickables });
+// (Pink City island) the departments stand further out and the woods grow round them: clear any tree
+// that ends up inside a dome, a building or anything else solid and large
+if (PINK) {
+  const big = colliders.filter((c) => c.box || c.r >= 1.5);
+  for (const it of trees.items) {
+    if (it.out) continue;
+    const inside = big.some((c) => (c.box ? it.x > c.box.minX - 0.6 && it.x < c.box.maxX + 0.6 && it.z > c.box.minZ - 0.6 && it.z < c.box.maxZ + 0.6 : Math.hypot(it.x - c.x, it.z - c.z) < c.r + 0.6));
+    if (inside) ((it.out = true), trees.hide(it));
+  }
+}
 // clear the trees and monoliths standing where they were built (the Gallery courtyard too)
 for (const sp of hidden.spots) {
   for (const it of trees.items) if (!it.out && Math.hypot(it.x - sp.x, it.z - sp.z) < (sp.clear ?? 12)) ((it.out = true), trees.hide(it));

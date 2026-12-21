@@ -1752,7 +1752,8 @@ export function buildHands(A) {
   }
   // bike racks: the tree, the bazaar, the pond, Beacon Hill and the Launch Field
   for (const [x, z] of [[6, 19], [bmx - (bmx / inward) * 4 - 6, bmz - (bmz / inward) * 4], [A.POND.x + 4, A.POND.z - A.POND.r - 4], [4, 62], [58, -24]]) {
-    const p = spot(x, z, 1.6, 1.6);
+    // (on the Pink City island, clear of the avenues' footpaths too)
+    const p = spot(x, z, 1.6, PINK ? 3.4 : 1.6);
     makeRack(p.x, p.z, Math.atan2(-p.x, -p.z));
   }
   // things lying about

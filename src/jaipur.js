@@ -655,6 +655,13 @@ function buildJantarMantar(scene, ctx) {
 
 // ---------- Fort walls on the ridge: Nahargarh and Amer ----------
 
+// where the Amer-style palace stands on the ridge (shared with the sky rail, which keeps its pillars out of it)
+export function palaceSite() {
+  const a = THREE.MathUtils.degToRad(288);
+  const r = Math.max(104 + Math.sin(a * 3) * 6 + 7, Math.min(121, coastR(a) - 22)) - 9;
+  return { x: Math.cos(a) * r, z: Math.sin(a) * r, r: 9 };
+}
+
 function buildFort(scene, ctx) {
   const wallMat = nicheMat(2, 1, '#e3b56a', '#cf9a4c');
   const capMat = solid('#d6a659', { roughness: 0.9 });

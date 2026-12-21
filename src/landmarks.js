@@ -1,9 +1,9 @@
 import * as THREE from 'three';
-import { cuspedArchPoints, makeChhatri } from './jaipur.js';
+import { cuspedArchPoints, makeChhatri, palaceSite } from './jaipur.js';
 import { makePerson, animate } from './characters.js';
 import { FONT, fit, fillFit } from './type.js';
 import { HAMLETS } from './data.js';
-import { groundAt, walkY, rng, distToPath, ROAD_HALF, PATHS, ZONES, coastR, SEA_LEVEL, SURFACE } from './world.js';
+import { groundAt, walkY, rng, distToPath, ROAD_HALF, PATHS, ZONES, coastR, SEA_LEVEL, SURFACE, PLAN } from './world.js';
 import { hiddenSites } from './hidden.js';
 import { WHITE_METAL, BRUSHED, CHROME, GLASS, DARK as DARK_RAIL, mesh, canvasTexture, glow, mergeStatic, lightPool, solid, nightGlow } from './materials.js';
 
@@ -125,7 +125,17 @@ export function buildSkyRail(scene, colliders) {
   const N = 48;
   for (let i = 0; i < N; i++) {
     const a = (i / N) * Math.PI * 2;
-    const rad = 104 + Math.sin(a * 3) * 6;
+    let rad = 104 + Math.sin(a * 3) * 6;
+    if (PLAN.spread) {
+      // the departments stand further out on the Pink City island: the rail loops wider, and bends in
+      // to pass inside the hidden pavilions instead of over them
+      rad = 104 + PLAN.spread * 1.2 + Math.sin(a * 3) * 4;
+      for (const h of hiddenSites()) {
+        const da = Math.atan2(Math.sin(a - Math.atan2(h.z, h.x)), Math.cos(a - Math.atan2(h.z, h.x)));
+        const w = Math.exp(-((da / 0.16) ** 2));
+        rad = rad * (1 - w) + Math.min(rad, Math.hypot(h.x, h.z) - 17) * w;
+      }
+    }
     const x = Math.cos(a) * rad;
     const z = Math.sin(a) * rad;
     pts.push(new THREE.Vector3(x, 0, z));
@@ -149,6 +159,10 @@ export function buildSkyRail(scene, colliders) {
   for (let i = 0; i < 64; i++) {
     const p = curve.getPointAt(i / 64);
     if (distToPath(p.x, p.z) < ROAD_HALF + 1.5) continue;
+    // (Pink City island) no pillar inside a department's grounds
+    if (PLAN.spread && HAMLETS.some((h) => Math.hypot(p.x - h.x, p.z - h.z) < 25)) continue;
+    // ...nor inside the palace on the ridge
+    if (PLAN.spread) { const pal = palaceSite(); if (Math.hypot(p.x - pal.x, p.z - pal.z) < pal.r + 1.5) continue; }
     // keep the approach to the hidden pavilions open
     if (hiddenSites().some((h) => { const L = Math.hypot(h.x, h.z); return Math.hypot(p.x - h.x * (1 - 12 / L), p.z - h.z * (1 - 12 / L)) < 9; })) continue;
     const g = groundAt(p.x, p.z);

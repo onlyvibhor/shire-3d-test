@@ -6,7 +6,7 @@
 import * as THREE from 'three';
 import manifest from './content/billboards.json';
 import { PROJECTS, CENTER, DEPARTMENTS, HAMLETS, LAB, FUN, HOME, AIHUB, HALL } from './data.js';
-import { PATHS, ROAD_HALF, SEA_LEVEL, groundAt, distToSegment, ZONES, POND, JANTAR, BAZAAR } from './world.js';
+import { PATHS, ROAD_HALF, SEA_LEVEL, groundAt, distToSegment, ZONES, POND, JANTAR, BAZAAR, PLAN } from './world.js';
 import { WHITE_METAL, DARK, mesh, glow } from './materials.js';
 import { projectPlateTexture } from './type.js';
 
@@ -518,7 +518,8 @@ export function buildGallery(scene, { colliders, lamps = [], clickables, layout 
     // hill boards beyond the ring road, facing the island
     for (let k = 0; k < 30; k++) {
       const a = (k / 30) * Math.PI * 2 + 0.07;
-      for (const r of [93, 89, 97, 85]) {
+      for (const r0 of [93, 89, 97, 85]) {
+        const r = r0 + PLAN.spread * 0.6; // further out with the departments on the Pink City island
         const x = +(Math.cos(a) * r).toFixed(2);
         const z = +(Math.sin(a) * r).toFixed(2);
         if (tryItem({ type: 'hill', x, z, rot: Math.atan2(-x, -z) }, { spacing: 28, postR: 1.4, road: ROAD_HALF + 2.5, zoneR: 7, minOwn: 0.8 })) break;

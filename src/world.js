@@ -20,6 +20,9 @@ export const ROAD_HALF = 2.6;
 // Lab and Brand, clear of the bazaar street on the ring road.
 export const PLAN = {
   departments: { brand: 75, pmm: 70, product: 66, social: 76, mentorship: 70, design: 66 },
+  // the Pink City island (?look=pink) sets every department this much further out, for longer avenues
+  // and more room between the places; the sky rail, the ring of hills and the hill boards follow
+  spread: PINK ? 10 : 0,
   zones: { fun: [60, 43], home: [240, 42] }, // degrees, metres
   // places built on an empty corner of the hexagon, this far past the corner
   corners: { ai: ['design', 15], awards: ['product', 14] },
@@ -45,7 +48,7 @@ export const RIDE = { spoke: 1.15, ring: 0.95 };
 
 HAMLETS.forEach((h, i) => {
   const a = -Math.PI / 2 + (i / HAMLETS.length) * Math.PI * 2;
-  const r = PLAN.departments[h.id] ?? HAMLET_RADIUS;
+  const r = (PLAN.departments[h.id] ?? HAMLET_RADIUS) + PLAN.spread;
   h.angle = a;
   h.x = Math.cos(a) * r;
   h.z = Math.sin(a) * r;
@@ -173,7 +176,7 @@ function rawHeight(x, z) {
   const R = coastR(a);
   h += 6 * Math.exp(-(r * r) / (2 * 22 * 22)); // the Party Tree hill
   // A ring of rolling green hills, easing down to the beaches.
-  const ring = smooth(92, 118, r) * (1 - smooth(R - 30, R - 12, r));
+  const ring = smooth(92 + PLAN.spread * 0.8, 118 + PLAN.spread * 0.4, r) * (1 - smooth(R - 30, R - 12, r));
   h += ring * (6 + 4 * Math.sin(a * 5 + 1.2) + 3 * Math.sin(x * 0.045) * Math.cos(z * 0.05));
   h += 2.5; // keep the inland meadows comfortably above the sea
   // Beach, then the sea floor.

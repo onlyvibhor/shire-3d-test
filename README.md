@@ -62,7 +62,9 @@ pages but restyled as a dark, glassy 3D page. All popups use the same frosted-gl
     painted sea, chhatri pavilions and festival bunting. Between the plazas its spokes and ring road open
     into wide avenues: a carriageway where scooters and bicycles ride their own lines, a planted verge each
     side (saplings in brick tree guards, marigolds), footpaths where people walk, lamps along the footpaths
-    and a zebra crossing halfway. The bazaar street stays a narrow market lane.
+    and a zebra crossing halfway. The bazaar street stays a narrow market lane. The six departments stand
+    10 m further out from the jamun tree than on the earlier island, so the avenues are longer and the
+    middle of the island is roomier; the hills, the hill boards and the sky rail move out with them.
 - **G** emotes (cheer, point, think, coffee, phone, dance; **1–6** to pick), **P** photo mode (**Space** snap, **F** filter, **V** frame), **B** bike bell. On touch screens these are the three small buttons above Use and Jump.
 - Holding something: **R** throw (hold to throw further), **X** put it down, **E** eat it (if it's food). On touch
   screens, two more buttons appear while your hands are full, and Use eats.
