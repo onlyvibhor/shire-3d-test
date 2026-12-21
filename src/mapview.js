@@ -274,6 +274,14 @@ export function createMapView({ places, paths, pond, coastR, getState, rooms, on
         ctx.fillStyle = '#ff9be6';
         ctx.fillText(d.name, X(d.x), Z(d.z));
       }
+      ctx.font = '700 10px Inter, sans-serif';
+      for (const d of city.spots || []) {
+        ctx.fillStyle = 'rgba(20,23,26,0.7)';
+        const tw = ctx.measureText(d.name).width + 8;
+        ctx.fillRect(X(d.x) - tw / 2, Z(d.z) - 8, tw, 15);
+        ctx.fillStyle = '#ffe7a8';
+        ctx.fillText(d.name, X(d.x), Z(d.z));
+      }
     }
     // you: on the island, or inside a building (shown at its door)
     const at = s.room ? s.door : { x: s.x, z: s.z };

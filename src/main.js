@@ -32,6 +32,7 @@ import { buildGallery } from './gallery.js';
 import { buildUtopia } from './utopia.js';
 import { buildCity } from './city.js';
 import { buildCityTraffic } from './citytraffic.js';
+import { buildQuarters } from './quarters.js';
 import { declutter } from './declutter.js';
 import { buildHidden } from './hidden.js';
 import { buildPond } from './pond.js';
@@ -326,6 +327,8 @@ declutter(outdoor, clutter, { merge: false });
 // else (re-solve with ?solve after moving things on the island)
 // The roadside screens, rotating towers and lamp banners have moved into the Gallery courtyard;
 // what stays out on the island is the pair of hill boards seen from across it.
+// (Pink City island) the stepwell, the charbagh, the lake palace, the stunt park and the palace of winds
+const quarters = PINK ? named('quarters', () => buildQuarters(outdoor, { colliders, interactables: village.interactables, trees })) : null;
 const gallery = buildGallery(outdoor, { colliders, lamps: lampSpots, clickables: village.clickables, layout: galleryLayout.filter((it) => it.type === 'hill'), solve: new URLSearchParams(location.search).has('solve') });
 // (Pink City island) the skyline on the hills and the islands floating in the sky
 const city = PINK ? named('city', () => buildCity(outdoor, colliders, trees, { lite: LITE })) : null;
@@ -492,7 +495,7 @@ const mapView = createMapView({
   paths: PATHS,
   pond: POND,
   coastR,
-  city: city?.plan || null,
+  city: city ? { ...city.plan, spots: quarters?.places || [] } : null,
   rooms,
   getState: () => {
     const room = state.indoor;
@@ -1679,6 +1682,7 @@ function frame() {
   updateRail(t);
   updateUtopia?.(t);
   city?.update(t);
+  quarters?.update(t);
   cityTraffic?.update(t, dt, state, ride.active);
   updateProps(t);
   updatePollen(t);
@@ -1762,4 +1766,4 @@ await fitted;
 hideLoader();
 ui.ready();
 
-window.__shire = { lookStats, LOOK, acts, places: PLACES, Walker, useFromAfar, act, pathfind: { buildGrid, findPath }, sitDown, elapsed: () => elapsed, keys, nav, mapView, goTo, distToPath, PATHS, fit: () => fitResult, hidden, colliders, gallery, quest, story, ride, audioDebug, state, setMode, travelTo, ui, renderer, scene, dayNight, village, rooms, coast, enterRoom, exitRoom, walkY, groundAt, THREE };
+window.__shire = { lookStats, LOOK, acts, places: PLACES, Walker, useFromAfar, act, pathfind: { buildGrid, findPath }, sitDown, elapsed: () => elapsed, keys, nav, mapView, goTo, distToPath, PATHS, fit: () => fitResult, hidden, colliders, gallery, quest, story, ride, audioDebug, state, setMode, travelTo, ui, renderer, scene, dayNight, village, rooms, coast, enterRoom, exitRoom, walkY, groundAt, THREE, city, quarters, cityTraffic: () => cityTraffic };

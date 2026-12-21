@@ -8,7 +8,7 @@ import { SAND } from './jaipur.js';
 
 const TAU = Math.PI * 2;
 
-function waterMaps() {
+export function waterMaps() {
   const map = canvasTexture(512, 512, (c, w, h) => {
     const g = c.createRadialGradient(w / 2, h / 2, 0, w / 2, h / 2, w / 2);
     g.addColorStop(0, '#13525e');

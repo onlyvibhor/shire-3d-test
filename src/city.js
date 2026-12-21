@@ -545,7 +545,8 @@ function buildFields(scene, colliders, solidOK, rand) {
   for (let k = 0; k < tries && fields.length < 120; k++) {
     const a = rand() * TAU;
     const R = coastR(a);
-    const r = 88 + rand() * (R - 16 - 88);
+    // farmland beyond the ring road (inside it the hills are parkland)
+    const r = 128 + rand() * (R - 16 - 128);
     const x = Math.cos(a) * r;
     const z = Math.sin(a) * r;
     const w = 14 + rand() * 10;
@@ -732,11 +733,93 @@ function chevrons() {
   t.wrapS = t.wrapT = THREE.RepeatWrapping;
   return t;
 }
-function buildRamps(scene, ok, rand) {
+// a ramp: a striped wedge draped on the ground, rising L metres along (s, c) to H at its lip
+let RAMP_TOP = null;
+export function makeRamp(scene, B, x, z, s, c, L, H, w = 4.2) {
   const m = mats();
-  const top = keep(new THREE.MeshStandardMaterial({ map: chevrons(), roughness: 0.8 }));
+  const top = (RAMP_TOP ||= keep(new THREE.MeshStandardMaterial({ map: chevrons(), roughness: 0.8 })));
+  const R = { x, z, s, c, L, H, w, reach2: (L + w) * (L + w) };
+  // the wedge, draped on the ground
+  const pos = [];
+  const uv = [];
+  const idx = [];
+  const n = 8;
+  const at = (lx, lz) => [x + lx * c + lz * s, z - lx * s + lz * c];
+  // top surface
+  for (let i = 0; i <= n; i++) {
+    const lz = (L * i) / n;
+    for (const lx of [-w / 2, w / 2]) {
+      const [px, pz] = at(lx, lz);
+      pos.push(px, groundAt(px, pz) + (H * lz) / L + 0.03, pz);
+      uv.push(lx < 0 ? 0 : 1, (lz / L) * 2);
+    }
+  }
+  for (let i = 0; i < n; i++) {
+    const p = i * 2;
+    idx.push(p, p + 1, p + 2, p + 1, p + 3, p + 2);
+  }
+  const tg = new THREE.BufferGeometry();
+  tg.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  tg.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  tg.setIndex(idx);
+  tg.computeVertexNormals();
+  // make the top face up whichever way the indices wound
+  if (tg.attributes.normal.getY(0) < 0) {
+    tg.setIndex(idx.map((_, i) => idx[i - (i % 3) + [0, 2, 1][i % 3]]));
+    tg.computeVertexNormals();
+  }
+  const topMesh = new THREE.Mesh(tg, top);
+  topMesh.receiveShadow = true;
+  topMesh.castShadow = true;
+  scene.add(topMesh);
+  // sides and the lip, in sandstone
+  for (const lx of [-w / 2, w / 2]) {
+    const sp = [];
+    for (let i = 0; i <= n; i++) {
+      const lz = (L * i) / n;
+      const [px, pz] = at(lx, lz);
+      const g = groundAt(px, pz);
+      sp.push([px, g - 0.3, pz], [px, g + (H * lz) / L + 0.03, pz]);
+    }
+    const sg = new THREE.BufferGeometry();
+    sg.setAttribute('position', new THREE.Float32BufferAttribute(sp.flat(), 3));
+    const si = [];
+    for (let i = 0; i < n; i++) {
+      const p = i * 2;
+      si.push(p, p + 2, p + 1, p + 1, p + 2, p + 3);
+    }
+    sg.setIndex(si);
+    sg.computeVertexNormals();
+    B.put(m.pink, sg);
+  }
+  {
+    const [ax, az] = at(-w / 2, L);
+    const [bx, bz] = at(w / 2, L);
+    const ga = groundAt(ax, az);
+    const gb = groundAt(bx, bz);
+    const lg = new THREE.BufferGeometry();
+    lg.setAttribute('position', new THREE.Float32BufferAttribute([ax, ga - 0.3, az, bx, gb - 0.3, bz, ax, ga + H + 0.03, az, bx, gb + H + 0.03, bz], 3));
+    lg.setIndex([0, 1, 2, 1, 3, 2]);
+    lg.computeVertexNormals();
+    B.put(m.pink, lg);
+    // gold rails along the edges and two flags at the lip
+    for (const [px, pz, gy] of [[ax, az, ga], [bx, bz, gb]]) {
+      const pole = new THREE.CylinderGeometry(0.06, 0.06, 2.4, 6);
+      pole.translate(px, gy + H + 1.2, pz);
+      B.put(m.gold, pole);
+      const tip = new THREE.OctahedronGeometry(0.22, 0);
+      tip.translate(px, gy + H + 2.5, pz);
+      B.put(m.windows, tip);
+    }
+  }
+  RAMPS.push(R);
+  return R;
+}
+
+function buildRamps(scene, ok, rand) {
   const B = new Buckets();
-  for (let k = 0; k < 400 && RAMPS.length < 14; k++) {
+  const before = RAMPS.length;
+  for (let k = 0; k < 400 && RAMPS.length - before < 14; k++) {
     // beside ring 2 or the marine drive, lined up with the road: swing off the road and up you go
     const ring = rand() < 0.55 ? R2 : MR;
     const a = rand() * TAU;
@@ -761,81 +844,7 @@ function buildRamps(scene, ok, rand) {
       if (!ok(px, pz, 2.5) || onCityRoad(px, pz, 0.5) || groundAt(px, pz) < SEA_LEVEL + 2) clear = false;
     }
     if (!clear || RAMPS.some((q) => Math.hypot(q.x - x, q.z - z) < 40)) continue;
-    const R = { x, z, s, c, L, H, w, reach2: (L + w) * (L + w) };
-    // the wedge, draped on the ground
-    const pos = [];
-    const uv = [];
-    const idx = [];
-    const n = 8;
-    const at = (lx, lz) => [x + lx * c + lz * s, z - lx * s + lz * c];
-    // top surface
-    for (let i = 0; i <= n; i++) {
-      const lz = (L * i) / n;
-      for (const lx of [-w / 2, w / 2]) {
-        const [px, pz] = at(lx, lz);
-        pos.push(px, groundAt(px, pz) + (H * lz) / L + 0.03, pz);
-        uv.push(lx < 0 ? 0 : 1, (lz / L) * 2);
-      }
-    }
-    for (let i = 0; i < n; i++) {
-      const p = i * 2;
-      idx.push(p, p + 1, p + 2, p + 1, p + 3, p + 2);
-    }
-    const tg = new THREE.BufferGeometry();
-    tg.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-    tg.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
-    tg.setIndex(idx);
-    tg.computeVertexNormals();
-    // make the top face up whichever way the indices wound
-    if (tg.attributes.normal.getY(0) < 0) {
-      tg.setIndex(idx.map((_, i) => idx[i - (i % 3) + [0, 2, 1][i % 3]]));
-      tg.computeVertexNormals();
-    }
-    const topMesh = new THREE.Mesh(tg, top);
-    topMesh.receiveShadow = true;
-    topMesh.castShadow = true;
-    scene.add(topMesh);
-    // sides and the lip, in sandstone
-    for (const lx of [-w / 2, w / 2]) {
-      const sp = [];
-      for (let i = 0; i <= n; i++) {
-        const lz = (L * i) / n;
-        const [px, pz] = at(lx, lz);
-        const g = groundAt(px, pz);
-        sp.push([px, g - 0.3, pz], [px, g + (H * lz) / L + 0.03, pz]);
-      }
-      const sg = new THREE.BufferGeometry();
-      sg.setAttribute('position', new THREE.Float32BufferAttribute(sp.flat(), 3));
-      const si = [];
-      for (let i = 0; i < n; i++) {
-        const p = i * 2;
-        si.push(p, p + 2, p + 1, p + 1, p + 2, p + 3);
-      }
-      sg.setIndex(si);
-      sg.computeVertexNormals();
-      B.put(m.pink, sg);
-    }
-    {
-      const [ax, az] = at(-w / 2, L);
-      const [bx, bz] = at(w / 2, L);
-      const ga = groundAt(ax, az);
-      const gb = groundAt(bx, bz);
-      const lg = new THREE.BufferGeometry();
-      lg.setAttribute('position', new THREE.Float32BufferAttribute([ax, ga - 0.3, az, bx, gb - 0.3, bz, ax, ga + H + 0.03, az, bx, gb + H + 0.03, bz], 3));
-      lg.setIndex([0, 1, 2, 1, 3, 2]);
-      lg.computeVertexNormals();
-      B.put(m.pink, lg);
-      // gold rails along the edges and two flags at the lip
-      for (const [px, pz, gy] of [[ax, az, ga], [bx, bz, gb]]) {
-        const pole = new THREE.CylinderGeometry(0.06, 0.06, 2.4, 6);
-        pole.translate(px, gy + H + 1.2, pz);
-        B.put(m.gold, pole);
-        const tip = new THREE.OctahedronGeometry(0.22, 0);
-        tip.translate(px, gy + H + 2.5, pz);
-        B.put(m.windows, tip);
-      }
-    }
-    RAMPS.push(R);
+    makeRamp(scene, B, x, z, s, c, L, H, w);
   }
   B.build(scene, 'city-ramps');
   RAISE.at = rampAt;

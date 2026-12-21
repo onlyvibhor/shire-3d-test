@@ -312,12 +312,14 @@ export function createRide({ scene, player, state, colliders, npcs, groundAt, wa
       if (R.air > 0 || R.vy !== 0) R.air = Math.max(0, R.air + drop);
       else if (drop > 0.3 && Math.abs(R.v) > 4) {
         R.air = drop;
-        R.vy = Math.abs(R.v) * Math.sin(Math.max(0, R.prevSlope || 0)) * 0.95;
+        R.vy = Math.abs(R.v) * Math.sin(Math.max(0, R.prevSlope || 0)) * 1.3;
         if (R.air > 0.8) sfx('jump');
       }
     }
     R.prevG = gNew;
-    if (grounded) R.prevSlope = slope;
+    // remember the climb for a moment: at a ramp's lip the front wheel is already over the edge, so
+    // the slope under the wheels then reads downhill
+    if (grounded) R.prevSlope = Math.max(slope, (R.prevSlope || 0) * Math.exp(-dt * 2.5));
 
     // gravity and landing
     if (R.vy !== 0 || R.air > 0) {

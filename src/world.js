@@ -206,6 +206,20 @@ for (const z of ZONES) z.y = rawHeight(z.x, z.z);
 // a corner's forecourt is part of the place on it: one level for both, so its paving lies on the ground
 for (const z of [AIHUB, HALL]) z.corner.y = z.y;
 JANTAR.y = rawHeight(JANTAR.x, JANTAR.z);
+// (Pink City island) the places that give the open land a purpose: inside the ring road a stepwell
+// and a Mughal garden, outside it a lake palace, a stunt park and a palace of winds on the bazaar
+// avenue. Each sits on its own level ground; the lake and the stepwell are dug in.
+const polar = (deg, r, extra) => ({ x: Math.cos((deg * Math.PI) / 180) * r, z: Math.sin((deg * Math.PI) / 180) * r, deg, ...extra });
+export const QUARTERS = PINK
+  ? {
+      stepwell: polar(120, 66, { half: 9.5, flat: 15, depth: 6.5 }),
+      garden: polar(180, 63, { half: 14, flat: 20 }),
+      lake: polar(313, 156, { r: 19, flat: 27 }),
+      stunt: polar(72, 160, { r: 22, flat: 27 }),
+      hawa: polar(188, 158, { r: 14, flat: 18 }),
+    }
+  : null;
+if (QUARTERS) for (const q of Object.values(QUARTERS)) q.y = rawHeight(q.x, q.z);
 
 // the terrain before any place levels it: the hill, the plaza round the tree and the café pads
 function preLevel(x, z) {
@@ -236,6 +250,22 @@ function baseHeight(x, z) {
   // the corner places have their beds, benches and billboards round them: a wider level setting
   for (const zn of ZONES) h = zn.corner ? THREE.MathUtils.lerp(zn.y, h, smooth(22, 30, Math.hypot(x - zn.x, z - zn.z))) : THREE.MathUtils.lerp(zn.y, h, smooth(14, 22, Math.hypot(x - zn.x, z - zn.z)));
   h = THREE.MathUtils.lerp(JANTAR.y, h, smooth(JANTAR.r + 1, JANTAR.r + 8, Math.hypot(x - JANTAR.x, z - JANTAR.z)));
+  if (QUARTERS) {
+    for (const q of Object.values(QUARTERS)) {
+      const d = Math.hypot(x - q.x, z - q.z);
+      if (d < q.flat + 10) h = THREE.MathUtils.lerp(q.y, h, smooth(q.flat, q.flat + 10, d));
+    }
+    // the lake's bowl, and the stepwell's square pit (its steps are built on top)
+    const L = QUARTERS.lake;
+    const dl = Math.hypot(x - L.x, z - L.z);
+    if (dl < L.r + 1) h -= 2.6 * (1 - smooth(L.r - 4, L.r + 1, dl));
+    const W = QUARTERS.stepwell;
+    const c = Math.cos(-(W.deg * Math.PI) / 180);
+    const sn = Math.sin(-(W.deg * Math.PI) / 180);
+    const lx = Math.abs((x - W.x) * c - (z - W.z) * sn);
+    const lz = Math.abs((x - W.x) * sn + (z - W.z) * c);
+    if (lx < W.half + 1.2 && lz < W.half + 1.2) h -= (W.depth + 1) * (1 - smooth(W.half - 0.3, W.half + 1.2, Math.max(lx, lz)));
+  }
   return h;
 }
 
