@@ -14,6 +14,7 @@ import { makeDome } from './props.js';
 import { hiddenSites } from './hidden.js';
 import { PIERS } from './landmarks.js';
 import { makeTower } from './utopia.js';
+import { buildNeon } from './neon.js';
 import { nightGlow, glow, canvasTexture } from './materials.js';
 
 const TAU = Math.PI * 2;
@@ -24,8 +25,8 @@ const keep = (m) => ((m.userData.looked = true), m);
 // the boulevard follows the coast, a comfortable way in from the beach
 // ring 1, the boulevard, round the city blocks; ring 2 through the flower country; ring 3, the
 // marine drive, just in from the beach
-export const BR = (a) => 152 + 4 * Math.sin(3 * a + 0.5);
-export const R2 = (a) => 214 + 7 * Math.sin(2 * a + 0.7);
+export const BR = (a) => 190 + 4 * Math.sin(3 * a + 0.5);
+export const R2 = (a) => 236 + 5 * Math.sin(2 * a + 0.7);
 const R2_HALF = 3.2;
 // the marine drive: a loop road just in from the beach, bent inland round the shore pavilion
 let SITES_CACHE = null;
@@ -35,13 +36,14 @@ const MR = (a) => {
     const w = Math.exp(-((angDiff(a, Math.atan2(s.z, s.x)) / 0.12) ** 2));
     r = r * (1 - w) + Math.min(r, Math.hypot(s.x, s.z) - 14) * w;
   }
-  return Math.max(r, R2(a) + 30);
+  return Math.max(r, R2(a) + 28);
 };
 export { MR };
 const M_HALF = 3.4;
 const HALF = { carriage: 2.8, verge: 0.9, foot: 1.5 };
 const B_HALF = HALF.carriage + HALF.verge + HALF.foot; // 5.2
 const SIDE_HALF = 2.2;
+const SIDE_HALF_STREET = SIDE_HALF;
 const angDiff = (a, b) => Math.atan2(Math.sin(a - b), Math.cos(a - b));
 
 // is (x, z) on the boulevard or a side street (with some room to spare)?
@@ -54,7 +56,7 @@ export function onCityRoad(x, z, pad = 0) {
   if (Math.abs(r - R2(a)) < R2_HALF + pad) return true;
   for (const s of STREETS) {
     if (r < s.r0 - pad || r > s.r1 + pad) continue;
-    if (Math.abs(angDiff(a, s.a)) * r < SIDE_HALF + pad) return true;
+    if (Math.abs(angDiff(a, s.a)) * r < (s.half ?? SIDE_HALF) + pad) return true;
   }
   return false;
 }
@@ -112,7 +114,7 @@ function mats() {
 
 // ---------- a bucket of world-space geometry per material, merged at the end ----------
 
-class Buckets {
+export class Buckets {
   constructor() {
     this.map = new Map();
   }
@@ -183,7 +185,7 @@ function band(B, mat, o0, o1, lift, N = 360, across = 2, RF = BR) {
 }
 
 // a straight strip from (ax, az) to (bx, bz), draped, across [o0, o1]
-function strip(B, mat, ax, az, bx, bz, o0, o1, lift) {
+export function strip(B, mat, ax, az, bx, bz, o0, o1, lift) {
   const L = Math.hypot(bx - ax, bz - az);
   const n = Math.max(2, Math.ceil(L / 1.5));
   const across = Math.max(1, Math.ceil((o1 - o0) / 1.2));
@@ -254,6 +256,8 @@ function buildRoads(B, streets) {
   }
   // side streets out towards the sea
   for (const s of streets) {
+    if (s.neon) continue;
+    const SIDE_HALF = s.half ?? SIDE_HALF_STREET;
     const ax = Math.cos(s.a) * s.r0;
     const az = Math.sin(s.a) * s.r0;
     const bx = Math.cos(s.a) * s.r1;
@@ -268,7 +272,7 @@ function buildRoads(B, streets) {
 // each style builds into a local frame: x along the street, +z towards the street, y up from the
 // building's floor; w by d is its footprint
 
-function box(B, mat, w, h, d, x, y, z, frame, rotY = 0) {
+export function box(B, mat, w, h, d, x, y, z, frame, rotY = 0) {
   const g = new THREE.BoxGeometry(w, h, d);
   if (rotY) g.rotateY(rotY);
   g.translate(x, y + h / 2, z);
@@ -416,7 +420,105 @@ function rotunda(B, frame, w, d, rand) {
   return h + r;
 }
 
-const STYLES = [haveli, haveli, twister, terraces, archHall, rotunda];
+// Rotterdam's cube houses, Jaipur-coloured: cubes tipped onto a corner, each on a hexagonal stem
+function cubeHouses(B, frame, w, d, rand) {
+  const m = mats();
+  const n = w > 12 ? 3 : 2;
+  const sz = Math.min(w / n, d) * 0.92;
+  const tilt = new THREE.Matrix4().makeRotationZ(Math.PI / 4).premultiply(new THREE.Matrix4().makeRotationX(Math.atan(Math.SQRT1_2)));
+  for (let i = 0; i < n; i++) {
+    const x = (i - (n - 1) / 2) * (w / n);
+    const stem = new THREE.CylinderGeometry(0.9, 1.1, 4.2, 6);
+    stem.translate(x, 2.1, 0);
+    B.put(m.lime, stem, frame);
+    const cube = new THREE.BoxGeometry(sz, sz, sz);
+    cube.applyMatrix4(tilt);
+    cube.translate(x, 4.2 + sz * 0.866, 0);
+    B.put([m.sand, m.pink, m.ochre][(i + Math.floor(rand() * 3)) % 3], cube, frame);
+    // a glass window band round the cube's waist
+    const win = new THREE.BoxGeometry(sz * 1.02, sz * 0.18, sz * 1.02);
+    win.applyMatrix4(tilt);
+    win.translate(x, 4.2 + sz * 0.866, 0);
+    B.put(m.windows, win, frame);
+  }
+}
+
+// a market hall under a great horseshoe arch (Rotterdam's Markthal), its vault painted like a
+// Jaipur ceiling of flowers, kites and fruit
+let MURAL = null;
+function mural() {
+  if (MURAL) return MURAL;
+  const c = document.createElement('canvas');
+  c.width = 512;
+  c.height = 256;
+  const g = c.getContext('2d');
+  g.fillStyle = '#2b5fa8';
+  g.fillRect(0, 0, 512, 256);
+  const r = rng(99);
+  const cols = ['#f2c24e', '#e8577a', '#f08a3c', '#7fd16a', '#ffffff', '#b98cff'];
+  for (let i = 0; i < 160; i++) {
+    g.fillStyle = cols[Math.floor(r() * cols.length)];
+    const x = r() * 512;
+    const y = r() * 256;
+    const k = r();
+    if (k < 0.5) {
+      // a flower
+      for (let p = 0; p < 6; p++) {
+        g.beginPath();
+        g.ellipse(x + Math.cos(p) * 7, y + Math.sin(p) * 7, 6, 3, p, 0, Math.PI * 2);
+        g.fill();
+      }
+    } else if (k < 0.75) {
+      // a kite
+      g.beginPath();
+      g.moveTo(x, y - 10);
+      g.lineTo(x + 8, y);
+      g.lineTo(x, y + 10);
+      g.lineTo(x - 8, y);
+      g.fill();
+    } else {
+      g.beginPath();
+      g.arc(x, y, 6 + r() * 6, 0, Math.PI * 2);
+      g.fill();
+    }
+  }
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.repeat.set(2, 1);
+  MURAL = keep(new THREE.MeshStandardMaterial({ map: t, side: THREE.BackSide, emissive: '#ffffff', emissiveMap: t, emissiveIntensity: 0.35, roughness: 0.8 }));
+  return MURAL;
+}
+function marketHall(B, frame, w, d, rand) {
+  const m = mats();
+  const R = Math.min(d / 2, 6.5);
+  const L = w;
+  const shell = new THREE.CylinderGeometry(R, R, L, 28, 1, true, -Math.PI / 2, Math.PI);
+  shell.rotateZ(Math.PI / 2);
+  shell.translate(0, 0, 0);
+  B.put(m.pink, shell, frame);
+  const inner = new THREE.CylinderGeometry(R - 0.4, R - 0.4, L - 0.2, 28, 1, true, -Math.PI / 2, Math.PI);
+  inner.rotateZ(Math.PI / 2);
+  B.put(mural(), inner, frame);
+  // glass ends, gold ribs, market stalls inside
+  for (const sx of [-1, 1]) {
+    const end = new THREE.CircleGeometry(R - 0.2, 24, 0, Math.PI);
+    end.rotateY(Math.PI / 2);
+    end.translate((sx * L) / 2, 0, 0);
+    B.put(m.glass, end, frame);
+    const rib = new THREE.TorusGeometry(R, 0.18, 6, 24, Math.PI);
+    rib.rotateY(Math.PI / 2);
+    rib.translate((sx * L) / 2, 0, 0);
+    B.put(m.gold, rib, frame);
+  }
+  for (let i = 0; i < 4; i++) {
+    const x = (i - 1.5) * (L / 4.5);
+    box(B, [m.ochre, m.sand, m.lime][i % 3], 1.8, 1.1, 1.4, x, 0, 0, frame);
+    box(B, m.windows, 2, 0.15, 1.6, x, 2.2, 0, frame);
+  }
+}
+
+const STYLES = [haveli, haveli, twister, terraces, archHall, rotunda, cubeHouses, marketHall];
 
 // ---------- farmland ----------
 
@@ -538,7 +640,8 @@ function buildMeadows(scene, ok, rand, lite) {
   const meadows = [];
   for (let k = 0; k < 1500 && meadows.length < 18; k++) {
     const a = rand() * TAU;
-    const r = 176 + rand() * (MR(a) - 14 - 176);
+    const r0 = BR(a) + 14;
+    const r = r0 + rand() * (MR(a) - 14 - r0);
     const x = Math.cos(a) * r;
     const z = Math.sin(a) * r;
     const rx = 20 + rand() * 22;
@@ -857,13 +960,28 @@ export function buildCity(scene, colliders, trees, opts = {}) {
     if (r1 - r0 < 8) continue;
     STREETS.push({ a, r0, r1 });
   }
+  // avenues out from the ring road between the departments to the boulevard: three of them run
+  // through the neon districts (the one at 180 degrees leaves through a gap in the bazaar)
+  for (const deg of [0, 60, 120, 180, 240, 300]) {
+    const a = (deg * Math.PI) / 180;
+    let rc = 100;
+    let best = Infinity;
+    for (let r = 100; r < 150; r += 0.5) {
+      const d = distToPath(Math.cos(a) * r, Math.sin(a) * r);
+      if (d < best) ((best = d), (rc = r));
+    }
+    const neon = deg % 120 === 0;
+    STREETS.push({ a, r0: rc + 4, r1: BR(a) - B_HALF + 0.3, half: neon ? 4.6 : 3.2, neon, avenue: true });
+  }
 
   const B = new THREE.Group();
   const buckets = new Buckets();
   buildRoads(buckets, STREETS);
 
+  // the neon districts go in first; the city's lots keep clear of their towers
+  const neon = buildNeon(scene, { streets: STREETS, colliders, lite: !!opts.lite, ok: (x, z, R) => solidOK(x, z, R) && !onCityRoad(x, z, R * 0.6) && distToPath(x, z) > R + 3 });
   // city blocks: lots along both sides of the boulevard, and a second row out towards the sea
-  const lots = [];
+  const lots = neon.footprints.map((f) => ({ ...f, neon: true }));
   const tryLot = (a, rC, w, d, facing) => {
     const x = Math.cos(a) * rC;
     const z = Math.sin(a) * rC;
@@ -892,7 +1010,7 @@ export function buildCity(scene, colliders, trees, opts = {}) {
     // a second row behind, towards the sea
     tryLot(a, R + B_HALF + 1.6 + d + 4 + d / 2, w, d, -1);
     // inside the boulevard, facing out (clear of the sky rail)
-    if (R - B_HALF - 1.6 - d > 123) tryLot(a, R - B_HALF - 1.6 - d / 2, w, d, 1);
+    if (R - B_HALF - 1.6 - d > 160) tryLot(a, R - B_HALF - 1.6 - d / 2, w, d, 1);
   }
 
   // build them: the tallest landmarks (skyline towers) on every seventh lot
@@ -901,6 +1019,7 @@ export function buildCity(scene, colliders, trees, opts = {}) {
   const up = new THREE.Vector3(0, 1, 0);
   const crystals = [];
   lots.forEach((l, i) => {
+    if (l.neon) return;
     // local +z faces the boulevard
     const yaw = Math.atan2(Math.cos(l.a) * l.facing, Math.sin(l.a) * l.facing);
     q.setFromAxisAngle(up, yaw);
@@ -937,6 +1056,7 @@ export function buildCity(scene, colliders, trees, opts = {}) {
 
   // a gold ring gate at the mouth of every side street
   for (const s of STREETS) {
+    if (s.avenue) continue;
     const r = s.r0 + 1.2;
     const x = Math.cos(s.a) * r;
     const z = Math.sin(s.a) * r;
@@ -1014,7 +1134,10 @@ export function buildCity(scene, colliders, trees, opts = {}) {
     meadows,
     ramps,
     streets: STREETS,
+    // for the map
+    plan: { rings: [[BR, B_HALF], [R2, R2_HALF], [MR, M_HALF]], streets: STREETS, districts: neon.districts },
     update(t) {
+      neon.update(t);
       for (const c of crystals) {
         c.rotation.y = t * 0.5;
         c.position.y = c.userData.top + Math.sin(t * 0.9 + c.position.x) * 0.35;

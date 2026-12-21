@@ -144,7 +144,8 @@ export function buildSkyRail(scene, colliders) {
     if (PLAN.spread) {
       // the departments stand further out on the Pink City island: the rail loops wider, and bends in
       // to pass inside the hidden pavilions instead of over them
-      rad = 104 + PLAN.spread * 1.2 + Math.sin(a * 3) * 4;
+      // (now inside the departments, through the hills, clear of the palace on the ridge)
+      rad = 88 + Math.sin(a * 3) * 2;
       for (const h of hiddenSites()) {
         const da = Math.atan2(Math.sin(a - Math.atan2(h.z, h.x)), Math.cos(a - Math.atan2(h.z, h.x)));
         const w = Math.exp(-((da / 0.16) ** 2));

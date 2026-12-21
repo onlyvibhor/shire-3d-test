@@ -7,7 +7,7 @@
 import { PLAN } from './world.js';
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 
-export function createMapView({ places, paths, pond, coastR, getState, rooms, onTravel, onWalkTo, onOpen, onClose }) {
+export function createMapView({ places, paths, pond, coastR, getState, rooms, onTravel, onWalkTo, onOpen, onClose, city = null }) {
   const el = document.createElement('div');
   el.id = 'mapview';
   el.className = 'modal';
@@ -204,6 +204,35 @@ export function createMapView({ places, paths, pond, coastR, getState, rooms, on
       k ? ctx.lineTo(x, y) : ctx.moveTo(x, y);
     }
     ctx.fill();
+    // (Pink City island) the city's ring roads, avenues and side streets, and the neon districts
+    if (city) {
+      ctx.lineCap = 'round';
+      for (const d of city.districts) {
+        ctx.fillStyle = 'rgba(46,32,96,0.85)';
+        ctx.beginPath();
+        ctx.arc(X(d.x), Z(d.z), d.r * sc, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.strokeStyle = '#f7d9c4';
+      for (const [rf, half] of city.rings) {
+        ctx.lineWidth = Math.max(2, half * sc * 1.6);
+        ctx.beginPath();
+        for (let k = 0; k <= 240; k++) {
+          const a = (k / 240) * Math.PI * 2;
+          const r = rf(a);
+          k ? ctx.lineTo(X(Math.cos(a) * r), Z(Math.sin(a) * r)) : ctx.moveTo(X(Math.cos(a) * r), Z(Math.sin(a) * r));
+        }
+        ctx.stroke();
+      }
+      for (const st of city.streets) {
+        ctx.strokeStyle = st.neon ? '#ff5fd2' : '#f7d9c4';
+        ctx.lineWidth = Math.max(2, (st.half ?? 2.2) * sc * 1.6);
+        ctx.beginPath();
+        ctx.moveTo(X(Math.cos(st.a) * st.r0), Z(Math.sin(st.a) * st.r0));
+        ctx.lineTo(X(Math.cos(st.a) * st.r1), Z(Math.sin(st.a) * st.r1));
+        ctx.stroke();
+      }
+    }
     ctx.strokeStyle = '#f4f1e6';
     ctx.lineCap = 'round';
     for (const [ax, az, bx, bz, half] of paths) {
@@ -238,6 +267,13 @@ export function createMapView({ places, paths, pond, coastR, getState, rooms, on
       ctx.fillStyle = '#fff';
       ctx.fillText(label, x, y + 20);
       hits.push({ x, y: y + 6, r: 22, go: { travel: p.id } });
+    }
+    if (city) {
+      ctx.font = '800 11px Inter, sans-serif';
+      for (const d of city.districts) {
+        ctx.fillStyle = '#ff9be6';
+        ctx.fillText(d.name, X(d.x), Z(d.z));
+      }
     }
     // you: on the island, or inside a building (shown at its door)
     const at = s.room ? s.door : { x: s.x, z: s.z };

@@ -5,7 +5,7 @@
 import * as THREE from 'three';
 import manifest from './content/billboards.json';
 import { CAREERS, PROJECTS } from './data.js';
-import { groundAt, coastR, SEA_LEVEL } from './world.js';
+import { groundAt, coastR, SEA_LEVEL, PLAN } from './world.js';
 import { WHITE_METAL, solid, glow, mesh, canvasTexture } from './materials.js';
 import { makeSignboard, makeChhatri, INDIGO, PINK } from './jaipur.js';
 import { FONT, fit, fitWrap, projectPlateTexture } from './type.js';
@@ -277,9 +277,10 @@ export function hiddenSites() {
   SITES = [];
   // the Grofers years: deep in the north-east woods
   {
-    const a = deg(38);
-    let r = 126;
-    for (; r > 112; r -= 2) {
+    // (Pink City island: in the hills between the Playhouse and the departments)
+    const a = deg(PLAN.spread ? 60 : 38);
+    let r = PLAN.spread ? 102 : 126;
+    for (const end = r - 14; r > end; r -= 2) {
       const s = siteAt(Math.cos(a) * r, Math.sin(a) * r, 8.5);
       if (s.lo > SEA_LEVEL + 3 && s.hi - s.lo < 3) break;
     }

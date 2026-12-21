@@ -1425,7 +1425,8 @@ function buildTrophies(scene, ctx) {
     [HAMLETS[4].angle + Math.PI / 6, 120],
   ];
   ctx.trophies = AWARDS.map((award, k) => {
-    const [a, d] = spots[k];
+    const [a, d0] = spots[k];
+    const d = PINK_LOOK ? 108 : d0; // (Pink City island) inside the ring road, which runs wider there
     const x = Math.cos(a) * d;
     const z = Math.sin(a) * d;
     const y = groundAt(x, z);

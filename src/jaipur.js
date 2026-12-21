@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { HAMLETS } from './data.js';
-import { groundAt, walkY, rng, coastR, JANTAR, BAZAAR, ringPath } from './world.js';
+import { groundAt, walkY, rng, coastR, JANTAR, BAZAAR, ringPath, PLAN } from './world.js';
 import { PINK as PINK_LOOK } from './lookmode.js';
 import { solid, mesh, canvasTexture, deepMerge, WHITE_METAL, DARK, WOOD } from './materials.js';
 import { FONT, fit, fitWrap, wrap } from './type.js';
@@ -658,16 +658,18 @@ function buildJantarMantar(scene, ctx) {
 // where the Amer-style palace stands on the ridge (shared with the sky rail, which keeps its pillars out of it)
 export function palaceSite() {
   const a = THREE.MathUtils.degToRad(288);
-  const r = Math.max(104 + Math.sin(a * 3) * 6 + 7, Math.min(121, coastR(a) - 22)) - 9;
+  const r = PLAN.spread ? 112 + Math.sin(a * 3) * 2 - 9 : Math.max(104 + Math.sin(a * 3) * 6 + 7, Math.min(121, coastR(a) - 22)) - 9;
   return { x: Math.cos(a) * r, z: Math.sin(a) * r, r: 9 };
 }
 
 function buildFort(scene, ctx) {
   const wallMat = nicheMat(2, 1, '#e3b56a', '#cf9a4c');
   const capMat = solid('#d6a659', { roughness: 0.9 });
-  const from = THREE.MathUtils.degToRad(246);
-  const to = THREE.MathUtils.degToRad(326);
+  // (Pink City island: the departments stand further out, so the walls run between their avenues)
+  const from = THREE.MathUtils.degToRad(PLAN.spread ? 277 : 246);
+  const to = THREE.MathUtils.degToRad(PLAN.spread ? 321 : 326);
   const radiusAt = (a) => {
+    if (PLAN.spread) return 112 + Math.sin(a * 3) * 2;
     const rail = 104 + Math.sin(a * 3) * 6;
     return Math.max(rail + 7, Math.min(121, coastR(a) - 22));
   };
@@ -943,6 +945,8 @@ function buildBazaar(scene, ctx) {
   const count = Math.floor(L / w);
   for (let k = 0; k < count; k++) {
     const t = (k + 0.5) * w;
+    // (Pink City island) a gap in the middle of the row, where an avenue runs out to the boulevard
+    if (PLAN.spread && Math.abs(t - L / 2) < 6.5) continue;
     const x = ax + ux * t + nx * 6.2;
     const z = az + uz * t + nz * 6.2;
     const shop = makeShopfront(r, w);

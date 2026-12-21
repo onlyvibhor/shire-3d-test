@@ -492,6 +492,7 @@ const mapView = createMapView({
   paths: PATHS,
   pond: POND,
   coastR,
+  city: city?.plan || null,
   rooms,
   getState: () => {
     const room = state.indoor;

@@ -22,7 +22,7 @@ export const PLAN = {
   departments: { brand: 75, pmm: 70, product: 66, social: 76, mentorship: 70, design: 66 },
   // the Pink City island (?look=pink) sets every department this much further out, for longer avenues
   // and more room between the places; the sky rail, the ring of hills and the hill boards follow
-  spread: PINK ? 10 : 0,
+  spread: PINK ? 70 : 0, // spread across the bigger island: long drives between them
   // ...and the island itself is this much bigger all round, with room on the hills for the skyline
   grow: PINK ? 150 : 0, // about four times the land: room to drive
   zones: { fun: [60, 43], home: [240, 42] }, // degrees, metres
@@ -178,11 +178,14 @@ function rawHeight(x, z) {
   const R = coastR(a);
   h += 6 * Math.exp(-(r * r) / (2 * 22 * 22)); // the Party Tree hill
   // A ring of rolling green hills, easing down to the beaches.
-  const ring = smooth(92 + PLAN.spread * 0.8, 118 + PLAN.spread * 0.4, r) * (1 - smooth(R - 30, R - 12, r));
+  // (Pink City island) the hills roll between the tree and the departments, which stand out on the
+  // broad terrace with the new city
+  const ring = (PLAN.grow ? smooth(56, 78, r) : smooth(92 + PLAN.spread * 0.8, 118 + PLAN.spread * 0.4, r)) * (1 - smooth(R - 30, R - 12, r));
   // (Pink City island) past the hills the ground eases into a broad, gentle terrace for the new city
-  const terrace = PLAN.grow ? 1 - 0.75 * smooth(126, 140, r) : 1;
+  const T0 = PLAN.grow ? 96 : 126;
+  const terrace = PLAN.grow ? 1 - 0.75 * smooth(T0, T0 + 16, r) : 1;
   h += ring * terrace * (6 + 4 * Math.sin(a * 5 + 1.2) + 3 * Math.sin(x * 0.045) * Math.cos(z * 0.05));
-  if (PLAN.grow) h += smooth(126, 140, r) * (1 - smooth(R - 30, R - 12, r)) * 3.2;
+  if (PLAN.grow) h += smooth(T0, T0 + 16, r) * (1 - smooth(R - 30, R - 12, r)) * 3.2;
   h += 2.5; // keep the inland meadows comfortably above the sea
   // Beach, then the sea floor.
   // (the Pink City island has a broad beach to ride along)
