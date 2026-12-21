@@ -81,7 +81,11 @@ pages but restyled as a dark, glassy 3D page. All popups use the same frosted-gl
     rings on their own; stand in front of one until it stops, then press **E** to take it (the driver
     is not pleased).
     The departments stand out across the island here, about 140 m from the tree, at the ends of long
-    avenues over the hills. Every road joins up: the avenues from the tree, the ring road between the
+    avenues over the hills. The inner roads carry cars too: the avenues are two lanes each way wide,
+    a roundabout circles the tree's deck (the five pillars stand on the deck inside it), and at each
+    department slip roads take cars off the spoke onto the ring road before the plaza, so traffic
+    laps the hexagon and loops out and back along the spokes (the bazaar street stays car-free).
+    Every road joins up: the avenues from the tree, the ring road between the
     departments, six avenues out from it to the boulevard (one through a gap in the bazaar), the side
     streets on to the middle ring and the marine drive. The departments and places stay their own
     walking grounds at the ends of the roads. Three of the avenues run into neon districts (Neon

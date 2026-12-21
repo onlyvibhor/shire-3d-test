@@ -1,6 +1,6 @@
 // Out in the woods: a hidden smoker who shares a drag, and a T-rex who guards the trees.
 import * as THREE from 'three';
-import { groundAt, SEA_LEVEL } from './world.js';
+import { groundAt, SEA_LEVEL, PLAN } from './world.js';
 import { solid, mesh, glow, canvasTexture } from './materials.js';
 import { makePerson, animate, hit } from './characters.js';
 import { sfx } from './audio.js';
@@ -65,8 +65,9 @@ function makeCigarette() {
 const HAND = new THREE.Vector3(0, -0.34, 0.04);
 
 function buildSmoker(scene, ctx) {
-  const a = deg(62);
-  const r = woodsRadius(a, 127);
+  // (Pink City island: the ring road between the departments runs through the old spot, so inside it)
+  const a = deg(PLAN.spread ? 68 : 62);
+  const r = PLAN.spread ? 106 : woodsRadius(a, 127);
   const { x, z } = polar(a, r);
   const g = new THREE.Group();
   g.position.set(x, groundAt(x, z), z);

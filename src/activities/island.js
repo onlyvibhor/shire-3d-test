@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import { findSpot } from './night.js';
 import { HAMLETS } from '../data.js';
-import { JANTAR } from '../world.js';
+import { JANTAR, ROUNDABOUT } from '../world.js';
 
 export function buildIsland(A) {
   const { root, fx, state, ui, sfx, dayNight, village, groundAt, PLACES, coast, ride, player, POND, BAZAAR } = A;
@@ -619,7 +619,8 @@ export function buildIsland(A) {
   };
 
   // ---------- the guestbook ----------
-  const gb = A.freeNear(-6.2, 6.8, 1.2);
+  // (Pink City island: on the tree's deck, inside the roundabout)
+  const gb = ROUNDABOUT ? A.freeNear(-1.1, 6.2, 0.4) : A.freeNear(-6.2, 6.8, 1.2);
   {
     const g = new THREE.Group();
     g.position.set(gb.x, groundAt(gb.x, gb.z), gb.z);

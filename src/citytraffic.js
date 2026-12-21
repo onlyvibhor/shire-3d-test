@@ -1,9 +1,11 @@
-// Traffic on the Pink City island's ring roads (?look=pink): roadsters and café racers lapping the
-// boulevard, the flower-country road and the marine drive. They keep their lane, keep their
+// Traffic on the Pink City island's roads (?look=pink): roadsters and café racers lapping the
+// boulevard, the flower-country road and the marine drive, and on the inner roads (DRIVES in
+// world.js) out along the spokes, round the ring road between the departments and the roundabout
+// at the tree. Every route is a closed line, smoothed, with a speed for each bend. They keep their lane, keep their
 // distance, and stop for you. Walk up to one and press E to take it: the driver climbs out, throws
 // their hands up and stomps off, and the vehicle is yours to drive. Theirs comes back later.
 import * as THREE from 'three';
-import { groundAt, rng } from './world.js';
+import { groundAt, rng, DRIVES } from './world.js';
 import { BR, R2, MR } from './city.js';
 import { makeCar, makeMotorbike } from './vehicles.js';
 import { makePerson, animate } from './characters.js';
@@ -14,6 +16,79 @@ const LOOPS = [
   { rf: R2, lane: 1.5, name: 'the flower road' },
   { rf: MR, lane: 1.7, name: 'the marine drive' },
 ];
+// a closed route from key points [x, z, keep-left offset]: offset, densified, rounded, with lengths
+// and the speed each point can be taken at
+function makeRoute(keys, name) {
+  // densify, so offsets follow the road and corners stay local
+  let pts = [];
+  for (let i = 0; i < keys.length; i++) {
+    const a = keys[i];
+    const b = keys[(i + 1) % keys.length];
+    const l = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    const n = Math.max(1, Math.ceil(l / 4));
+    for (let k = 0; k < n; k++) {
+      const u = k / n;
+      pts.push([a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u, a[2] + (b[2] - a[2]) * u]);
+    }
+  }
+  // to the left of the way of travel
+  pts = pts.map((p, i) => {
+    const q = pts[(i + 1) % pts.length];
+    const o = pts[(i + pts.length - 1) % pts.length];
+    const dx = q[0] - o[0];
+    const dz = q[1] - o[1];
+    const l = Math.hypot(dx, dz) || 1;
+    return [p[0] + (dz / l) * p[2], p[1] - (dx / l) * p[2]];
+  });
+  // round the corners (Chaikin)
+  for (let it = 0; it < 3; it++) {
+    const next = [];
+    for (let i = 0; i < pts.length; i++) {
+      const a = pts[i];
+      const b = pts[(i + 1) % pts.length];
+      next.push([a[0] * 0.75 + b[0] * 0.25, a[1] * 0.75 + b[1] * 0.25], [a[0] * 0.25 + b[0] * 0.75, a[1] * 0.25 + b[1] * 0.75]);
+    }
+    pts = next;
+  }
+  return routeFrom(pts, name);
+}
+function routeFrom(pts, name) {
+  const n = pts.length;
+  const xs = new Float32Array(n);
+  const zs = new Float32Array(n);
+  const cum = new Float32Array(n + 1);
+  const vmax = new Float32Array(n);
+  for (let i = 0; i < n; i++) {
+    xs[i] = pts[i][0];
+    zs[i] = pts[i][1];
+    if (i) cum[i] = cum[i - 1] + Math.hypot(xs[i] - xs[i - 1], zs[i] - zs[i - 1]);
+  }
+  cum[n] = cum[n - 1] + Math.hypot(xs[0] - xs[n - 1], zs[0] - zs[n - 1]);
+  for (let i = 0; i < n; i++) {
+    // the bend here, over a few metres either side
+    const j = (i + 3) % n;
+    const k = (i + n - 3) % n;
+    const a1 = Math.atan2(zs[i] - zs[k], xs[i] - xs[k]);
+    const a2 = Math.atan2(zs[j] - zs[i], xs[j] - xs[i]);
+    let d = Math.abs(a2 - a1);
+    if (d > Math.PI) d = TAU - d;
+    const len = Math.hypot(xs[j] - xs[k], zs[j] - zs[k]) / 2 || 1;
+    const R = d > 1e-3 ? len / d : 1e4;
+    vmax[i] = Math.min(30, Math.sqrt(3.2 * R));
+  }
+  return { name, xs, zs, cum, vmax, n, L: cum[n] };
+}
+function circleRoute(rf, lane, dir, name) {
+  const pts = [];
+  const n = 720;
+  for (let k = 0; k < n; k++) {
+    const a = ((dir > 0 ? k : n - k) / n) * TAU;
+    const r = rf(a) + lane * dir;
+    pts.push([Math.cos(a) * r, Math.sin(a) * r]);
+  }
+  return routeFrom(pts, name);
+}
+
 const CAR_COLOURS = ['#e88a9a', '#5cc8ff', '#ffd27a', '#9b7bff', '#4fd1a5', '#ff8a5c', '#fbf3e4'];
 const MOTO_COLOURS = ['#2aa39a', '#e2504b', '#3d5f9e', '#f2a93b', '#7a3b8a'];
 
@@ -21,8 +96,16 @@ export function buildCityTraffic(scene, { lite = false, onTake, ui }) {
   const rand = rng(909);
   const list = [];
   const n = lite ? 9 : 18;
-  for (let i = 0; i < n; i++) {
-    const loop = LOOPS[i % 3];
+  const outer = LOOPS.flatMap((l) => [1, -1].map((dir) => circleRoute(l.rf, l.lane, dir, l.name)));
+  const inner = DRIVES.map((d) => ({ route: makeRoute(d.pts, d.name), cars: lite ? Math.ceil(d.cars / 2) : d.cars }));
+  const jobs = [];
+  for (let i = 0; i < n; i++) jobs.push({ route: outer[(i % 3) * 2 + ((i >> 1) % 2 ? 0 : 1)], cruise: null });
+  inner.forEach((d, k) => {
+    if (lite && k % 2) return;
+    for (let c = 0; c < d.cars; c++) jobs.push({ route: d.route, u: (c + rand() * 0.3) / d.cars, inner: true });
+  });
+  for (let i = 0; i < jobs.length; i++) {
+    const job = jobs[i];
     const kind = i % 3 === 1 ? 'motorbike' : 'car';
     const color = kind === 'car' ? CAR_COLOURS[i % CAR_COLOURS.length] : MOTO_COLOURS[i % MOTO_COLOURS.length];
     const model = kind === 'car' ? makeCar(color) : makeMotorbike(color);
@@ -41,11 +124,12 @@ export function buildCityTraffic(scene, { lite = false, onTake, ui }) {
       driver,
       kind,
       color,
-      loop,
-      dir: (i >> 1) % 2 ? 1 : -1,
-      u: rand(),
+      route: job.route,
+      s: (job.u ?? rand()) * job.route.L,
+      i: 0,
       v: 0,
-      cruise: kind === 'car' ? 12 + rand() * 4 : 14 + rand() * 4,
+      wait: 0,
+      cruise: job.inner ? (kind === 'car' ? 9 : 10) + rand() * 2 : kind === 'car' ? 12 + rand() * 4 : 14 + rand() * 4,
       taken: false,
       back: 0,
       x: 0,
@@ -111,36 +195,63 @@ export function buildCityTraffic(scene, { lite = false, onTake, ui }) {
       }
       if (v.taken) {
         if (t < v.back) continue;
-        // back on the road, somewhere out of sight of you
         v.taken = false;
-        v.u = (Math.atan2(state.pos.z, state.pos.x) / TAU + 0.5 + 1) % 1;
+        const R = v.route;
+        let best = 0;
+        let far = -1;
+        for (let k = 0; k < R.n; k += 8) {
+          const d = Math.hypot(R.xs[k] - state.pos.x, R.zs[k] - state.pos.z);
+          if (d > far) ((far = d), (best = k));
+        }
+        v.s = R.cum[best];
+        v.i = best;
         v.v = 0;
         v.g.visible = true;
       }
-      const { rf, lane } = v.loop;
-      const a = v.u * TAU;
-      const r = rf(a) + lane * v.dir;
-      const tx = -Math.sin(a) * v.dir;
-      const tz = Math.cos(a) * v.dir;
-      v.x = Math.cos(a) * r;
-      v.z = Math.sin(a) * r;
-      // how fast: cruise, but stop for you, and keep a gap behind whoever's ahead
+      const R = v.route;
+      // where along the route: the point at or before s, and the way on from it
+      while (v.s >= R.L) ((v.s -= R.L), (v.i = 0));
+      while (R.cum[v.i + 1] <= v.s) v.i++;
+      const i0 = v.i;
+      const i1 = (i0 + 1) % R.n;
+      const seg = R.cum[i0 + 1] - R.cum[i0] || 1;
+      const f = (v.s - R.cum[i0]) / seg;
+      v.x = R.xs[i0] + (R.xs[i1] - R.xs[i0]) * f;
+      v.z = R.zs[i0] + (R.zs[i1] - R.zs[i0]) * f;
+      const tx = (R.xs[i1] - R.xs[i0]) / seg;
+      const tz = (R.zs[i1] - R.zs[i0]) / seg;
+      // how fast: cruise, slow for the bends ahead, stop for you, keep a gap behind whoever's ahead
       let target = v.cruise;
+      for (let k = 0, d = 0; k < 120 && d < 40; k += 2) {
+        const j = (i0 + k) % R.n;
+        d = R.cum[j] - v.s + (j < i0 ? R.L : 0);
+        target = Math.min(target, Math.sqrt(R.vmax[j] * R.vmax[j] + 2 * 4 * Math.max(0, d)));
+      }
       const px = state.pos.x - v.x;
       const pz = state.pos.z - v.z;
       const along = px * tx + pz * tz;
       const lateral = Math.abs(px * tz - pz * tx);
       if (along > -1 && along < (riding ? 10 : 16) && lateral < (riding ? 2.4 : 3.2)) target = along < 5 ? 0 : Math.min(target, (along - 5) * 1.2);
+      let crossing = false;
       for (const o of list) {
-        if (o === v || o.taken || o.loop !== v.loop || o.dir !== v.dir) continue;
+        if (o === v || o.taken) continue;
         const ox = o.x - v.x;
         const oz = o.z - v.z;
+        if (Math.abs(ox) > 20 || Math.abs(oz) > 20) continue;
         const al = ox * tx + oz * tz;
-        if (al > 0 && al < 18 && Math.abs(ox * tz - oz * tx) < 2) target = Math.min(target, Math.max(0, (al - 7) * 1.1));
+        if (al <= 0 || al > 18 || Math.abs(ox * tz - oz * tx) > 2.2) continue;
+        const same = Math.sin(o.heading) * tx + Math.cos(o.heading) * tz;
+        if (same > 0.5) target = Math.min(target, Math.max(0, (al - 7) * 1.1));
+        else if (al < 9 && v.wait < 2.5) {
+          // someone across the way: wait for them to clear (but never for ever: no gridlock)
+          target = 0;
+          crossing = true;
+        }
       }
+      v.wait = crossing && v.v < 0.5 ? v.wait + dt : crossing ? v.wait : 0;
       const acc = target > v.v ? 3.2 : 9;
       v.v += Math.sign(target - v.v) * Math.min(Math.abs(target - v.v), acc * dt);
-      v.u = (((v.u + (v.v * dt * v.dir) / (r * TAU)) % 1) + 1) % 1;
+      v.s += v.v * dt;
       v.heading = Math.atan2(tx, tz);
       v.g.position.set(v.x, groundAt(v.x, v.z) + 0.07, v.z);
       v.g.rotation.y = v.heading;

@@ -9,7 +9,7 @@ import { makeSignPair } from './jaipur.js';
 const SPOKE_HALF = 2.3;
 const LANE_HALF = 1.35;
 
-export function placeSignPairs(parent, { departments, deptEntrance, groundAt = () => 0, lamps = [], colliders = [], roadDist = null, spokeHalf = SPOKE_HALF }) {
+export function placeSignPairs(parent, { departments, deptEntrance, groundAt = () => 0, lamps = [], colliders = [], roadDist = null, spokeHalf = SPOKE_HALF, labSearchTo = 70 }) {
   const entries = [];
   for (const h of departments) {
     const en = deptEntrance(h);
@@ -46,7 +46,7 @@ export function placeSignPairs(parent, { departments, deptEntrance, groundAt = (
     [[pair.belief, -1], [pair.name, 1]].forEach(([sign, side]) => {
       // from the tree side round towards the flanks, the first spot that's off every road
       let sp = spot(side * 150);
-      for (let deg = 150; deg >= 70; deg -= 5) {
+      for (let deg = 150; deg >= labSearchTo; deg -= 5) {
         const cand = spot(side * deg);
         if (clear(cand)) {
           sp = cand;

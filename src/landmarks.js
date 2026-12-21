@@ -4,7 +4,7 @@ import { cuspedArchPoints, makeChhatri, palaceSite } from './jaipur.js';
 import { makePerson, animate } from './characters.js';
 import { FONT, fit, fillFit } from './type.js';
 import { HAMLETS } from './data.js';
-import { groundAt, walkY, rng, distToPath, ROAD_HALF, PATHS, ZONES, coastR, SEA_LEVEL, SURFACE, PLAN } from './world.js';
+import { groundAt, walkY, rng, distToPath, ROAD_HALF, PATHS, ZONES, coastR, SEA_LEVEL, SURFACE, PLAN, onDrive } from './world.js';
 import { hiddenSites } from './hidden.js';
 import { WHITE_METAL, BRUSHED, CHROME, GLASS, DARK as DARK_RAIL, mesh, canvasTexture, glow, mergeStatic, lightPool, solid, nightGlow } from './materials.js';
 
@@ -384,6 +384,7 @@ export function buildStreetLamps(world, colliders) {
       if (Math.hypot(x, z) < 12 || HAMLETS.some((h) => Math.hypot(x - h.x, z - h.z) < 16) || ZONES.some((zn) => Math.hypot(x - zn.x, z - zn.z) < 14)) continue;
       // keep the approach to each dome clear: its belief sign stands beside the last stretch of path
       if (ZONES.some((zn) => Math.hypot(x - zn.x, z - zn.z) < 25)) continue;
+      if (onDrive(x, z, 1)) continue; // (Pink City island) not on a slip road
       const y = groundAt(x, z);
       const lamp = new THREE.Group();
       lamp.position.set(x, y, z);

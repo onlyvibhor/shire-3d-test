@@ -1353,8 +1353,9 @@ function buildCentre(scene, ctx) {
   const pillarAnim = [];
   PILLARS.forEach((p, k) => {
     const a = THREE.MathUtils.degToRad(-120 + 36 + k * 72);
-    const x = Math.cos(a) * 9.8;
-    const z = Math.sin(a) * 9.8;
+    // (Pink City island: on the deck round the tree, inside the roundabout)
+    const x = Math.cos(a) * (PINK_LOOK ? 5.6 : 9.8);
+    const z = Math.sin(a) * (PINK_LOOK ? 5.6 : 9.8);
     const s = makePillar(p, pillarAnim);
     // on the highest ground under the plinth, so no side of it (or its tag) sinks into a slope;
     // the plinth's skirt runs down into the lower side
@@ -1368,7 +1369,7 @@ function buildCentre(scene, ctx) {
   });
 
   const mix = HAMLETS.map((h) => h.color);
-  [[3.6, 3.2], [-3.9, 2.4], [2.4, -4.1], [-2.8, -4.2], [5.2, -0.6]].forEach(([x, z], k) => {
+  [[3.6, 3.2], [-3.9, 2.4], [2.4, -4.1], [-2.8, -4.2], [5.2, -0.6]].map(([x, z]) => (PINK_LOOK ? [x * 0.62, z * 0.62] : [x, z])).forEach(([x, z], k) => {
     const p = makePerson({ accent: mix[k % mix.length], seed: r() });
     p.root.position.set(x, 0, z);
     p.root.rotation.y = Math.atan2(-x, -z) + 0.6;
@@ -2156,7 +2157,8 @@ function buildAdBoards(scene, ctx) {
 // ---------- Big domes on the hills ----------
 
 function buildHillDomes(scene) {
-  const spots = [[-150, 127, 8], [-15, 128, 8], [95, 128, 9], [225, 126, 8]];
+  // (Pink City island: the ring road runs where these hills were, so the domes stand on open ground)
+  const spots = PINK_LOOK ? [[-15, 104, 8], [108, 103, 8], [250, 105, 8], [168, 147, 9]] : [[-150, 127, 8], [-15, 128, 8], [95, 128, 9], [225, 126, 8]];
   const colors = ['#2f6bff', '#00a79d', '#ff4f8b', '#7b5cff'];
   spots.forEach(([deg, d, rad], k) => {
     const a = THREE.MathUtils.degToRad(deg);

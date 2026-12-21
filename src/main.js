@@ -394,6 +394,8 @@ placeSignPairs(outdoor, {
   departments: DEPARTMENTS,
   // beside the avenue's footpaths, not on them
   spokeHalf: PINK ? streetHalf('spoke') - 0.2 : undefined,
+  // (Pink City island: cars use the spokes by the tree, so the Lab's signs may go round to the pond side)
+  labSearchTo: PINK ? 0 : undefined,
   // a department's road runs from its gateway towards the tree: 23 m out from its centre
   deptEntrance: (h) => {
     const g = outdoor.getObjectByName('hamlet:' + h.id);

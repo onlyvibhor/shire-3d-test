@@ -35,8 +35,9 @@ export const PLAN = {
   // They narrow back to the plain road this far from the tree and from each department, so the
   // gateways and plazas keep their approach.
   street: {
-    spoke: { carriage: 2.3, verge: 1.0, foot: 1.7 },
-    ring: { carriage: 1.9, verge: 0.9, foot: 1.5 },
+    // (the Pink City island's carry cars, two lanes each: wider carriageways)
+    spoke: { carriage: PINK ? 3.2 : 2.3, verge: 1.0, foot: 1.7 },
+    ring: { carriage: PINK ? 3.0 : 1.9, verge: 0.9, foot: 1.5 },
     fromTree: 19, // clear of the sculptures, fingerposts and boards round the tree
     fromPlaza: 20, // the ring road
     fromGate: 24, // the spokes: clear of each department's gateway and its approach lanterns
@@ -121,6 +122,77 @@ HAMLETS.forEach((h, i) => {
   road(h.x, h.z, n.x, n.z, 'ring', S.fromPlaza, S.fromPlaza, i !== 4);
 });
 export const STREETS = PATHS.filter((p) => p.street);
+
+// (Pink City island) the inner roads carry cars. A roundabout circles the tree's deck, and at each
+// department a slip road leaves the spoke's avenue for the ring road on either side, so cars turn
+// before the plaza (the bazaar street between Mentorship and the AI Lab stays a market lane).
+// DRIVES are the cars' loops, as [x, z, lane offset to the left] key points; city traffic smooths
+// and follows them. Traffic keeps left and goes round the roundabout clockwise (seen from above).
+export const ROUNDABOUT = PINK ? { r: 9.6, half: 1.7 } : null;
+export const DRIVES = [];
+if (PINK) {
+  const RB = ROUNDABOUT;
+  const TAU = Math.PI * 2;
+  const n = 36;
+  for (let k = 0; k < n; k++) {
+    const a0 = (k / n) * TAU;
+    const a1 = ((k + 1) / n) * TAU;
+    const seg = [Math.cos(a0) * RB.r, Math.sin(a0) * RB.r, Math.cos(a1) * RB.r, Math.sin(a1) * RB.r, RB.half, 'spoke'];
+    seg.drive = 'round';
+    PATHS.push(seg);
+  }
+  const N = HAMLETS.length;
+  const BAZ = 4; // the ring road from HAMLETS[4] to HAMLETS[5]
+  const toward = (a, b, d) => {
+    const l = Math.hypot(b.x - a.x, b.z - a.z);
+    return [a.x + ((b.x - a.x) / l) * d, a.z + ((b.z - a.z) / l) * d];
+  };
+  const O = { x: 0, z: 0 };
+  const P = HAMLETS.map((h) => toward(h, O, 46)); // well short of the gate and its signs
+  const Qm = HAMLETS.map((h, i) => toward(h, HAMLETS[(i + N - 1) % N], 22));
+  const Qp = HAMLETS.map((h, i) => toward(h, HAMLETS[(i + 1) % N], 22));
+  const link = (a, b) => {
+    const seg = [a[0], a[1], b[0], b[1], 3.0, 'ring'];
+    seg.drive = 'link';
+    PATHS.push(seg);
+  };
+  HAMLETS.forEach((h, i) => {
+    if (i !== BAZ) link(P[i], Qp[i]);
+    if ((i + N - 1) % N !== BAZ) link(P[i], Qm[i]);
+  });
+  const AV = 1.6; // keep-left line on the avenues and slip roads
+  const IN = 1.1; // ...and on the plain spoke by the tree
+  const sp = (i, r, off) => [Math.cos(HAMLETS[i].angle) * r, Math.sin(HAMLETS[i].angle) * r, off];
+  const arc = (from, to) => {
+    // clockwise from above is increasing angle
+    let b = to;
+    while (b <= from) b += TAU;
+    const out = [];
+    for (let a = from + 0.2; a < b - 0.15; a += 0.17) out.push([Math.cos(a) * RB.r, Math.sin(a) * RB.r, 0]);
+    return out;
+  };
+  const outSpoke = (i) => [sp(i, 13, IN), sp(i, PLAN.street.fromTree + 1, AV), [...P[i], AV]];
+  const inSpoke = (i) => [[...P[i], AV], sp(i, PLAN.street.fromTree + 1, AV), sp(i, 13, IN)];
+  // a grand loop round five sides of the hexagon: out along the AI Lab's spoke, round the ring road
+  // to Mentorship, in along its spoke and back round the roundabout
+  {
+    const pts = [...outSpoke(5), [...Qp[5], AV]];
+    for (let i = 0; i <= BAZ; i++) {
+      pts.push([...Qm[i], AV]);
+      if (i < BAZ) pts.push([...P[i], AV], [...Qp[i], AV]);
+    }
+    pts.push(...inSpoke(BAZ), ...arc(HAMLETS[BAZ].angle, HAMLETS[5].angle));
+    DRIVES.push({ name: 'the hexagon', pts, cars: 4 });
+  }
+  // petals: out along one spoke, back along the ring road to the next department down, in along its
+  // spoke, and a sixth of the way round the roundabout to where you started
+  HAMLETS.forEach((h, i) => {
+    if (i === BAZ) return;
+    const j = (i + 1) % N;
+    const pts = [...outSpoke(j), [...Qm[j], AV], [...Qp[i], AV], ...inSpoke(i), ...arc(HAMLETS[i].angle, HAMLETS[j].angle)];
+    DRIVES.push({ name: 'the inner roads', pts, cars: 1 });
+  });
+}
 // Branch paths from the nearest spoke into each inner zone, keeping the centre plaza clear.
 for (const [z, i, r, edge] of [[FUN, 2, 32, 11], [HOME, 5, 32, 11], [LAB, 1, 19, 7.4]]) {
   const a = HAMLETS[i].angle;
@@ -140,6 +212,12 @@ for (const z of [AIHUB, HALL]) {
   const l = Math.hypot(z.x - h.x, z.z - h.z);
   PATHS.push([h.x, h.z, z.x - ((z.x - h.x) / l) * 11, z.z - ((z.z - h.z) / l) * 11, PLAN.roads.lane, 'lane']);
   z.laneFrom = [h.x, h.z];
+}
+// on (or within pad of) a road only the cars use: the roundabout and the slip roads (Pink City island)
+export function onDrive(x, z, pad = 0) {
+  if (!DRIVES.length) return false;
+  for (const s of PATHS) if (s.drive && distToSegment(x, z, s) < s[4] + pad) return true;
+  return false;
 }
 export function distToSegment(px, pz, [ax, az, bx, bz]) {
   const dx = bx - ax;
@@ -622,6 +700,7 @@ export function buildTerrain(scene) {
     return g;
   };
   for (const seg of PATHS) {
+    if (seg.drive === 'round') continue;
     const [ax, az, bx, bz, half = ROAD_HALF, kind = 'spoke'] = seg;
     const st = seg.street;
     if (!st) {
@@ -666,6 +745,11 @@ export function buildTerrain(scene) {
   };
   for (const h of HAMLETS) plaza(h.x, h.z, 9.4, h.y);
   plaza(0, 0, 9.2, heightAt(0, 0));
+  if (ROUNDABOUT) {
+    const { r, half } = ROUNDABOUT;
+    byKind.spoke.push(drape(new THREE.RingGeometry(r - half, r + half, 120, 2), 0, 0, SURFACE + 0.007));
+    for (const e of [r - half, r + half]) byKind.zebra.push(drape(new THREE.RingGeometry(e - 0.16, e, 120, 1), 0, 0, SURFACE + 0.009));
+  }
   plaza(LAB.x, LAB.z, 8.4, LAB.y);
   for (const zn of ZONES) plaza(zn.x, zn.z, 12.5, zn.y);
   const flat = (list) => mergeGeometries(list.map((g) => { if (g.attributes.uv) g.deleteAttribute('uv'); if (g.attributes.normal && !g.index) return g; return g.index ? g.toNonIndexed() : g; }));
@@ -1148,7 +1232,7 @@ export function buildStreetPlanting(scene, colliders) {
     const off = st.carriage + st.verge / 2;
     const plazas = [[0, 0, 9.2], [LAB.x, LAB.z, 8.4], ...HAMLETS.map((h) => [h.x, h.z, 9.4]), ...ZONES.map((zn) => [zn.x, zn.z, 12.5])];
     const onPlaza = (x, z) => plazas.some(([px, pz, pr]) => Math.hypot(x - px, z - pz) < pr + 1);
-    const gap = (x, z, d) => Math.abs(d - L / 2) < 2.6 || onPlaza(x, z) || joins.some(([jx, jz]) => Math.hypot(jx - x, jz - z) < off + 3.2);
+    const gap = (x, z, d) => Math.abs(d - L / 2) < 2.6 || onPlaza(x, z) || onDrive(x, z, 1.2) || joins.some(([jx, jz]) => Math.hypot(jx - x, jz - z) < off + 3.2);
     for (const side of [-1, 1]) {
       for (let d = 3; d < L - 2; d += 6.5) {
         const x = ax + ux * d + nx * off * side;
