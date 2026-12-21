@@ -24,7 +24,7 @@ export const PLAN = {
   // and more room between the places; the sky rail, the ring of hills and the hill boards follow
   spread: PINK ? 10 : 0,
   // ...and the island itself is this much bigger all round, with room on the hills for the skyline
-  grow: PINK ? 60 : 0,
+  grow: PINK ? 150 : 0, // about four times the land: room to drive
   zones: { fun: [60, 43], home: [240, 42] }, // degrees, metres
   // places built on an empty corner of the hexagon, this far past the corner
   corners: { ai: ['design', 15], awards: ['product', 14] },
@@ -314,7 +314,7 @@ export function rng(seed = 7) {
 // ---------- The ground as rendered ----------
 // The terrain is a triangle mesh on a 2.5-unit grid, so its surface differs slightly from heightAt between
 // vertices. Characters and props use groundAt, which samples the same triangles the GPU draws.
-const GRID = { size: 640, n: 256, heights: null };
+const GRID = PINK ? { size: 1000, n: 400, heights: null } : { size: 640, n: 256, heights: null };
 export const SURFACE = 0.03; // roads and plazas sit this far above the grass
 
 export function groundAt(x, z) {
@@ -355,8 +355,10 @@ export function onPaving(x, z) {
 }
 
 // Where feet should stand: the rendered ground, plus the paving thickness when on a road or plaza.
+// things you can drive (or walk) up that aren't the terrain: the Pink City island's jump ramps
+export const RAISE = { at: null };
 export function walkY(x, z) {
-  return groundAt(x, z) + (onPaving(x, z) ? SURFACE : 0);
+  return groundAt(x, z) + (onPaving(x, z) ? SURFACE : 0) + (RAISE.at ? RAISE.at(x, z) : 0);
 }
 
 // Places where nothing should grow (plazas, roads, water).
@@ -505,11 +507,11 @@ function meshHeight(x, z) {
 }
 
 export function buildTerrain(scene) {
-  const size = 640;
-  const geo = new THREE.PlaneGeometry(size, size, 256, 256);
-  const heights = new Float32Array(257 * 257);
-  const step = size / 256;
-  for (let iz = 0; iz <= 256; iz++) for (let ix = 0; ix <= 256; ix++) heights[iz * 257 + ix] = meshHeight(ix * step - size / 2, iz * step - size / 2);
+  const { size, n } = GRID;
+  const geo = new THREE.PlaneGeometry(size, size, n, n);
+  const heights = new Float32Array((n + 1) * (n + 1));
+  const step = size / n;
+  for (let iz = 0; iz <= n; iz++) for (let ix = 0; ix <= n; ix++) heights[iz * (n + 1) + ix] = meshHeight(ix * step - size / 2, iz * step - size / 2);
   geo.rotateX(-Math.PI / 2);
   const pos = geo.attributes.position;
   const colors = new Float32Array(pos.count * 3);
@@ -688,7 +690,7 @@ export function buildGrass(scene, count = 180000) {
   let guard = 0;
   while (i < count && guard++ < count * 4) {
     const a = r() * Math.PI * 2;
-    const d = 4 + Math.sqrt(r()) * (165 + PLAN.grow);
+    const d = 4 + Math.sqrt(r()) * (165 + Math.min(PLAN.grow, 90));
     const x = Math.cos(a) * d;
     const z = Math.sin(a) * d;
     if (isClearing(x, z)) continue;

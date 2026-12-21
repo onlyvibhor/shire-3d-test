@@ -7,7 +7,7 @@
 // gate at the mouth of every side street.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { groundAt, distToPath, coastR, rng, SEA_LEVEL, smooth } from './world.js';
+import { groundAt, distToPath, coastR, rng, SEA_LEVEL, RAISE } from './world.js';
 import { HAMLETS } from './data.js';
 import { nicheMat, makeChhatri, archSlab } from './jaipur.js';
 import { makeDome } from './props.js';
@@ -22,7 +22,11 @@ const keep = (m) => ((m.userData.looked = true), m);
 // ---------- the plan ----------
 
 // the boulevard follows the coast, a comfortable way in from the beach
-const BR = (a) => Math.max(136, Math.min(160, coastR(a) - 58));
+// ring 1, the boulevard, round the city blocks; ring 2 through the flower country; ring 3, the
+// marine drive, just in from the beach
+export const BR = (a) => 152 + 4 * Math.sin(3 * a + 0.5);
+export const R2 = (a) => 214 + 7 * Math.sin(2 * a + 0.7);
+const R2_HALF = 3.2;
 // the marine drive: a loop road just in from the beach, bent inland round the shore pavilion
 let SITES_CACHE = null;
 const MR = (a) => {
@@ -31,8 +35,9 @@ const MR = (a) => {
     const w = Math.exp(-((angDiff(a, Math.atan2(s.z, s.x)) / 0.12) ** 2));
     r = r * (1 - w) + Math.min(r, Math.hypot(s.x, s.z) - 14) * w;
   }
-  return Math.max(r, BR(a) + 30);
+  return Math.max(r, R2(a) + 30);
 };
+export { MR };
 const M_HALF = 3.4;
 const HALF = { carriage: 2.8, verge: 0.9, foot: 1.5 };
 const B_HALF = HALF.carriage + HALF.verge + HALF.foot; // 5.2
@@ -46,6 +51,7 @@ export function onCityRoad(x, z, pad = 0) {
   const r = Math.hypot(x, z);
   if (Math.abs(r - BR(a)) < B_HALF + pad) return true;
   if (Math.abs(r - MR(a)) < M_HALF + pad) return true;
+  if (Math.abs(r - R2(a)) < R2_HALF + pad) return true;
   for (const s of STREETS) {
     if (r < s.r0 - pad || r > s.r1 + pad) continue;
     if (Math.abs(angDiff(a, s.a)) * r < SIDE_HALF + pad) return true;
@@ -215,6 +221,10 @@ function buildRoads(B, streets) {
     band(B, m.foot, s < 0 ? -B_HALF : v, s < 0 ? -v : B_HALF, 0.08, 480, 1);
     band(B, m.kerb, s < 0 ? -c - 0.18 : c, s < 0 ? -c : c + 0.18, 0.1, 480, 1);
   }
+  // ring 2: a country road through the flower fields
+  band(B, m.road, -R2_HALF + 0.3, R2_HALF - 0.3, 0.072, 640, 4, R2);
+  band(B, m.kerb, -R2_HALF, -R2_HALF + 0.3, 0.092, 640, 1, R2);
+  band(B, m.kerb, R2_HALF - 0.3, R2_HALF, 0.092, 640, 1, R2);
   // the marine drive: a wide sandy-pink road with cream edges
   band(B, m.road, -M_HALF + 0.3, M_HALF - 0.3, 0.07, 720, 4, MR);
   band(B, m.kerb, -M_HALF, -M_HALF + 0.3, 0.09, 720, 1, MR);
@@ -514,6 +524,221 @@ function buildFields(scene, colliders, solidOK, rand) {
   return fields;
 }
 
+// ---------- flower country: great meadows to drive straight through ----------
+
+const BLOOMS = [
+  ['#ff9f1c', '#ffbf3c', '#ff7a1a'], // marigold
+  ['#ff6f91', '#ff9ab0', '#f5487a'], // roses
+  ['#b38cf0', '#c9a8ff', '#9d7ae0'], // lavender
+  ['#ffd93d', '#ffe873', '#f2c230'], // sunflower and mustard
+  ['#fff6e6', '#ffd6e0', '#ffeaa0'], // jasmine and blush
+  ['#ff5d5d', '#ff9f1c', '#ffd93d'], // a riot
+];
+function buildMeadows(scene, ok, rand, lite) {
+  const meadows = [];
+  for (let k = 0; k < 1500 && meadows.length < 18; k++) {
+    const a = rand() * TAU;
+    const r = 176 + rand() * (MR(a) - 14 - 176);
+    const x = Math.cos(a) * r;
+    const z = Math.sin(a) * r;
+    const rx = 20 + rand() * 22;
+    const rz = 14 + rand() * 14;
+    const rad = Math.max(rx, rz);
+    if (!ok(x, z, rad)) continue;
+    if (meadows.some((m) => Math.hypot(m.x - x, m.z - z) < m.rad + rad + 6)) continue;
+    meadows.push({ x, z, rx, rz, rad, rot: rand() * Math.PI, pal: BLOOMS[Math.floor(rand() * BLOOMS.length)] });
+  }
+  const clumps = [];
+  const step = lite ? 1.6 : 1.05;
+  for (const m of meadows) {
+    const c = Math.cos(m.rot);
+    const sn = Math.sin(m.rot);
+    for (let lx = -m.rx; lx <= m.rx; lx += step) {
+      for (let lz = -m.rz; lz <= m.rz; lz += step) {
+        const jx = lx + (rand() - 0.5) * step * 0.8;
+        const jz = lz + (rand() - 0.5) * step * 0.8;
+        const e = (jx / m.rx) ** 2 + (jz / m.rz) ** 2;
+        // a soft, ragged edge
+        if (e > 1 - rand() * 0.25) continue;
+        const x = m.x + jx * c - jz * sn;
+        const z = m.z + jx * sn + jz * c;
+        if (onCityRoad(x, z, 0.6)) continue;
+        clumps.push({ x, z, y: groundAt(x, z), col: m.pal[Math.floor(rand() * 3)], s: 0.7 + rand() * 0.6 });
+      }
+    }
+  }
+  const geo = new THREE.IcosahedronGeometry(0.3, 0);
+  geo.scale(1.15, 0.85, 1.15);
+  const inst = new THREE.InstancedMesh(geo, keep(new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.75, flatShading: true, emissive: '#ffffff', emissiveIntensity: 0.06 })), clumps.length);
+  const stemGeo = new THREE.ConeGeometry(0.22, 0.55, 5);
+  stemGeo.translate(0, 0.27, 0);
+  const stems = new THREE.InstancedMesh(stemGeo, keep(new THREE.MeshStandardMaterial({ color: '#4f9a45', roughness: 0.9, flatShading: true })), clumps.length);
+  const mt = new THREE.Matrix4();
+  const col = new THREE.Color();
+  clumps.forEach((p, i) => {
+    mt.makeScale(p.s, p.s, p.s).setPosition(p.x, p.y + 0.55 * p.s, p.z);
+    inst.setMatrixAt(i, mt);
+    inst.setColorAt(i, col.set(p.col));
+    mt.makeScale(p.s, p.s, p.s).setPosition(p.x, p.y - 0.02, p.z);
+    stems.setMatrixAt(i, mt);
+  });
+  inst.name = 'city-meadow-blooms';
+  stems.name = 'city-meadow-stems';
+  inst.castShadow = true;
+  inst.receiveShadow = stems.receiveShadow = true;
+  const g = new THREE.Group();
+  g.name = 'city-meadows';
+  g.userData.noFit = true;
+  g.add(stems, inst);
+  scene.add(g);
+  return meadows;
+}
+
+// ---------- jump ramps ----------
+
+const RAMPS = [];
+export function rampAt(x, z) {
+  let h = 0;
+  for (const r of RAMPS) {
+    const dx = x - r.x;
+    const dz = z - r.z;
+    if (dx * dx + dz * dz > r.reach2) continue;
+    const lz = dx * r.s + dz * r.c;
+    const lx = dx * r.c - dz * r.s;
+    if (Math.abs(lx) < r.w / 2 && lz > 0 && lz < r.L) h = Math.max(h, (r.H * lz) / r.L);
+  }
+  return h;
+}
+function chevrons() {
+  const t = canvasTexture(128, 256, (c, w, h) => {
+    c.fillStyle = '#e8907a';
+    c.fillRect(0, 0, w, h);
+    c.strokeStyle = '#ffd93d';
+    c.lineWidth = 14;
+    for (let y = 40; y < h; y += 70) {
+      c.beginPath();
+      c.moveTo(18, y + 26);
+      c.lineTo(w / 2, y);
+      c.lineTo(w - 18, y + 26);
+      c.stroke();
+    }
+    c.fillStyle = '#fbf3e4';
+    c.fillRect(0, 0, 8, h);
+    c.fillRect(w - 8, 0, 8, h);
+  });
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  return t;
+}
+function buildRamps(scene, ok, rand) {
+  const m = mats();
+  const top = keep(new THREE.MeshStandardMaterial({ map: chevrons(), roughness: 0.8 }));
+  const B = new Buckets();
+  for (let k = 0; k < 400 && RAMPS.length < 14; k++) {
+    // beside ring 2 or the marine drive, lined up with the road: swing off the road and up you go
+    const ring = rand() < 0.55 ? R2 : MR;
+    const a = rand() * TAU;
+    const side = rand() < 0.5 ? -1 : 1;
+    const off = side * (ring === R2 ? 13 : 11);
+    const dir = rand() < 0.5 ? -1 : 1;
+    const r = ring(a) + off;
+    const x = Math.cos(a) * r;
+    const z = Math.sin(a) * r;
+    const yaw = Math.atan2(-Math.sin(a) * dir, Math.cos(a) * dir); // along the road
+    const s = Math.sin(yaw);
+    const c = Math.cos(yaw);
+    const big = rand() < 0.4;
+    const L = big ? 9 : 7;
+    const H = big ? 2.4 : 1.7;
+    const w = 4.2;
+    // a clear run-up, ramp and landing
+    let clear = true;
+    for (let d = -14; d <= 34 && clear; d += 4) {
+      const px = x + s * d;
+      const pz = z + c * d;
+      if (!ok(px, pz, 2.5) || onCityRoad(px, pz, 0.5) || groundAt(px, pz) < SEA_LEVEL + 2) clear = false;
+    }
+    if (!clear || RAMPS.some((q) => Math.hypot(q.x - x, q.z - z) < 40)) continue;
+    const R = { x, z, s, c, L, H, w, reach2: (L + w) * (L + w) };
+    // the wedge, draped on the ground
+    const pos = [];
+    const uv = [];
+    const idx = [];
+    const n = 8;
+    const at = (lx, lz) => [x + lx * c + lz * s, z - lx * s + lz * c];
+    // top surface
+    for (let i = 0; i <= n; i++) {
+      const lz = (L * i) / n;
+      for (const lx of [-w / 2, w / 2]) {
+        const [px, pz] = at(lx, lz);
+        pos.push(px, groundAt(px, pz) + (H * lz) / L + 0.03, pz);
+        uv.push(lx < 0 ? 0 : 1, (lz / L) * 2);
+      }
+    }
+    for (let i = 0; i < n; i++) {
+      const p = i * 2;
+      idx.push(p, p + 1, p + 2, p + 1, p + 3, p + 2);
+    }
+    const tg = new THREE.BufferGeometry();
+    tg.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    tg.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+    tg.setIndex(idx);
+    tg.computeVertexNormals();
+    // make the top face up whichever way the indices wound
+    if (tg.attributes.normal.getY(0) < 0) {
+      tg.setIndex(idx.map((_, i) => idx[i - (i % 3) + [0, 2, 1][i % 3]]));
+      tg.computeVertexNormals();
+    }
+    const topMesh = new THREE.Mesh(tg, top);
+    topMesh.receiveShadow = true;
+    topMesh.castShadow = true;
+    scene.add(topMesh);
+    // sides and the lip, in sandstone
+    for (const lx of [-w / 2, w / 2]) {
+      const sp = [];
+      for (let i = 0; i <= n; i++) {
+        const lz = (L * i) / n;
+        const [px, pz] = at(lx, lz);
+        const g = groundAt(px, pz);
+        sp.push([px, g - 0.3, pz], [px, g + (H * lz) / L + 0.03, pz]);
+      }
+      const sg = new THREE.BufferGeometry();
+      sg.setAttribute('position', new THREE.Float32BufferAttribute(sp.flat(), 3));
+      const si = [];
+      for (let i = 0; i < n; i++) {
+        const p = i * 2;
+        si.push(p, p + 2, p + 1, p + 1, p + 2, p + 3);
+      }
+      sg.setIndex(si);
+      sg.computeVertexNormals();
+      B.put(m.pink, sg);
+    }
+    {
+      const [ax, az] = at(-w / 2, L);
+      const [bx, bz] = at(w / 2, L);
+      const ga = groundAt(ax, az);
+      const gb = groundAt(bx, bz);
+      const lg = new THREE.BufferGeometry();
+      lg.setAttribute('position', new THREE.Float32BufferAttribute([ax, ga - 0.3, az, bx, gb - 0.3, bz, ax, ga + H + 0.03, az, bx, gb + H + 0.03, bz], 3));
+      lg.setIndex([0, 1, 2, 1, 3, 2]);
+      lg.computeVertexNormals();
+      B.put(m.pink, lg);
+      // gold rails along the edges and two flags at the lip
+      for (const [px, pz, gy] of [[ax, az, ga], [bx, bz, gb]]) {
+        const pole = new THREE.CylinderGeometry(0.06, 0.06, 2.4, 6);
+        pole.translate(px, gy + H + 1.2, pz);
+        B.put(m.gold, pole);
+        const tip = new THREE.OctahedronGeometry(0.22, 0);
+        tip.translate(px, gy + H + 2.5, pz);
+        B.put(m.windows, tip);
+      }
+    }
+    RAMPS.push(R);
+  }
+  B.build(scene, 'city-ramps');
+  RAISE.at = rampAt;
+  return RAMPS;
+}
+
 // ---------- abstract sculptures over the fields ----------
 
 function buildSculptures(scene, fields, rand) {
@@ -601,7 +826,7 @@ function buildPods(scene) {
 
 // ---------- the city ----------
 
-export function buildCity(scene, colliders, trees) {
+export function buildCity(scene, colliders, trees, opts = {}) {
   const rand = rng(1727); // the year Jaipur was founded
   const m = mats();
   const treeCols = new Set((trees?.items || []).map((it) => it.collider));
@@ -624,8 +849,8 @@ export function buildCity(scene, colliders, trees) {
 
   // side streets: every ~22 degrees, out from the boulevard to near the beach (not onto the piers)
   STREETS = [];
-  for (let k = 0; k < 16; k++) {
-    const a = ((k + 0.5) / 16) * TAU;
+  for (let k = 0; k < 18; k++) {
+    const a = ((k + 0.5) / 18) * TAU;
     if (pierAngles.some((p) => Math.abs(angDiff(a, p)) < 0.07)) continue;
     const r0 = BR(a) + B_HALF - 0.2;
     const r1 = MR(a) - M_HALF + 0.3;
@@ -734,7 +959,17 @@ export function buildCity(scene, colliders, trees) {
   const city = buckets.build(scene, 'city');
 
   S = solids();
-  const fields = buildFields(scene, colliders, solidOK, rand);
+  const lotOK = (x, z, R) => solidOK(x, z, R) && !onCityRoad(x, z, R * 0.3 + 1) && !lots.some((l) => Math.hypot(l.x - x, l.z - z) < l.rad + R + 2);
+  const meadows = buildMeadows(scene, (x, z, R) => lotOK(x, z, R * 0.6) && distToPath(x, z) > R * 0.6 + 3, rand, !!opts.lite);
+  const inMeadow = (x, z, pad = 0) => meadows.some((m) => {
+    const c = Math.cos(m.rot);
+    const sn = Math.sin(m.rot);
+    const lx = (x - m.x) * c + (z - m.z) * sn;
+    const lz = -(x - m.x) * sn + (z - m.z) * c;
+    return (lx / (m.rx + pad)) ** 2 + (lz / (m.rz + pad)) ** 2 < 1;
+  });
+  const ramps = buildRamps(scene, (x, z, R) => lotOK(x, z, R), rand);
+  const fields = buildFields(scene, colliders, (x, z, R) => lotOK(x, z, R) && !inMeadow(x, z, R) && !ramps.some((q) => Math.hypot(q.x - x, q.z - z) < R + 24), rand);
   const sculptures = buildSculptures(scene, fields, rand);
   const pods = buildPods(scene);
 
@@ -742,6 +977,8 @@ export function buildCity(scene, colliders, trees) {
   const covered = (x, z, pad) => {
     if (onCityRoad(x, z, pad)) return true;
     for (const l of lots) if (Math.hypot(l.x - x, l.z - z) < l.rad + pad) return true;
+    if (inMeadow(x, z, pad)) return true;
+    if (rampAt(x, z) > 0) return true;
     for (const f of fields) {
       const c = Math.cos(f.rot);
       const s = Math.sin(f.rot);
@@ -774,6 +1011,8 @@ export function buildCity(scene, colliders, trees) {
   return {
     lots,
     fields,
+    meadows,
+    ramps,
     streets: STREETS,
     update(t) {
       for (const c of crystals) {

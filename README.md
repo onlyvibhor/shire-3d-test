@@ -75,6 +75,11 @@ pages but restyled as a dark, glassy 3D page. All popups use the same frosted-gl
     fields, and islands drift in the sky with waterfalls pouring off them.
     By Home, next to the bicycle, a rose-pink roadster and a teal café racer wait: drive them round the
     boulevard, out along the side streets and round the marine drive by the beach.
+    The island is about four times bigger here, with three ring roads (the boulevard, a middle ring and
+    the marine drive). Big flower meadows lie between them to drive straight through, and striped jump
+    ramps sit beside the roads (hit one fast on the motorcycle to fly). Cars and motorcycles drive the
+    rings on their own; stand in front of one until it stops, then press **E** to take it (the driver
+    is not pleased).
 - **G** emotes (cheer, point, think, coffee, phone, dance; **1–6** to pick), **P** photo mode (**Space** snap, **F** filter, **V** frame), **B** bike bell. On touch screens these are the three small buttons above Use and Jump.
 - Holding something (Pink City island only): **R** throw (hold to throw further), **X** put it down, **E** eat it (if it's food). On touch
   screens, two more buttons appear while your hands are full, and Use eats.
@@ -144,7 +149,7 @@ npm run build    # static site in dist/
 - `src/characters.js`: procedural people, their animations, look-at, and knock-down rag-doll reactions.
 - `src/main.js`: renderer, bloom, camera, controls, interactions.
 - `src/ui.js`: HUD, panels, project modal.
-- `src/city.js`: the new city round the Pink City island (boulevard, side streets, buildings, farmland, sculptures, hover pods). `src/utopia.js`: its skyline towers and the islands floating in the sky. `src/vehicles.js`: the roadster and the café racer (driven by `src/ride.js`, which handles every vehicle).
+- `src/city.js`: the new city round the Pink City island (boulevard, side streets, buildings, farmland, sculptures, hover pods). `src/utopia.js`: its skyline towers and the islands floating in the sky. `src/vehicles.js`: the roadster and the café racer (driven by `src/ride.js`, which handles every vehicle, ramps and jumps included). `src/citytraffic.js`: the cars and motorcycles that drive the ring roads, and taking them.
 - `src/look.js`: the Pink City look. It recolours and softens the island once it's built and adds the bunting;
   nothing that was already there changes shape, so walking, riding and collisions stay as they were (the bunting
   poles stand just off the road edges).

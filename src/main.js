@@ -31,6 +31,7 @@ import { buildStory } from './story.js';
 import { buildGallery } from './gallery.js';
 import { buildUtopia } from './utopia.js';
 import { buildCity } from './city.js';
+import { buildCityTraffic } from './citytraffic.js';
 import { declutter } from './declutter.js';
 import { buildHidden } from './hidden.js';
 import { buildPond } from './pond.js';
@@ -327,7 +328,8 @@ declutter(outdoor, clutter, { merge: false });
 // what stays out on the island is the pair of hill boards seen from across it.
 const gallery = buildGallery(outdoor, { colliders, lamps: lampSpots, clickables: village.clickables, layout: galleryLayout.filter((it) => it.type === 'hill'), solve: new URLSearchParams(location.search).has('solve') });
 // (Pink City island) the skyline on the hills and the islands floating in the sky
-const city = PINK ? named('city', () => buildCity(outdoor, colliders, trees)) : null;
+const city = PINK ? named('city', () => buildCity(outdoor, colliders, trees, { lite: LITE })) : null;
+let cityTraffic = null;
 const updateUtopia = PINK ? named('utopia', () => buildUtopia(outdoor)) : null;
 // (Pink City island) a roadster and a café racer, parked by Home next to the bicycle: the city's
 // boulevard, side streets, plains and beach are there to drive on
@@ -347,12 +349,40 @@ if (PINK) {
     { make: () => makeCar('#e88a9a'), name: 'The Pink City roadster', kind: 'car', wheelbase: 2.1, accel: 5.5, sprintAccel: 8, top: 20, sprintTop: 28, maxV: 30, reverse: -6, brake: 12, drag: 0.012, steer: 0.6, steerFade: 0.12, leanMax: 0, hop: 0, crashAt: 99, throwOff: false, radius: 1.15, bell: 'horn', color: '#e88a9a', keys: '<kbd>W</kbd> go <kbd>S</kbd> brake / reverse <kbd>A</kbd><kbd>D</kbd> steer <kbd>Shift</kbd> faster <kbd>B</kbd> horn <kbd>X</kbd> get out', toast: '<b>🚗 In the roadster.</b> <kbd>W</kbd> go · <kbd>S</kbd> brake and reverse · <kbd>A</kbd><kbd>D</kbd> steer · <kbd>Shift</kbd> faster · <kbd>B</kbd> horn · <kbd>X</kbd> get out' },
     { make: () => makeMotorbike('#2aa39a'), name: 'The café racer', kind: 'motorbike', wheelbase: 1.4, accel: 6, sprintAccel: 9, top: 18, sprintTop: 26, maxV: 28, reverse: -2, brake: 10, drag: 0.014, steer: 0.5, steerFade: 0.2, leanMax: 0.6, hop: 5, crashAt: 20, throwOff: true, radius: 0.5, bell: 'horn', color: '#2aa39a', keys: '<kbd>W</kbd> throttle <kbd>S</kbd> brake <kbd>A</kbd><kbd>D</kbd> lean <kbd>Shift</kbd> faster <kbd>Space</kbd> hop <kbd>B</kbd> horn <kbd>X</kbd> get off', toast: '<b>🏍️ On the café racer.</b> <kbd>W</kbd> throttle · <kbd>S</kbd> brake · <kbd>A</kbd><kbd>D</kbd> lean and steer · <kbd>Shift</kbd> faster · <kbd>Space</kbd> hop · <kbd>B</kbd> horn · <kbd>X</kbd> get off' },
   ];
+  common.obstacles = () => cityTraffic?.solids() || [];
   specs.forEach((spec, i) => {
     const home = spot(spec.radius + 0.8, 7 + i * 3);
     const v = createRide({ ...common, home, spec });
     ride.add(v);
     village.interactables.push(v.interact);
   });
+  // traffic on the three ring roads; walk up to a car or motorcycle and take it (GTA, but polite)
+  const taken = [];
+  cityTraffic = buildCityTraffic(outdoor, {
+    lite: LITE,
+    ui,
+    onTake: (kind, color, x, z, heading) => {
+      if (ride.active) ride.dismount();
+      const base = specs[kind === 'car' ? 0 : 1];
+      const spec = { ...base, make: () => (kind === 'car' ? makeCar(color) : makeMotorbike(color)), name: kind === 'car' ? 'A borrowed roadster' : 'A borrowed motorcycle', color };
+      const v = createRide({ ...common, home: { x, z, heading }, spec });
+      ride.add(v);
+      village.interactables.push(v.interact);
+      taken.push(v);
+      // only a few borrowed vehicles stay parked about the island at once
+      if (taken.length > 3) {
+        const old = taken.find((o) => !o.active && o !== v);
+        if (old) {
+          ride.remove(old);
+          const k = village.interactables.indexOf(old.interact);
+          if (k >= 0) village.interactables.splice(k, 1);
+          taken.splice(taken.indexOf(old), 1);
+        }
+      }
+      v.mountNow();
+    },
+  });
+  village.interactables.push(...cityTraffic.interactables);
 }
 declutter(outdoor, clutter);
 // every walking villager now routes round (and is kept out of) the island's solid footprints
@@ -1648,6 +1678,7 @@ function frame() {
   updateRail(t);
   updateUtopia?.(t);
   city?.update(t);
+  cityTraffic?.update(t, dt, state, ride.active);
   updateProps(t);
   updatePollen(t);
   story.update(t, quest.activeId());

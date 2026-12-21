@@ -36,7 +36,7 @@ export const BICYCLE = {
   toast: '<b>🚲 On your bike.</b> <kbd>W</kbd> pedal · <kbd>S</kbd> brake · <kbd>A</kbd><kbd>D</kbd> steer · <kbd>Space</kbd> hop · <kbd>B</kbd> bell · <kbd>X</kbd> get off',
 };
 
-export function createRide({ scene, player, state, colliders, npcs, groundAt, walkY, heightAt, SEA_LEVEL, jettyAt, onFerry, ui, home, spec = BICYCLE }) {
+export function createRide({ scene, player, state, colliders, npcs, groundAt, walkY, heightAt, SEA_LEVEL, jettyAt, onFerry, ui, home, spec = BICYCLE, obstacles = null }) {
   const V = { ...BICYCLE, ...spec };
   const bike = V.make();
   // the rider and the bike lean and pitch together inside this frame
@@ -98,6 +98,7 @@ export function createRide({ scene, player, state, colliders, npcs, groundAt, wa
     R.steer = 0;
     R.vy = 0;
     R.air = 0;
+    R.prevG = undefined;
     player.react = null;
     player.parts.tilt.quaternion.identity();
     lean.add(player.root);
@@ -279,6 +280,23 @@ export function createRide({ scene, player, state, colliders, npcs, groundAt, wa
         if (into > 0) R.v *= into > 2.5 ? 0.45 : 0.85;
       }
     }
+    // moving traffic (the Pink City island's cars and motorcycles)
+    for (const c of obstacles?.() || []) {
+      const dx = nx - c.x;
+      const dz = nz - c.z;
+      const d = Math.hypot(dx, dz);
+      const min = c.r + V.radius;
+      if (d < min && d > 1e-4) {
+        const into = -(Math.sin(R.heading) * (dx / d) + Math.cos(R.heading) * (dz / d)) * R.v;
+        if (into > V.crashAt && V.throwOff) return crash(t, 'Crash!');
+        nx = c.x + (dx / d) * min;
+        nz = c.z + (dz / d) * min;
+        if (into > 0) {
+          if (into > 4) sfx('crash', { gap: 0.8 });
+          R.v *= 0.4;
+        }
+      }
+    }
     // people: you brake hard rather than go over the handlebars
     for (const n of npcs) {
       if (!n.p.root.visible) continue;
@@ -287,6 +305,19 @@ export function createRide({ scene, player, state, colliders, npcs, groundAt, wa
     }
     pos.x = nx;
     pos.z = nz;
+    // off the end of a ramp (or over a drop) at speed: you fly, carrying the climb you had
+    const gNew = ground(pos.x, pos.z);
+    if (R.prevG !== undefined) {
+      const drop = R.prevG - gNew;
+      if (R.air > 0 || R.vy !== 0) R.air = Math.max(0, R.air + drop);
+      else if (drop > 0.3 && Math.abs(R.v) > 4) {
+        R.air = drop;
+        R.vy = Math.abs(R.v) * Math.sin(Math.max(0, R.prevSlope || 0)) * 0.95;
+        if (R.air > 0.8) sfx('jump');
+      }
+    }
+    R.prevG = gNew;
+    if (grounded) R.prevSlope = slope;
 
     // gravity and landing
     if (R.vy !== 0 || R.air > 0) {
@@ -354,6 +385,11 @@ export function createRide({ scene, player, state, colliders, npcs, groundAt, wa
     pos,
   };
   interact.vehicle = api;
+  api.dispose = () => {
+    if (R.active) dismount();
+    scene.remove(rig);
+  };
+  api.mountNow = () => mount();
   return api;
 }
 
@@ -366,6 +402,11 @@ export function createGarage(first) {
     list,
     add(v) {
       list.push(v);
+    },
+    remove(v) {
+      const i = list.indexOf(v);
+      if (i > 0) list.splice(i, 1);
+      v.dispose?.();
     },
     get active() {
       return list.some((v) => v.active);
