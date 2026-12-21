@@ -18,6 +18,7 @@ import * as THREE from 'three';
 import { registerPose, makePerson, animate, hit } from '../characters.js';
 import { makeBicycle } from '../jaipur.js';
 import { Walker } from '../village.js';
+import { PINK } from '../lookmode.js';
 
 // ---------- poses ----------
 registerPose('hold', (p, { armR }) => {
@@ -1746,7 +1747,7 @@ export function buildHands(A) {
     const g1 = spot(-47, -17.1, 3.6, 2.5);
     makeGarden('bazaar', g1.x, g1.z, Math.atan2(-g1.x, -g1.z));
     // the whole bed (3.2 m round) clear of the road's edge, avenues included
-    const g2 = spot(A.POND.x - A.POND.r - 9, A.POND.z - 6, 3.6, 6.4);
+    const g2 = spot(A.POND.x - A.POND.r - 9, A.POND.z - 6, 3.6, PINK ? 6.4 : 3.5);
     makeGarden('pond', g2.x, g2.z, Math.atan2(A.POND.x - g2.x, A.POND.z - g2.z));
   }
   // bike racks: the tree, the bazaar, the pond, Beacon Hill and the Launch Field

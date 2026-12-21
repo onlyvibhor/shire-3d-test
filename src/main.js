@@ -319,7 +319,7 @@ declutter(outdoor, clutter);
 placeSignPairs(outdoor, {
   departments: DEPARTMENTS,
   // beside the avenue's footpaths, not on them
-  spokeHalf: streetHalf('spoke') - 0.2,
+  spokeHalf: PINK ? streetHalf('spoke') - 0.2 : undefined,
   // a department's road runs from its gateway towards the tree: 23 m out from its centre
   deptEntrance: (h) => {
     const g = outdoor.getObjectByName('hamlet:' + h.id);

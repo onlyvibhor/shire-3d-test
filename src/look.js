@@ -1,6 +1,6 @@
 // The Pink City look: an illustrated restyle of the island (banded painted light, ink outlines, a
 // storybook grade, a bold terracotta palette). It only touches shading, colours, materials and box
-// edges: no shape moves, so walking, riding and collisions are exactly as they were. It is the default; ?look=classic brings back the original (remembered).
+// edges: no shape moves, so walking, riding and collisions are exactly as they were. Shown with ?look=pink; the plain address keeps the earlier island.
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
@@ -8,16 +8,8 @@ import { Pass, FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
 import { HAMLETS, LAB } from './data.js';
 import { ZONES } from './world.js';
 
-export const LOOK = (() => {
-  const q = new URLSearchParams(location.search).get('look');
-  try {
-    if (q) localStorage.setItem('look', q);
-    return q || localStorage.getItem('look') || 'pink';
-  } catch {
-    return q || 'pink';
-  }
-})();
-export const PINK = LOOK === 'pink';
+import { LOOK, PINK } from './lookmode.js';
+export { LOOK, PINK };
 
 // ---------- illustrated shading ----------
 // Patched into three's own lighting code before anything compiles, so every lit material keeps its

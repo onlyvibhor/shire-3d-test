@@ -54,14 +54,15 @@ pages but restyled as a dark, glassy 3D page. All popups use the same frosted-gl
 - **Click or tap** the ground to walk there. Click a billboard (or walk up and press **E**) to open a project.
 - **E** interact, **F** wave, **L** day/night, **O** bird's-eye overview, **T** guided tour, **H** hire-me and contact, **M** objectives, **0–9** fast travel.
 - Add `?lite` to the URL for a lighter mode. Phones get it automatically.
-- The island is drawn in an illustrated Pink City style by default: painted light in flat bands with crisp
-  shadows, ink outlines, a storybook colour grade, hand-painted surfaces (sandstone courses on walls, laid
-  stone roads, rangoli mandalas on every plaza, timber grain), puffy painted trees and cypresses, rounded mauve
-  hills, a painted sea, chhatri pavilions along the avenues and festival bunting. `?look=classic` switches back to the original look; `?look=pink` returns. The choice is remembered.
-- Between the plazas the spokes and the ring road open into wide avenues: a carriageway in the middle where
-  scooters and bicycles ride (keeping to their own lines), a planted verge each side with saplings in brick
-  tree guards and marigolds, footpaths outside where people walk, lamps along the footpaths and a zebra
-  crossing halfway. The bazaar street stays a narrow market lane, and the roads narrow again at each gateway.
+- Two versions of the island, chosen by the address (nothing is remembered between visits):
+  - the plain address (`http://localhost:5173`) is the earlier island, with its original look and roads;
+  - `?look=pink` is the illustrated Pink City island: painted light in flat bands with crisp shadows, ink
+    outlines, a storybook colour grade, hand-painted surfaces (sandstone courses on walls, laid stone roads,
+    rangoli mandalas on every plaza, timber grain), puffy painted trees and cypresses, rounded mauve hills, a
+    painted sea, chhatri pavilions and festival bunting. Between the plazas its spokes and ring road open
+    into wide avenues: a carriageway where scooters and bicycles ride their own lines, a planted verge each
+    side (saplings in brick tree guards, marigolds), footpaths where people walk, lamps along the footpaths
+    and a zebra crossing halfway. The bazaar street stays a narrow market lane.
 - **G** emotes (cheer, point, think, coffee, phone, dance; **1–6** to pick), **P** photo mode (**Space** snap, **F** filter, **V** frame), **B** bike bell. On touch screens these are the three small buttons above Use and Jump.
 - Holding something: **R** throw (hold to throw further), **X** put it down, **E** eat it (if it's food). On touch
   screens, two more buttons appear while your hands are full, and Use eats.
@@ -120,6 +121,7 @@ npm run build    # static site in dist/
 
 ## Code map
 
+- `src/lookmode.js`: which island to show (`?look=pink` or the earlier one), read from the address.
 - `src/world.js`: master plan (`PLAN`, including the avenue cross-section), terrain, roads and avenues, street planting, walking and riding routes along the streets, sky, clouds, wind-blown grass (180k blades), lavender, trees.
 - `src/landmarks.js`: white-metal monoliths, arches, the sky rail with pods, floating coin/cart/wallet.
 - `src/village.js`: hamlets, home, Playhouse, billboards, café, drones, scooters, NPCs, trophies.

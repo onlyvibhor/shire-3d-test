@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { HAMLETS, LAB, HOME, FUN, AIHUB, HALL } from './data.js';
 import { windMaterial, canvasTexture } from './materials.js';
+import { PINK } from './lookmode.js';
 
 // ---------- Layout ----------
 
@@ -23,7 +24,7 @@ export const PLAN = {
   // places built on an empty corner of the hexagon, this far past the corner
   corners: { ai: ['design', 15], awards: ['product', 14] },
   // half-widths: main spokes from the tree, the ring road between departments, lanes to places
-  roads: { spoke: 2.3, ring: 1.9, lane: 1.35 },
+  roads: { spoke: 2.3, ring: PINK ? 1.9 : 1.85, lane: 1.35 },
   // between the plazas the spokes and the ring road open into avenues: a carriageway for scooters and
   // bicycles in the middle, a planted verge each side (trees in guards, marigolds), then a footpath.
   // They narrow back to the plain road this far from the tree and from each department, so the
@@ -91,10 +92,11 @@ export const BAZAAR = (() => {
 // Every path is [ax, az, bx, bz, halfWidth, kind]: spokes from the tree, the ring road, lanes.
 export const PATHS = [];
 // a road from a to b: plain for `plainA` metres at a's end and `plainB` at b's, an avenue between
+// (avenues are part of the Pink City island, ?look=pink; the earlier island keeps its plain roads)
 function road(ax, az, bx, bz, kind, plainA, plainB, avenue = true) {
   const L = Math.hypot(bx - ax, bz - az);
   const at = (d) => [ax + ((bx - ax) * d) / L, az + ((bz - az) * d) / L];
-  if (!avenue || L - plainA - plainB < 12) {
+  if (!PINK || !avenue || L - plainA - plainB < 12) {
     PATHS.push([ax, az, bx, bz, PLAN.roads[kind], kind]);
     return;
   }
@@ -547,7 +549,7 @@ export function buildTerrain(scene) {
     const pos = [];
     const idx = [];
     // vertices across every ~0.7 m so the road follows cross-slopes (wide avenue bands included)
-    const nA = Math.max(4, Math.ceil((half * 2) / 0.7));
+    const nA = PINK ? Math.max(4, Math.ceil((half * 2) / 0.7)) : 4;
     const across = Array.from({ length: nA + 1 }, (_, i) => -1 + (2 * i) / nA);
     const W = across.length;
     for (let k = 0; k <= steps; k++) {
@@ -613,7 +615,7 @@ export function buildTerrain(scene) {
   };
   const plaza = (x, z, rad) => {
     byKind.plaza.push(drape(new THREE.RingGeometry(0.001, rad, 56, Math.ceil(rad / 1.25)), x, z, SURFACE + 0.004));
-    byKind.edge.push(drape(new THREE.RingGeometry(rad - 0.05, rad + 0.45, 140, 2), x, z, SURFACE + 0.008));
+    byKind.edge.push(PINK ? drape(new THREE.RingGeometry(rad - 0.05, rad + 0.45, 140, 2), x, z, SURFACE + 0.008) : drape(new THREE.RingGeometry(rad - 0.05, rad + 0.45, 56, 1), x, z, SURFACE + 0.002));
   };
   for (const h of HAMLETS) plaza(h.x, h.z, 9.4, h.y);
   plaza(0, 0, 9.2, heightAt(0, 0));
@@ -626,7 +628,7 @@ export function buildTerrain(scene) {
     // stacking order where ribbons overlap: verge beds and footpaths lowest, then kerbs and plaza
     // edges, then roads and plazas, zebra on top: where an avenue runs into a plaza (the AI Lab's
     // sits right beside the Brand avenue) the plaza and its kerb win cleanly
-    const pri = edge ? -1 : kind === 'verge' ? -0.6 : kind === 'foot' ? -0.8 : kind === 'zebra' ? -3 : -2;
+    const pri = edge ? -1 : kind === 'verge' ? -0.6 : kind === 'foot' ? -0.8 : kind === 'zebra' ? -3 : -2; // (only roads and edges on the earlier island: -2 and -1 as before)
     const mat = new THREE.MeshStandardMaterial({
       color: edge ? '#e2b9a6' : ROAD_TONE[kind], roughness: edge ? 0.95 : 0.88,
       polygonOffset: true, polygonOffsetFactor: pri, polygonOffsetUnits: pri,

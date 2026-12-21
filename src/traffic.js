@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { HAMLETS } from './data.js';
 import { walkY, rng, FOOT, PLAN } from './world.js';
+import { PINK } from './lookmode.js';
 import { canvasTexture } from './materials.js';
 import { makePerson, giveProp } from './characters.js';
 import { playerPos } from './village.js';
@@ -183,11 +184,12 @@ function routeBetween(a, b, lane) {
   const gap = Math.abs(ia - ib);
   const adjacent = gap === 1 || gap === HAMLETS.length - 1;
   // on an avenue, people walk on the footpath on their side (a pair keeps a little apart)
-  const foot = (kind) => Math.sign(lane) * (FOOT[kind] + (Math.abs(lane) - 0.95) * 0.4);
+  // (the earlier island has no footpaths: people keep to their lane line, as before)
+  const foot = (kind) => (PINK ? Math.sign(lane) * (FOOT[kind] + (Math.abs(lane) - 0.95) * 0.4) : lane);
   const S = PLAN.street;
   if (adjacent) {
     // the ring road between neighbours (the bazaar stretch stays a market lane)
-    const avenue = Math.min(ia, ib) !== 4 || Math.max(ia, ib) !== 5;
+    const avenue = PINK && (Math.min(ia, ib) !== 4 || Math.max(ia, ib) !== 5);
     const L = Math.hypot(b.x - a.x, b.z - a.z);
     const nx = -(b.z - a.z) / L;
     const nz = (b.x - a.x) / L;
@@ -200,7 +202,8 @@ function routeBetween(a, b, lane) {
   }
   const Ra = Math.hypot(a.x, a.z);
   const Rb = Math.hypot(b.x, b.z);
-  pts.push(along(a, 12, lane), along(a, S.fromGate + 1.5, foot('spoke')), along(a, Ra - S.fromTree - 1.5, foot('spoke')));
+  if (PINK) pts.push(along(a, 12, lane), along(a, S.fromGate + 1.5, foot('spoke')), along(a, Ra - S.fromTree - 1.5, foot('spoke')));
+  else pts.push(along(a, 12, lane), along(a, 40, lane));
   // round the edge of the central plaza, the short way
   let d = b.angle - a.angle;
   d = Math.atan2(Math.sin(d), Math.cos(d));
@@ -208,7 +211,8 @@ function routeBetween(a, b, lane) {
     const t = a.angle + (d * k) / 4;
     pts.push([Math.cos(t) * (12 + lane), Math.sin(t) * (12 + lane)]);
   }
-  pts.push(along(b, Rb - S.fromTree - 1.5, -foot('spoke')), along(b, S.fromGate + 1.5, -foot('spoke')), along(b, 12, -lane));
+  if (PINK) pts.push(along(b, Rb - S.fromTree - 1.5, -foot('spoke')), along(b, S.fromGate + 1.5, -foot('spoke')), along(b, 12, -lane));
+  else pts.push(along(b, 40, -lane), along(b, 12, -lane));
   return pts;
 }
 
