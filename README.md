@@ -66,7 +66,7 @@ pages but restyled as a dark, glassy 3D page. All popups use the same frosted-gl
     10 m further out from the jamun tree than on the earlier island, so the avenues are longer and the
     middle of the island is roomier; the hills, the hill boards and the sky rail move out with them.
 - **G** emotes (cheer, point, think, coffee, phone, dance; **1–6** to pick), **P** photo mode (**Space** snap, **F** filter, **V** frame), **B** bike bell. On touch screens these are the three small buttons above Use and Jump.
-- Holding something: **R** throw (hold to throw further), **X** put it down, **E** eat it (if it's food). On touch
+- Holding something (Pink City island only): **R** throw (hold to throw further), **X** put it down, **E** eat it (if it's food). On touch
   screens, two more buttons appear while your hands are full, and Use eats.
 
 ## Things to do
@@ -86,6 +86,7 @@ Journal (**J**), and stamps unlock things to wear: a Jaipur safa, sunglasses, bi
   spots, time trials (the grand tour by bike, the race to the lighthouse, the ferry crossing), a different event each
   day, drizzle with puddles and a rainbow, and the T-rex: it sleeps at night, chases you by day, loves jamuns, and
   its footprints lead somewhere.
+- On the Pink City island (`?look=pink`) only; the earlier island at the plain address doesn't have these:
 - **With your hands:** pick up balls, coconuts, paper planes, clay pots, crates and the watering can, and throw them.
   Balls bounce and float, pots smash, a thrown thing knocks people over, and a ball thrown to someone comes back.
   Run into a ball to kick it.

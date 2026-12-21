@@ -17,6 +17,7 @@ import { buildNight } from './night.js';
 import { buildPlaces } from './places.js';
 import { buildIsland } from './island.js';
 import { buildHands } from './hands.js';
+import { PINK } from '../lookmode.js';
 import './activities.css';
 
 const KEY = 'shire-play';
@@ -122,7 +123,7 @@ registerPose('crouch', (p, { armR, armL, hips, legL, legR, chest, head }) => {
 }, [0.4, 0.4]);
 
 // ---------- the passport's stamps ----------
-const STAMPS = [
+const ALL_STAMPS = [
   // night
   ['lamps', '💡', 'Watched the lamps come on', 'Be out at dusk'],
   ['fireflies', '✨', 'Scattered the fireflies', 'Walk through them at night, by the pond or the woods'],
@@ -189,6 +190,10 @@ const STAMPS = [
   ['gardener', '🧑‍🌾', 'Harvested something you grew', 'Weed, plant, water, wait'],
   ['market', '🧺', 'Sold your harvest', 'At any food cart'],
 ];
+// picking things up, throwing, eating, bikes, carts and gardens are on the Pink City island (?look=pink) only;
+// the earlier island at the plain address keeps the things to do it had before them
+const HANDS_FROM = ALL_STAMPS.findIndex(([id]) => id === 'pick');
+const STAMPS = PINK ? ALL_STAMPS : ALL_STAMPS.slice(0, HANDS_FROM);
 
 // rewards: unlocked by stamps (or jamuns), worn from the passport
 const REWARDS = [
@@ -782,7 +787,7 @@ export function createActivities(ctx) {
   // ---------- the modules ----------
   A.paintBike = (color) => (color ? recolourBike(ctx.ride.bike, color) : applyWear());
   A.placeTouch = () => placeTouch?.();
-  const mods = [buildNight(A), buildPlaces(A), buildIsland(A), buildHands(A)];
+  const mods = [buildNight(A), buildPlaces(A), buildIsland(A), ...(PINK ? [buildHands(A)] : [])];
 
   // ---------- hooks for main.js ----------
   function onKey(k) {
