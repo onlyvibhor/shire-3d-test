@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { cuspedArchPoints, makeChhatri, palaceSite } from './jaipur.js';
 import { makePerson, animate } from './characters.js';
 import { FONT, fit, fillFit } from './type.js';
@@ -119,6 +120,20 @@ export function makeArch(color, label) {
   return g;
 }
 
+let RM;
+function railMats() {
+  if (RM) return RM;
+  const keep = (m) => ((m.userData.looked = true), m);
+  RM = {
+    glass: keep(new THREE.MeshPhysicalMaterial({ color: '#d6f1ff', metalness: 0.1, roughness: 0.05, transparent: true, opacity: 0.5, clearcoat: 1, iridescence: 1, iridescenceIOR: 1.35, iridescenceThicknessRange: [180, 520], depthWrite: false })),
+    core: glow('#ffd27a', 1.4),
+    gold: keep(new THREE.MeshPhysicalMaterial({ color: '#f2c24e', metalness: 1, roughness: 0.22, emissive: '#6a3d00', emissiveIntensity: 0.4, clearcoat: 0.6 })),
+    sand: keep(new THREE.MeshStandardMaterial({ color: '#efb47c', roughness: 0.85, emissive: '#efb47c', emissiveIntensity: 0.12 })),
+    lime: keep(new THREE.MeshStandardMaterial({ color: '#fbf3e4', roughness: 0.8 })),
+  };
+  return RM;
+}
+
 // Elevated white rail that loops round the village, with pods gliding on it.
 export function buildSkyRail(scene, colliders) {
   const pts = [];
@@ -148,9 +163,27 @@ export function buildSkyRail(scene, colliders) {
     p.y = s + 8;
   });
   const curve = new THREE.CatmullRomCurve3(pts, true, 'centripetal');
-  const beam = mesh(new THREE.TubeGeometry(curve, 480, 0.75, 12, true), WHITE_METAL);
+  // (Pink City island) a glass beam with a lantern-lit core and a gold running rail on sandstone pillars
+  const U = PLAN.spread ? railMats() : null;
+  const beam = mesh(new THREE.TubeGeometry(curve, 480, 0.75, 12, true), U ? U.glass : WHITE_METAL);
   scene.add(beam);
-  const rail = mesh(new THREE.TubeGeometry(curve, 480, 0.12, 6, true), CHROME);
+  if (U) {
+    beam.renderOrder = 2;
+    beam.castShadow = false;
+    scene.add(new THREE.Mesh(new THREE.TubeGeometry(curve, 480, 0.16, 6, true), U.core));
+    const rings = [];
+    for (let i = 0; i < 160; i++) {
+      const u = i / 160;
+      const p = curve.getPointAt(u);
+      const tg = curve.getTangentAt(u);
+      const r = new THREE.TorusGeometry(0.8, 0.07, 5, 16);
+      r.lookAt(tg);
+      r.translate(p.x, p.y, p.z);
+      rings.push(r);
+    }
+    scene.add(mesh(mergeGeometries(rings), U.gold));
+  }
+  const rail = mesh(new THREE.TubeGeometry(curve, 480, 0.12, 6, true), U ? U.gold : CHROME);
   rail.position.y = 0.85;
   scene.add(rail);
   const pillarGeo = new THREE.CylinderGeometry(0.45, 0.7, 1, 12);
@@ -167,7 +200,13 @@ export function buildSkyRail(scene, colliders) {
     if (hiddenSites().some((h) => { const L = Math.hypot(h.x, h.z); return Math.hypot(p.x - h.x * (1 - 12 / L), p.z - h.z * (1 - 12 / L)) < 9; })) continue;
     const g = groundAt(p.x, p.z);
     const hgt = p.y - g;
-    const pil = mesh(pillarGeo, BRUSHED, p.x, g + hgt / 2 - 0.4, p.z);
+    const pil = mesh(pillarGeo, U ? U.sand : BRUSHED, p.x, g + hgt / 2 - 0.4, p.z);
+    if (U) {
+      // a lime cornice and a gold collar where the pillar meets the beam
+      pillars.add(mesh(new THREE.CylinderGeometry(0.75, 0.55, 0.45, 12), U.lime, p.x, p.y - 0.95, p.z));
+      pillars.add(mesh(new THREE.CylinderGeometry(0.85, 0.85, 0.5, 12), U.sand, p.x, g + 0.2, p.z));
+      pillars.add(mesh(new THREE.TorusGeometry(0.5, 0.06, 5, 16).rotateX(Math.PI / 2), U.gold, p.x, p.y - 1.25, p.z));
+    }
     pil.scale.y = hgt;
     pillars.add(pil);
     colliders.push({ x: p.x, z: p.z, r: 0.8 });

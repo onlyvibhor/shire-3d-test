@@ -9,8 +9,36 @@ import { sfx } from './audio.js';
 const WHEELBASE = 1.06;
 const G = 9.8;
 
-export function createRide({ scene, player, state, colliders, npcs, groundAt, walkY, heightAt, SEA_LEVEL, jettyAt, onFerry, ui, home }) {
-  const bike = makeBicycle('#2f6bff');
+// The bicycle's handling. Other vehicles (the Pink City island's car and motorcycle) pass their own.
+export const BICYCLE = {
+  make: () => makeBicycle('#2f6bff'),
+  name: 'Your bicycle',
+  kind: 'bicycle',
+  wheelbase: WHEELBASE,
+  accel: 2.2,
+  sprintAccel: 3.4,
+  top: 8,
+  sprintTop: 11,
+  maxV: 16,
+  reverse: -2,
+  brake: 7,
+  drag: 0.035,
+  steer: 0.55,
+  steerFade: 0.45,
+  leanMax: 0.4,
+  hop: 4.6,
+  crashAt: 12,
+  throwOff: true,
+  radius: 0.42,
+  bell: 'bell',
+  color: '#2f6bff',
+  keys: '<kbd>W</kbd> pedal <kbd>S</kbd> brake <kbd>A</kbd><kbd>D</kbd> steer <kbd>Shift</kbd> sprint <kbd>Space</kbd> hop <kbd>B</kbd> bell <kbd>X</kbd> get off',
+  toast: '<b>🚲 On your bike.</b> <kbd>W</kbd> pedal · <kbd>S</kbd> brake · <kbd>A</kbd><kbd>D</kbd> steer · <kbd>Space</kbd> hop · <kbd>B</kbd> bell · <kbd>X</kbd> get off',
+};
+
+export function createRide({ scene, player, state, colliders, npcs, groundAt, walkY, heightAt, SEA_LEVEL, jettyAt, onFerry, ui, home, spec = BICYCLE }) {
+  const V = { ...BICYCLE, ...spec };
+  const bike = V.make();
   // the rider and the bike lean and pitch together inside this frame
   const rig = new THREE.Group();
   const lean = new THREE.Group();
@@ -18,7 +46,8 @@ export function createRide({ scene, player, state, colliders, npcs, groundAt, wa
   scene.add(rig);
   lean.add(bike);
   // a little ring so the parked bike is easy to spot
-  const marker = new THREE.Mesh(new THREE.RingGeometry(0.75, 0.9, 32), new THREE.MeshBasicMaterial({ color: '#2f6bff', transparent: true, opacity: 0.55, depthWrite: false, toneMapped: false }));
+  const ringR = Math.max(0.75, V.radius + 0.4);
+  const marker = new THREE.Mesh(new THREE.RingGeometry(ringR, ringR + 0.15, 32), new THREE.MeshBasicMaterial({ color: V.color, transparent: true, opacity: 0.55, depthWrite: false, toneMapped: false }));
   marker.rotation.x = -Math.PI / 2;
   marker.position.y = 0.05;
   rig.add(marker);
@@ -59,7 +88,7 @@ export function createRide({ scene, player, state, colliders, npcs, groundAt, wa
   park();
 
   // the thing you walk up to and press E on
-  const interact = { kind: 'ride', label: 'Your bicycle', verb: 'Ride', x: pos.x, z: pos.z };
+  const interact = { kind: 'ride', label: V.name, verb: V.kind === 'car' ? 'Drive' : 'Ride', x: pos.x, z: pos.z };
 
   function mount() {
     if (R.active || state.indoor) return;
@@ -72,15 +101,17 @@ export function createRide({ scene, player, state, colliders, npcs, groundAt, wa
     player.react = null;
     player.parts.tilt.quaternion.identity();
     lean.add(player.root);
-    player.root.position.set(0, 0, 0);
+    player.root.position.set(bike.userData.mount.seatX || 0, 0, 0);
     player.root.rotation.set(0, 0, 0);
     player.mount = bike.userData.mount;
     state.pos.set(pos.x, ground(pos.x, pos.z), pos.z);
     state.heading = R.heading;
     state.target = null;
     marker.visible = false;
-    sfx('bell');
-    ui.toast('<b>🚲 On your bike.</b> <kbd>W</kbd> pedal · <kbd>S</kbd> brake · <kbd>A</kbd><kbd>D</kbd> steer · <kbd>Space</kbd> hop · <kbd>B</kbd> bell · <kbd>X</kbd> get off', 5200, { quiet: true });
+    sfx(V.bell);
+    ui.toast(V.toast, 5200, { quiet: true });
+    const kb = document.querySelector('.ridebar__keys');
+    if (kb) kb.innerHTML = V.keys;
     document.body.classList.add('is-riding');
   }
 
@@ -120,7 +151,7 @@ export function createRide({ scene, player, state, colliders, npcs, groundAt, wa
     R.v = 0;
     marker.visible = true;
     sfx('crash');
-    ui.toast(`<b>💥 ${why}</b> You came off the bike. Walk back to it and press <kbd>E</kbd> to get on again.`, 5200, { quiet: true });
+    ui.toast(`<b>💥 ${why}</b> You came off the ${V.kind === 'motorbike' ? 'motorcycle' : 'bike'}. Walk back to it and press <kbd>E</kbd> to get on again.`, 5200, { quiet: true });
   }
 
   // summon the bike next to you (from Home's panel) and hop on
@@ -154,8 +185,8 @@ export function createRide({ scene, player, state, colliders, npcs, groundAt, wa
     // while you're on it, the bike shouldn't offer itself as something to ride
     interact.x = R.active ? 1e6 : pos.x;
     interact.z = R.active ? 1e6 : pos.z;
-    interact.verb = R.fallen ? 'Pick it up and ride' : 'Ride';
-    interact.label = R.fallen ? 'Your bicycle (on its side)' : 'Your bicycle';
+    interact.verb = R.fallen ? 'Pick it up and ride' : V.kind === 'car' ? 'Drive' : 'Ride';
+    interact.label = R.fallen ? `${V.name} (on its side)` : V.name;
     marker.material.opacity = 0.35 + Math.sin(t * 3) * 0.2;
     if (!R.active) return;
 
@@ -168,40 +199,43 @@ export function createRide({ scene, player, state, colliders, npcs, groundAt, wa
 
     // pedalling, braking, rolling resistance and air drag
     let acc = 0;
-    if (fwdKey && grounded) acc += sprint ? 3.4 : 2.2;
-    if (brake) acc += R.v > 0.2 ? -7 : R.v > -1.6 ? -1.6 : 0;
-    acc -= Math.sign(R.v) * (0.25 + 0.035 * R.v * R.v);
+    if (fwdKey && grounded) acc += sprint ? V.sprintAccel : V.accel;
+    if (brake) acc += R.v > 0.2 ? -V.brake : R.v > V.reverse * 0.8 ? -1.6 * (V.kind === 'car' ? 2 : 1) : 0;
+    acc -= Math.sign(R.v) * (0.25 + V.drag * R.v * R.v);
     // slope: compare the ground under each wheel
-    const fx = pos.x + Math.sin(R.heading) * 0.53;
-    const fz = pos.z + Math.cos(R.heading) * 0.53;
-    const bx = pos.x - Math.sin(R.heading) * 0.53;
-    const bz = pos.z - Math.cos(R.heading) * 0.53;
-    const slope = Math.atan2(ground(fx, fz) - ground(bx, bz), WHEELBASE);
+    const hw = V.wheelbase / 2;
+    const fx = pos.x + Math.sin(R.heading) * hw;
+    const fz = pos.z + Math.cos(R.heading) * hw;
+    const bx = pos.x - Math.sin(R.heading) * hw;
+    const bz = pos.z - Math.cos(R.heading) * hw;
+    const slope = Math.atan2(ground(fx, fz) - ground(bx, bz), V.wheelbase);
     if (grounded) acc -= G * Math.sin(slope) * 0.85;
     R.v += acc * dt;
     // pedalling can't push past a cruising speed (sprinting a bit more); hills can still run you faster
-    const top = sprint ? 11 : 8;
+    const top = sprint ? V.sprintTop : V.top;
     if (fwdKey && R.v > top) R.v -= (R.v - top) * Math.min(1, dt * 2);
-    R.v = THREE.MathUtils.clamp(R.v, -2, 16);
+    R.v = THREE.MathUtils.clamp(R.v, V.reverse, V.maxV);
     if (Math.abs(R.v) < 0.05 && !fwdKey) R.v = 0;
 
     // steering: tighter at low speed, gentle at speed; the bike leans into the turn
-    const maxSteer = 0.55 / (1 + Math.abs(R.v) * 0.45);
+    const maxSteer = V.steer / (1 + Math.abs(R.v) * V.steerFade);
     const want = (left ? 1 : 0) - (right ? 1 : 0);
     R.steer = THREE.MathUtils.lerp(R.steer, want * maxSteer, Math.min(1, dt * 6));
-    const yawRate = (R.v * Math.tan(R.steer)) / WHEELBASE;
+    const yawRate = (R.v * Math.tan(R.steer)) / V.wheelbase;
+    bike.userData.steer?.(R.steer * 1.4);
     R.heading += yawRate * dt;
     // a sturdy ride: the bike leans into turns but only so far, and doesn't wobble
-    const leanTarget = THREE.MathUtils.clamp(-Math.atan((R.v * yawRate) / G) * 0.7, -0.4, 0.4);
+    // (a car doesn't lean in; it rolls a touch the other way)
+    const leanTarget = V.leanMax > 0 ? THREE.MathUtils.clamp(-Math.atan((R.v * yawRate) / G) * 0.7, -V.leanMax, V.leanMax) : THREE.MathUtils.clamp(Math.atan((R.v * yawRate) / G) * 0.12, -0.06, 0.06);
     R.leanAngle = THREE.MathUtils.lerp(R.leanAngle, leanTarget, Math.min(1, dt * 6));
     R.pitch = THREE.MathUtils.lerp(R.pitch, -slope, Math.min(1, dt * 8));
 
     // hop
-    if (keys.has(' ') && grounded) {
-      R.vy = 4.6;
+    if (keys.has(' ') && grounded && V.hop) {
+      R.vy = V.hop;
       sfx('jump');
     }
-    if (keys.has('b')) sfx('bell', { gap: 0.6 });
+    if (keys.has('b')) sfx(V.bell, { gap: 0.6 });
 
     // move, with collisions against the world
     const step = R.v * dt;
@@ -209,7 +243,7 @@ export function createRide({ scene, player, state, colliders, npcs, groundAt, wa
     let nz = pos.z + Math.cos(R.heading) * step;
     if (water(nx, nz)) {
       // the shore stops you; only a flat-out plunge goes in
-      if (Math.abs(R.v) > 13) return crash(t, 'Splash!');
+      if (Math.abs(R.v) > 13 && V.throwOff) return crash(t, 'Splash!');
       R.v = 0;
       nx = pos.x;
       nz = pos.z;
@@ -218,8 +252,10 @@ export function createRide({ scene, player, state, colliders, npcs, groundAt, wa
       if (c.walkers) continue;
       if (c.box) {
         const b = c.box;
-        if (nx > b.minX - 0.4 && nx < b.maxX + 0.4 && nz > b.minZ - 0.4 && nz < b.maxZ + 0.4) {
-          if (Math.abs(R.v) > 12) return crash(t, 'Crash!');
+        const pad = V.radius - 0.02;
+        if (nx > b.minX - pad && nx < b.maxX + pad && nz > b.minZ - pad && nz < b.maxZ + pad) {
+          if (Math.abs(R.v) > V.crashAt && V.throwOff) return crash(t, 'Crash!');
+          if (Math.abs(R.v) > 6) sfx('crash', { gap: 0.8 });
           nx = pos.x;
           nz = pos.z;
           R.v *= -0.15;
@@ -229,14 +265,15 @@ export function createRide({ scene, player, state, colliders, npcs, groundAt, wa
       const dx = nx - c.x;
       const dz = nz - c.z;
       const d = Math.hypot(dx, dz);
-      const min = c.r + 0.42;
+      const min = c.r + V.radius;
       if (d < min && d > 1e-4) {
         // how hard are we riding into it? only a flat-out head-on hit throws you off; anything less
         // stops or slows you and slides you along
         const nxu = dx / d;
         const nzu = dz / d;
         const into = -(Math.sin(R.heading) * nxu + Math.cos(R.heading) * nzu) * R.v;
-        if (into > 12) return crash(t, 'Crash!');
+        if (into > V.crashAt && V.throwOff) return crash(t, 'Crash!');
+        if (into > 6 && !V.throwOff) sfx('crash', { gap: 0.8 });
         nx = c.x + nxu * min;
         nz = c.z + nzu * min;
         if (into > 0) R.v *= into > 2.5 ? 0.45 : 0.85;
@@ -246,7 +283,7 @@ export function createRide({ scene, player, state, colliders, npcs, groundAt, wa
     for (const n of npcs) {
       if (!n.p.root.visible) continue;
       n.p.root.getWorldPosition(tmp);
-      if (Math.hypot(tmp.x - nx, tmp.z - nz) < 0.7 && Math.abs(tmp.y - state.pos.y) < 1.5 && Math.abs(R.v) > 2) R.v *= 0.5;
+      if (Math.hypot(tmp.x - nx, tmp.z - nz) < V.radius + 0.3 && Math.abs(tmp.y - state.pos.y) < 1.5 && Math.abs(R.v) > 2) R.v *= 0.5;
     }
     pos.x = nx;
     pos.z = nz;
@@ -257,7 +294,7 @@ export function createRide({ scene, player, state, colliders, npcs, groundAt, wa
       R.air += R.vy * dt;
       if (R.air <= 0) {
         // only a big drop throws you; the wheels soak up hops and kerbs
-        if (R.vy < -15) {
+        if (R.vy < -15 && V.throwOff) {
           R.air = 0;
           R.vy = 0;
           return crash(t, 'Bad landing!');
@@ -290,7 +327,8 @@ export function createRide({ scene, player, state, colliders, npcs, groundAt, wa
     marker.visible = true;
   }
 
-  return {
+  const api = {
+    spec: V,
     get active() {
       return R.active;
     },
@@ -314,5 +352,55 @@ export function createRide({ scene, player, state, colliders, npcs, groundAt, wa
     },
     update,
     pos,
+  };
+  interact.vehicle = api;
+  return api;
+}
+
+// Several vehicles behind the one interface the game talks to: whichever you're on is "the ride";
+// the bicycle is the one Home can bring you.
+export function createGarage(first) {
+  const list = [first];
+  const cur = () => list.find((v) => v.active) || first;
+  return {
+    list,
+    add(v) {
+      list.push(v);
+    },
+    get active() {
+      return list.some((v) => v.active);
+    },
+    get speed() {
+      return cur().speed;
+    },
+    get stunned() {
+      return Math.max(...list.map((v) => v.stunned || 0));
+    },
+    get pedaling() {
+      return cur().pedaling && cur().spec.kind === 'bicycle';
+    },
+    get kind() {
+      return cur().spec.kind;
+    },
+    get interact() {
+      return first.interact;
+    },
+    get bike() {
+      return first.bike;
+    },
+    mount: (v) => (v || first).mount(),
+    dismount: () => cur().dismount(),
+    bring: () => first.bring(),
+    placeAt: (...a) => first.placeAt(...a),
+    // the bicycle's own place (the borrowed-bike game moves it about)
+    get heading() {
+      return first.heading;
+    },
+    update(t, dt, keys) {
+      for (const v of list) v.update(t, dt, keys);
+    },
+    get pos() {
+      return first.pos;
+    },
   };
 }

@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import { WHITE_METAL, BRUSHED, CHROME, GLASS, DARK, WOOD, solid, glow, mesh, canvasTexture } from './materials.js';
 import { projectPlateTexture, fillFit } from './type.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { PINK } from './lookmode.js';
 
 const loader = new THREE.TextureLoader();
 const texCache = {};
@@ -33,6 +35,7 @@ export const screenMat = (src, aspect) => {
 const FACETED = new THREE.MeshPhysicalMaterial({ color: '#f1f4f7', metalness: 0.5, roughness: 0.25, clearcoat: 1, flatShading: true });
 
 export function makeDome(radius, color, { glass = false } = {}) {
+  if (PINK) return makeUtopiaDome(radius, color);
   const g = new THREE.Group();
   const shell = mesh(new THREE.SphereGeometry(radius, 16, 8, 0, Math.PI * 2, 0, Math.PI / 2), glass ? GLASS : FACETED);
   g.add(shell);
@@ -71,6 +74,113 @@ export function makeDome(radius, color, { glass = false } = {}) {
   const tip = new THREE.Mesh(new THREE.SphereGeometry(0.16, 10, 8), glow(color, 3));
   tip.position.y = radius * 1.4;
   g.add(tip);
+  return g;
+}
+
+// ---------- Pink City island: glass and gold ----------
+// Every dome on the Pink City island is a glass bubble in a gold jali cage on a carved sandstone drum:
+// old Jaipur below, a utopia above. The glass is clear where you look straight through it and
+// silvers towards the edges, and a warm lantern and a little garden glow inside.
+const U = {};
+function utopiaMats() {
+  if (U.glass) return U;
+  const keep = (m) => ((m.userData.looked = true), m);
+  U.glass = keep(new THREE.MeshPhysicalMaterial({
+    color: '#cfeeff', metalness: 0.1, roughness: 0.04, transparent: true, opacity: 1, clearcoat: 1, clearcoatRoughness: 0.04,
+    iridescence: 1, iridescenceIOR: 1.35, iridescenceThicknessRange: [180, 520], envMapIntensity: 1.6, side: THREE.FrontSide,
+  }));
+  U.glass.onBeforeCompile = (sh) => {
+    sh.fragmentShader = sh.fragmentShader.replace('#include <opaque_fragment>', `#include <opaque_fragment>
+      { float fr = pow(1.0 - abs(dot(normalize(vViewPosition), normal)), 2.2);
+        gl_FragColor.rgb += vec3(0.75, 0.9, 1.0) * fr * 0.45;
+        gl_FragColor.a = mix(0.34, 0.94, fr); }`);
+  };
+  U.glass.userData.utopiaGlass = true;
+  U.gold = keep(new THREE.MeshPhysicalMaterial({ color: '#f2c24e', metalness: 1, roughness: 0.22, emissive: '#6a3d00', emissiveIntensity: 0.4, clearcoat: 0.6 }));
+  U.sand = keep(new THREE.MeshStandardMaterial({ color: '#efbb80', roughness: 0.82, emissive: '#efbb80', emissiveIntensity: 0.12 }));
+  U.lime = keep(new THREE.MeshStandardMaterial({ color: '#fbf3e4', roughness: 0.8 }));
+  U.leaf = keep(new THREE.MeshStandardMaterial({ color: '#4f9a45', roughness: 0.85 }));
+  U.lantern = glow('#ffd27a', 1.6);
+  return U;
+}
+const domeGeoCache = {};
+function utopiaDomeGeos(R) {
+  const key = R.toFixed(2);
+  if (domeGeoCache[key]) return domeGeoCache[key];
+  // gold cage: meridians and three rings, a little proud of the glass
+  const ribs = [];
+  const t = Math.max(0.035, R * 0.012);
+  for (let i = 0; i < 16; i++) {
+    const g = new THREE.TorusGeometry(R * 1.006, t, 5, 24, Math.PI / 2);
+    g.rotateY((i / 16) * Math.PI * 2);
+    ribs.push(g);
+  }
+  for (const f of [0.3, 0.62, 0.86]) {
+    const y = R * f;
+    const g = new THREE.TorusGeometry(Math.sqrt(R * R - y * y) * 1.006, t * 1.1, 5, 48);
+    g.rotateX(Math.PI / 2);
+    g.translate(0, y, 0);
+    ribs.push(g);
+  }
+  // jali lozenges between the lowest two rings
+  for (let i = 0; i < 32; i++) {
+    const a = ((i + 0.5) / 32) * Math.PI * 2;
+    const y = R * 0.46;
+    const rr = Math.sqrt(R * R - y * y) * 1.008;
+    const g = new THREE.TorusGeometry(R * 0.05, t * 0.7, 4, 4);
+    g.rotateZ(Math.PI / 4);
+    g.rotateY(a);
+    g.translate(Math.sin(a) * rr, y, Math.cos(a) * rr);
+    ribs.push(g);
+  }
+  const cage = mergeGeometries(ribs.map((g) => g.toNonIndexed()));
+  // lotus finial and kalash on top
+  const lotus = new THREE.LatheGeometry(
+    [[0, 0], [R * 0.16, 0.02], [R * 0.2, R * 0.05], [R * 0.12, R * 0.09], [R * 0.05, R * 0.12], [R * 0.07, R * 0.17], [R * 0.05, R * 0.22], [R * 0.012, R * 0.3], [0, R * 0.34]].map(([x, y]) => new THREE.Vector2(x, y)),
+    16
+  );
+  lotus.translate(0, R * 0.985, 0);
+  return (domeGeoCache[key] = { cage, lotus });
+}
+function makeUtopiaDome(R, color) {
+  const M = utopiaMats();
+  const G = utopiaDomeGeos(R);
+  const g = new THREE.Group();
+  g.name = 'utopia-dome';
+  const shell = new THREE.Mesh(new THREE.SphereGeometry(R, 40, 18, 0, Math.PI * 2, 0, Math.PI / 2), M.glass);
+  shell.renderOrder = 2;
+  g.add(shell);
+  g.add(mesh(G.cage, M.gold));
+  g.add(mesh(G.lotus, M.gold));
+  // the carved sandstone drum the glass sits on, with a lime cornice and a gold band in the place's colour
+  g.add(mesh(new THREE.CylinderGeometry(R * 1.04, R * 1.1, 0.7, 40), M.sand, 0, -0.13, 0));
+  g.add(mesh(new THREE.CylinderGeometry(R * 1.07, R * 1.07, 0.12, 40), M.lime, 0, 0.24, 0));
+  const band = new THREE.Mesh(new THREE.TorusGeometry(R * 1.05, 0.07, 6, 56), glow(color, 1.6));
+  band.rotation.x = Math.PI / 2;
+  band.position.y = 0.33;
+  g.add(band);
+  // inside: a sandstone floor, a ring of little trees and a lantern on a pillar
+  g.add(mesh(new THREE.CylinderGeometry(R * 0.98, R * 0.98, 0.06, 32), M.sand, 0, 0.32, 0));
+  const n = Math.max(5, Math.round(R * 1.2));
+  for (let i = 0; i < n; i++) {
+    const a = (i / n) * Math.PI * 2;
+    const tr = mesh(new THREE.ConeGeometry(R * 0.07, R * 0.36, 7), M.leaf, Math.sin(a) * R * 0.62, 0.32 + R * 0.18, Math.cos(a) * R * 0.62);
+    g.add(tr);
+  }
+  g.add(mesh(new THREE.CylinderGeometry(R * 0.04, R * 0.06, R * 0.42, 8), M.gold, 0, 0.32 + R * 0.21, 0));
+  const lamp = new THREE.Mesh(new THREE.IcosahedronGeometry(R * 0.11, 1), M.lantern);
+  lamp.position.y = 0.32 + R * 0.5;
+  g.add(lamp);
+  // entrance: a sandstone porch with a cusped gold-rimmed opening that glows
+  const door = mesh(new THREE.BoxGeometry(R * 0.5, R * 0.6, R * 0.5), M.sand, 0, R * 0.3, R * 0.9);
+  g.add(door);
+  g.add(mesh(new THREE.BoxGeometry(R * 0.58, R * 0.06, R * 0.56), M.lime, 0, R * 0.62, R * 0.9));
+  const doorGlow = new THREE.Mesh(new THREE.PlaneGeometry(R * 0.32, R * 0.48), glow('#fff3cf', 1.2));
+  doorGlow.position.set(0, R * 0.26, R * 1.151);
+  g.add(doorGlow);
+  const arch = new THREE.Mesh(new THREE.TorusGeometry(R * 0.17, R * 0.018, 5, 20, Math.PI), M.gold);
+  arch.position.set(0, R * 0.5, R * 1.152);
+  g.add(arch);
   return g;
 }
 

@@ -65,6 +65,16 @@ pages but restyled as a dark, glassy 3D page. All popups use the same frosted-gl
     and a zebra crossing halfway. The bazaar street stays a narrow market lane. The six departments stand
     10 m further out from the jamun tree than on the earlier island, so the avenues are longer and the
     middle of the island is roomier; the hills, the hill boards and the sky rail move out with them.
+    Old Jaipur below, glass and gold above: every dome is a glass bubble in a gold jali cage on a carved
+    sandstone drum, with a lantern and little trees inside, and the sky rail is a glass beam with a
+    glowing core on sandstone pillars. The island is bigger, and past the hills a new city rings it:
+    a boulevard with hover pods, side streets out to the sea with gold ring gates at their mouths, and
+    blocks of sandstone-and-glass havelis, twisting towers, terraced hanging gardens, great arch
+    halls, glass rotundas and skyline towers crowned with crystals. Patchwork farmland (mustard,
+    wheat, lavender, marigold, roses) lies between, with abstract sculptures floating over the
+    fields, and islands drift in the sky with waterfalls pouring off them.
+    By Home, next to the bicycle, a rose-pink roadster and a teal café racer wait: drive them round the
+    boulevard, out along the side streets and round the marine drive by the beach.
 - **G** emotes (cheer, point, think, coffee, phone, dance; **1–6** to pick), **P** photo mode (**Space** snap, **F** filter, **V** frame), **B** bike bell. On touch screens these are the three small buttons above Use and Jump.
 - Holding something (Pink City island only): **R** throw (hold to throw further), **X** put it down, **E** eat it (if it's food). On touch
   screens, two more buttons appear while your hands are full, and Use eats.
@@ -134,6 +144,7 @@ npm run build    # static site in dist/
 - `src/characters.js`: procedural people, their animations, look-at, and knock-down rag-doll reactions.
 - `src/main.js`: renderer, bloom, camera, controls, interactions.
 - `src/ui.js`: HUD, panels, project modal.
+- `src/city.js`: the new city round the Pink City island (boulevard, side streets, buildings, farmland, sculptures, hover pods). `src/utopia.js`: its skyline towers and the islands floating in the sky. `src/vehicles.js`: the roadster and the café racer (driven by `src/ride.js`, which handles every vehicle).
 - `src/look.js`: the Pink City look. It recolours and softens the island once it's built and adds the bunting;
   nothing that was already there changes shape, so walking, riding and collisions stay as they were (the bunting
   poles stand just off the road edges).

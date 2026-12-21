@@ -23,6 +23,8 @@ export const PLAN = {
   // the Pink City island (?look=pink) sets every department this much further out, for longer avenues
   // and more room between the places; the sky rail, the ring of hills and the hill boards follow
   spread: PINK ? 10 : 0,
+  // ...and the island itself is this much bigger all round, with room on the hills for the skyline
+  grow: PINK ? 60 : 0,
   zones: { fun: [60, 43], home: [240, 42] }, // degrees, metres
   // places built on an empty corner of the hexagon, this far past the corner
   corners: { ai: ['design', 15], awards: ['product', 14] },
@@ -163,7 +165,7 @@ export const smooth = (a, b, x) => {
 // The island's coastline radius at a given angle.
 export const SEA_LEVEL = -1.0;
 export function coastR(a) {
-  return 152 + 9 * Math.sin(3 * a + 1) + 6 * Math.sin(5 * a + 0.4) + 3 * Math.sin(9 * a);
+  return 152 + PLAN.grow + 9 * Math.sin(3 * a + 1) + 6 * Math.sin(5 * a + 0.4) + 3 * Math.sin(9 * a);
 }
 
 function rawHeight(x, z) {
@@ -177,10 +179,14 @@ function rawHeight(x, z) {
   h += 6 * Math.exp(-(r * r) / (2 * 22 * 22)); // the Party Tree hill
   // A ring of rolling green hills, easing down to the beaches.
   const ring = smooth(92 + PLAN.spread * 0.8, 118 + PLAN.spread * 0.4, r) * (1 - smooth(R - 30, R - 12, r));
-  h += ring * (6 + 4 * Math.sin(a * 5 + 1.2) + 3 * Math.sin(x * 0.045) * Math.cos(z * 0.05));
+  // (Pink City island) past the hills the ground eases into a broad, gentle terrace for the new city
+  const terrace = PLAN.grow ? 1 - 0.75 * smooth(126, 140, r) : 1;
+  h += ring * terrace * (6 + 4 * Math.sin(a * 5 + 1.2) + 3 * Math.sin(x * 0.045) * Math.cos(z * 0.05));
+  if (PLAN.grow) h += smooth(126, 140, r) * (1 - smooth(R - 30, R - 12, r)) * 3.2;
   h += 2.5; // keep the inland meadows comfortably above the sea
   // Beach, then the sea floor.
-  const coast = smooth(R - 14, R + 16, r);
+  // (the Pink City island has a broad beach to ride along)
+  const coast = smooth(R - (PLAN.grow ? 24 : 14), R + 16, r);
   h = THREE.MathUtils.lerp(h, -10, coast);
   return h;
 }
@@ -682,7 +688,7 @@ export function buildGrass(scene, count = 180000) {
   let guard = 0;
   while (i < count && guard++ < count * 4) {
     const a = r() * Math.PI * 2;
-    const d = 4 + Math.sqrt(r()) * 165;
+    const d = 4 + Math.sqrt(r()) * (165 + PLAN.grow);
     const x = Math.cos(a) * d;
     const z = Math.sin(a) * d;
     if (isClearing(x, z)) continue;
@@ -1046,7 +1052,7 @@ export function buildOcean(scene) {
       uniform float uTime; uniform vec3 uDeep; uniform vec3 uShallow; uniform vec3 uSky; uniform vec3 uSun; uniform float uNight;
       varying vec3 vW;
       #include <fog_pars_fragment>
-      float coastR(float a) { return 152.0 + 9.0 * sin(3.0 * a + 1.0) + 6.0 * sin(5.0 * a + 0.4) + 3.0 * sin(9.0 * a); }
+      float coastR(float a) { return ${(152 + PLAN.grow).toFixed(1)} + 9.0 * sin(3.0 * a + 1.0) + 6.0 * sin(5.0 * a + 0.4) + 3.0 * sin(9.0 * a); }
       void main() {
         float t = uTime;
         vec2 p = vW.xz;

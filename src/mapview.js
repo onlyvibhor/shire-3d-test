@@ -4,6 +4,7 @@
 //                   Tap a room to walk there (round the walls, through the passages).
 //   Island        — the whole island. Tap a place to travel there (leaving the building properly,
 //                   by its door, if you're inside one).
+import { PLAN } from './world.js';
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 
 export function createMapView({ places, paths, pond, coastR, getState, rooms, onTravel, onWalkTo, onOpen, onClose }) {
@@ -176,7 +177,7 @@ export function createMapView({ places, paths, pond, coastR, getState, rooms, on
   function drawIsland(s) {
     const W = canvas.width;
     const H = canvas.height;
-    const R = 132;
+    const R = 132 + PLAN.grow * 0.95;
     const sc = Math.min(W, H - 10) / (R * 2);
     const X = (x) => W / 2 + x * sc;
     const Z = (z) => H / 2 + z * sc;

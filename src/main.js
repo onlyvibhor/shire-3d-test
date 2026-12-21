@@ -15,7 +15,7 @@ import './mobile.css';
 import { OWNER, PILLARS, CENTER, HAMLETS, DEPARTMENTS, LAB, HOME, FUN, AIHUB, HALL, PROJECTS, AWARDS, ASSETS, NPC_TALK, CONTACT, FAVOURITES, TOOLS, AWARD_LIST, BELIEFS } from './data.js';
 import {
   buildSky, makeSkyMaterial, buildClouds, buildTerrain, buildGrass, buildLavender, buildFlowers, buildMountains, buildTrees, buildStreetPlanting, streetHalf, buildPollen,
-  heightAt, groundAt, walkY, POND, PATHS, WORLD_RADIUS, buildOcean, SEA_LEVEL, coastR, onPaving, BAZAAR, distToPath,
+  heightAt, groundAt, walkY, POND, PATHS, WORLD_RADIUS, buildOcean, SEA_LEVEL, coastR, onPaving, BAZAAR, distToPath, ROAD_HALF,
 } from './world.js';
 import { buildMonoliths, buildSkyRail, buildFloatingProps, buildStreetLamps, buildCoast, PIERS } from './landmarks.js';
 import { buildInteriors } from './interiors.js';
@@ -25,9 +25,12 @@ import { makePerson, animate, hit } from './characters.js';
 import { createUI } from './ui.js';
 import { placeSignPairs } from './signpairs.js';
 import { AMBIENT_TALKERS } from './ambient/scene.js';
-import { createRide } from './ride.js';
+import { createRide, createGarage } from './ride.js';
+import { makeCar, makeMotorbike } from './vehicles.js';
 import { buildStory } from './story.js';
 import { buildGallery } from './gallery.js';
+import { buildUtopia } from './utopia.js';
+import { buildCity } from './city.js';
 import { declutter } from './declutter.js';
 import { buildHidden } from './hidden.js';
 import { buildPond } from './pond.js';
@@ -204,7 +207,7 @@ const state = {
   dist: 7,
   ovYaw: 0.6,
   ovPitch: 0.95,
-  ovDist: 190,
+  ovDist: PINK ? 280 : 190,
   tourIndex: 0,
   tourT: 0,
   boost: 1, // a chai makes you quicker for a while
@@ -215,13 +218,13 @@ state.pos.y = heightAt(state.pos.x, state.pos.z);
 
 
 // ---------- The bicycle: parked outside Home, ridden anywhere outdoors ----------
-const ride = (() => {
+const ride = createGarage((() => {
   const rot = HOME.facing; // Home's front faces its lane
   const lx = 3.6;
   const lz = 3.2;
   const home = { x: HOME.x + lx * Math.cos(rot) + lz * Math.sin(rot), z: HOME.z - lx * Math.sin(rot) + lz * Math.cos(rot), heading: rot };
   return createRide({ scene: outdoor, player, state, colliders, npcs: village.npcs, groundAt, walkY, heightAt, SEA_LEVEL, jettyAt: (x, z) => jettyAt(x, z), onFerry: (x, z) => coast.onFerry(x, z), ui: { toast: (...a) => ui.toast(...a) }, home });
-})();
+})());
 village.interactables.push(ride.interact);
 
 // ---------- Places ----------
@@ -323,6 +326,34 @@ declutter(outdoor, clutter, { merge: false });
 // The roadside screens, rotating towers and lamp banners have moved into the Gallery courtyard;
 // what stays out on the island is the pair of hill boards seen from across it.
 const gallery = buildGallery(outdoor, { colliders, lamps: lampSpots, clickables: village.clickables, layout: galleryLayout.filter((it) => it.type === 'hill'), solve: new URLSearchParams(location.search).has('solve') });
+// (Pink City island) the skyline on the hills and the islands floating in the sky
+const city = PINK ? named('city', () => buildCity(outdoor, colliders, trees)) : null;
+const updateUtopia = PINK ? named('utopia', () => buildUtopia(outdoor)) : null;
+// (Pink City island) a roadster and a café racer, parked by Home next to the bicycle: the city's
+// boulevard, side streets, plains and beach are there to drive on
+if (PINK) {
+  const common = { scene: outdoor, player, state, colliders, npcs: village.npcs, groundAt, walkY, heightAt, SEA_LEVEL, jettyAt: (x, z) => jettyAt(x, z), onFerry: (x, z) => coast.onFerry(x, z), ui: { toast: (...a) => ui.toast(...a) } };
+  const free = (x, z, r) => distToPath(x, z) > ROAD_HALF + 0.3 && colliders.every((c) => (c.box ? x < c.box.minX - r || x > c.box.maxX + r || z < c.box.minZ - r || z > c.box.maxZ + r : Math.hypot(c.x - x, c.z - z) > c.r + r));
+  const spot = (r, from) => {
+    for (let d = from; d < 40; d += 1.5) for (let k = 0; k < 24; k++) {
+      const a = (k / 24) * Math.PI * 2;
+      const x = HOME.x + Math.cos(a) * d;
+      const z = HOME.z + Math.sin(a) * d;
+      if (heightAt(x, z) > SEA_LEVEL + 2 && free(x, z, r)) return { x, z, heading: Math.atan2(-x, -z) };
+    }
+    return { x: HOME.x, z: HOME.z + 8, heading: 0 };
+  };
+  const specs = [
+    { make: () => makeCar('#e88a9a'), name: 'The Pink City roadster', kind: 'car', wheelbase: 2.1, accel: 5.5, sprintAccel: 8, top: 20, sprintTop: 28, maxV: 30, reverse: -6, brake: 12, drag: 0.012, steer: 0.6, steerFade: 0.12, leanMax: 0, hop: 0, crashAt: 99, throwOff: false, radius: 1.15, bell: 'horn', color: '#e88a9a', keys: '<kbd>W</kbd> go <kbd>S</kbd> brake / reverse <kbd>A</kbd><kbd>D</kbd> steer <kbd>Shift</kbd> faster <kbd>B</kbd> horn <kbd>X</kbd> get out', toast: '<b>🚗 In the roadster.</b> <kbd>W</kbd> go · <kbd>S</kbd> brake and reverse · <kbd>A</kbd><kbd>D</kbd> steer · <kbd>Shift</kbd> faster · <kbd>B</kbd> horn · <kbd>X</kbd> get out' },
+    { make: () => makeMotorbike('#2aa39a'), name: 'The café racer', kind: 'motorbike', wheelbase: 1.4, accel: 6, sprintAccel: 9, top: 18, sprintTop: 26, maxV: 28, reverse: -2, brake: 10, drag: 0.014, steer: 0.5, steerFade: 0.2, leanMax: 0.6, hop: 5, crashAt: 20, throwOff: true, radius: 0.5, bell: 'horn', color: '#2aa39a', keys: '<kbd>W</kbd> throttle <kbd>S</kbd> brake <kbd>A</kbd><kbd>D</kbd> lean <kbd>Shift</kbd> faster <kbd>Space</kbd> hop <kbd>B</kbd> horn <kbd>X</kbd> get off', toast: '<b>🏍️ On the café racer.</b> <kbd>W</kbd> throttle · <kbd>S</kbd> brake · <kbd>A</kbd><kbd>D</kbd> lean and steer · <kbd>Shift</kbd> faster · <kbd>Space</kbd> hop · <kbd>B</kbd> horn · <kbd>X</kbd> get off' },
+  ];
+  specs.forEach((spec, i) => {
+    const home = spot(spec.radius + 0.8, 7 + i * 3);
+    const v = createRide({ ...common, home, spec });
+    ride.add(v);
+    village.interactables.push(v.interact);
+  });
+}
 declutter(outdoor, clutter);
 // every walking villager now routes round (and is kept out of) the island's solid footprints
 // each place's two signs (belief, name), one each side of the road just outside its gate
@@ -740,7 +771,7 @@ canvas.addEventListener('pointerup', (e) => {
 });
 canvas.addEventListener('pointercancel', (e) => pointers.delete(e.pointerId));
 function zoom(delta) {
-  if (state.mode === 'overview') state.ovDist = THREE.MathUtils.clamp(state.ovDist * (1 + delta * 0.001), 60, 320);
+  if (state.mode === 'overview') state.ovDist = THREE.MathUtils.clamp(state.ovDist * (1 + delta * 0.001), 60, PINK ? 420 : 320);
   else if (state.mode === 'walk') state.dist = THREE.MathUtils.clamp(state.dist * (1 + delta * 0.001), 2.8, 30);
 }
 canvas.addEventListener('wheel', (e) => {
@@ -1388,7 +1419,7 @@ function act(a) {
   if (!a) return;
   if (a.kind !== 'enter' && a.kind !== 'exit' && a.kind !== 'project') sfx('interact');
   if (a.label === 'The cat') sfx('purr');
-  if (a.kind === 'ride') return ride.mount();
+  if (a.kind === 'ride') return ride.mount(a.vehicle);
   if (a.kind === 'ride-out') {
     exitRoom();
     setTimeout(() => ride.bring(), 700);
@@ -1615,6 +1646,8 @@ function frame() {
   }
   updateClouds(t);
   updateRail(t);
+  updateUtopia?.(t);
+  city?.update(t);
   updateProps(t);
   updatePollen(t);
   story.update(t, quest.activeId());
