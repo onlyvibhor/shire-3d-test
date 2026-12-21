@@ -7,7 +7,7 @@
 // gate at the mouth of every side street.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { groundAt, distToPath, coastR, rng, SEA_LEVEL, RAISE } from './world.js';
+import { groundAt, distToPath, coastR, rng, SEA_LEVEL, RAISE, QUARTERS } from './world.js';
 import { HAMLETS } from './data.js';
 import { nicheMat, makeChhatri, archSlab } from './jaipur.js';
 import { makeDome } from './props.js';
@@ -945,6 +945,7 @@ export function buildCity(scene, colliders, trees, opts = {}) {
   const solids = () => colliders.filter((c) => c.box || (c.r >= 0.5 && !treeCols.has(c)));
   let S = solids();
   const sites = hiddenSites();
+  const quarterList = Object.values(QUARTERS || {});
   const pierAngles = PIERS.map((p) => (p.deg * Math.PI) / 180);
   const solidOK = (x, z, R) => {
     for (const c of S) {
@@ -956,6 +957,8 @@ export function buildCity(scene, colliders, trees, opts = {}) {
     }
     if (sites.some((s) => Math.hypot(s.x - x, s.z - z) < R + 13)) return false;
     if (HAMLETS.some((h) => Math.hypot(h.x - x, h.z - z) < R + 26)) return false;
+    // the open quarters (stunt park pad, lake, gardens) have no solids in their middle, so keep clear of their whole flat
+    if (quarterList.some((q) => Math.hypot(q.x - x, q.z - z) < R + q.flat + 2)) return false;
     return true;
   };
 
