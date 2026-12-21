@@ -8,6 +8,7 @@ import { QUARTERS, rng, groundAt } from './world.js';
 import { Buckets, box, strip, makeRamp } from './city.js';
 import { makeChhatri, nicheMat } from './jaipur.js';
 import { waterMaps } from './pond.js';
+import { buildLeisure } from './leisure.js';
 
 const keep = (m) => ((m.userData.looked = true), m);
 const TAU = Math.PI * 2;
@@ -39,6 +40,12 @@ function mats() {
     spray: keep(new THREE.MeshBasicMaterial({ color: '#e9fbff', transparent: true, opacity: 0.55, depthWrite: false })),
     jali: keep(nicheMat(6, 3, '#f2c48e', '#c98a56')),
     jaliPink: keep(nicheMat(1, 1, '#ec9c80', '#b9675a')),
+    dark: std('#15131c', { roughness: 0.6 }),
+    bark: std('#7a4a2a'),
+    rope: std('#d9c08a'),
+    mango: std('#3d8a3a'),
+    mangoDark: std('#2a6a32'),
+    dhurrie: std('#c2413a', { emissive: '#c2413a', emissiveIntensity: 0.1 }),
   };
   return M;
 }
@@ -463,6 +470,8 @@ export function buildQuarters(scene, { colliders, interactables, trees }) {
     stunt(scene, B, m, Q.stunt, colliders, info),
     hawa(B, m, Q.hawa, colliders, info),
   ];
+  const leisure = buildLeisure(scene, B, m, Q, { colliders, info, people: [] });
+  zones.push(...leisure.zones);
   // a lane from the avenue to the lake's promenade
   {
     const L = Q.lake;
@@ -510,8 +519,10 @@ export function buildQuarters(scene, { colliders, interactables, trees }) {
       { x: Q.lake.x, z: Q.lake.z, name: 'Lake palace' },
       { x: Q.stunt.x, z: Q.stunt.z, name: 'Stunt park' },
       { x: Q.hawa.x, z: Q.hawa.z, name: 'Palace of winds' },
+      ...leisure.places,
     ],
-    update(t) {
+    update(t, o = {}) {
+      leisure.update(t, o);
       for (let i = 0; i < sprays.length; i++) sprays[i].scale.y = 0.85 + Math.sin(t * 6 + i) * 0.15;
       if (extra.boat) {
         const { g: b, L, W } = extra.boat;

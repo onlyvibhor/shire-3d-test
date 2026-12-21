@@ -217,6 +217,9 @@ export const QUARTERS = PINK
       lake: polar(313, 156, { r: 19, flat: 27 }),
       stunt: polar(72, 160, { r: 22, flat: 27 }),
       hawa: polar(188, 158, { r: 14, flat: 18 }),
+      theatre: polar(306, 69, { r: 12, flat: 14 }),
+      kites: polar(54, 146, { r: 11, flat: 15 }),
+      grove: polar(288, 153, { r: 13, flat: 15 }),
     }
   : null;
 if (QUARTERS) for (const q of Object.values(QUARTERS)) q.y = rawHeight(q.x, q.z);

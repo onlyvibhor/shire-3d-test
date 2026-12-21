@@ -1442,7 +1442,7 @@ function sitDown(seat) {
   state.speed = 0;
   state.forcePose = seat.pose || 'sit';
   if (seat.focus) showFocus(seat.focus);
-  else ui.toast('<b>You sit down.</b> Move to get up again.', 2200, { quiet: true });
+  else ui.toast(seat.msg || '<b>You sit down.</b> Move to get up again.', seat.msg ? 5000 : 2200, { quiet: true });
 }
 function showFocus(focus) {
   const t = focus.targets[focus.index];
@@ -1682,7 +1682,7 @@ function frame() {
   updateRail(t);
   updateUtopia?.(t);
   city?.update(t);
-  quarters?.update(t);
+  quarters?.update(t, { renderer, scene, pos: state.pos, state, player, live: !LITE && !state.indoor });
   cityTraffic?.update(t, dt, state, ride.active);
   updateProps(t);
   updatePollen(t);
