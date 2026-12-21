@@ -360,7 +360,7 @@ if (PINK) {
   const taken = [];
   cityTraffic = buildCityTraffic(outdoor, {
     lite: LITE,
-    ui,
+    ui: common.ui,
     onTake: (kind, color, x, z, heading) => {
       if (ride.active) ride.dismount();
       const base = specs[kind === 'car' ? 0 : 1];
