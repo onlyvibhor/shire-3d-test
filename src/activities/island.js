@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import { findSpot } from './night.js';
 import { HAMLETS } from '../data.js';
-import { JANTAR, ROUNDABOUT } from '../world.js';
+import { JANTAR, ROUNDABOUT, onDrive } from '../world.js';
 
 export function buildIsland(A) {
   const { root, fx, state, ui, sfx, dayNight, village, groundAt, PLACES, coast, ride, player, POND, BAZAAR } = A;
@@ -324,6 +324,7 @@ export function buildIsland(A) {
       const x = Math.cos(a) * r;
       const z = Math.sin(a) * r;
       if (groundAt(x, z) < A.SEA_LEVEL + 1) continue;
+      if (onDrive(x, z, 3)) continue; // (Pink City island) prints and nest stay off the slip roads
       pts.push({ x, z, a, s });
     }
     const geo = new THREE.CircleGeometry(0.28, 3);

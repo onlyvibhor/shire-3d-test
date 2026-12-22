@@ -376,11 +376,14 @@ export function buildStreetLamps(world, colliders) {
     // lamps alternate sides on the spokes and ring; lanes get them on one side, further apart.
     // Avenues are lit along their whole length, just outside the footpaths.
     const step = kind === 'lane' ? 12 : 10; // close enough that the roads read as lit streets at night
-    for (let d = seg.street ? 2 : 16, k = 0; d < len - (seg.street ? 2 : 12); d += step, k++) {
+    // (the Pink City island's bazaar street: one side only, across the street from the shops, just
+    // outside the footway)
+    const out = seg.bazaar ? half + seg.bazaar.foot + 0.5 : half + 0.9;
+    for (let d = seg.street || seg.bazaar ? 2 : 16, k = 0; d < len - (seg.street || seg.bazaar ? 2 : 12); d += step, k++) {
       const t = d / len;
-      const side = kind === 'lane' ? 1 : k % 2 ? 1 : -1;
-      const x = ax + (bx - ax) * t + nx * (half + 0.9) * side;
-      const z = az + (bz - az) * t + nz * (half + 0.9) * side;
+      const side = kind === 'lane' || seg.bazaar ? 1 : k % 2 ? 1 : -1;
+      const x = ax + (bx - ax) * t + nx * out * side;
+      const z = az + (bz - az) * t + nz * out * side;
       if (Math.hypot(x, z) < 12 || HAMLETS.some((h) => Math.hypot(x - h.x, z - h.z) < 16) || ZONES.some((zn) => Math.hypot(x - zn.x, z - zn.z) < 14)) continue;
       // keep the approach to each dome clear: its belief sign stands beside the last stretch of path
       if (ZONES.some((zn) => Math.hypot(x - zn.x, z - zn.z) < 25)) continue;

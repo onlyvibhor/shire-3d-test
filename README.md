@@ -84,7 +84,7 @@ pages but restyled as a dark, glassy 3D page. All popups use the same frosted-gl
     avenues over the hills. The inner roads carry cars too: the avenues are two lanes each way wide,
     a roundabout circles the tree's deck (the five pillars stand on the deck inside it), and at each
     department slip roads take cars off the spoke onto the ring road before the plaza, so traffic
-    laps the hexagon and loops out and back along the spokes (the bazaar street stays car-free).
+    laps the hexagon and loops out and back along the spokes. Cars lap the whole hexagon both ways, through the bazaar too: there the street is a two-lane carriageway between footways, the shops stand back behind them, the gates span it, and cars crawl at walking pace, slowing behind cyclists and stopping for people in the road.
     Every road joins up: the avenues from the tree, the ring road between the
     departments, six avenues out from it to the boulevard (one through a gap in the bazaar), the side
     streets on to the middle ring and the marine drive. The departments and places stay their own

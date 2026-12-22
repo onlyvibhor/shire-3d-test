@@ -947,8 +947,10 @@ function buildBazaar(scene, ctx) {
     const t = (k + 0.5) * w;
     // (Pink City island) a gap in the middle of the row, where an avenue runs out to the boulevard
     if (PLAN.spread && Math.abs(t - L / 2) < 6.5) continue;
-    const x = ax + ux * t + nx * 6.2;
-    const z = az + uz * t + nz * 6.2;
+    // (Pink City island: set back behind a footway, so cars can use the street)
+    const back = PLAN.spread ? 8.2 : 6.2;
+    const x = ax + ux * t + nx * back;
+    const z = az + uz * t + nz * back;
     const shop = makeShopfront(r, w);
     const ys = [groundAt(x, z), groundAt(x - nx * 4, z - nz * 4), groundAt(x + ux * 2, z + uz * 2), groundAt(x - ux * 2, z - uz * 2)];
     shop.position.set(x, ys.reduce((a, b) => a + b, 0) / ys.length - 0.05, z); // the plinth below covers the low side
@@ -965,13 +967,14 @@ function buildBazaar(scene, ctx) {
   for (const t of [-2.5, L + 2.5]) {
     const x = ax + ux * t;
     const z = az + uz * t;
-    const gate = makePol({ w: 13, h: 9.5, a: 3.6, spring: 4.4, depth: 2.2, color: PINK, accent: '#3d5f9e' });
+    const gw = PLAN.spread ? 16.5 : 13; // (Pink City island: wide enough for the carriageway and both footways)
+    const gate = makePol({ w: gw, h: 9.5, a: PLAN.spread ? 5.2 : 3.6, spring: 4.4, depth: 2.2, color: PINK, accent: '#3d5f9e' });
     gate.position.set(x, groundAt(x, z) - 0.2, z);
     gate.rotation.y = Math.atan2(ux, uz);
-    gate.add(mesh(new THREE.BoxGeometry(13, 3, 2.2), solid('#b8684c'), 0, -1.4, 0));
+    gate.add(mesh(new THREE.BoxGeometry(gw, 3, 2.2), solid('#b8684c'), 0, -1.4, 0));
     scene.add(gate);
     deepMerge(gate);
-    for (const s of [-1, 1]) ctx.colliderList.push({ x: x + nx * s * 5.3, z: z + nz * s * 5.3, r: 1.5 });
+    for (const s of [-1, 1]) ctx.colliderList.push({ x: x + nx * s * (gw / 2 - 1.2), z: z + nz * s * (gw / 2 - 1.2), r: 1.5 });
   }
   // a chai stall and a flower seller on the inner verge
   const sellers = [
@@ -979,8 +982,8 @@ function buildBazaar(scene, ctx) {
     { t: L * 0.62, label: 'Flower seller', text: '<b>🌼 Marigold garlands.</b> Fresh this morning, for the shop doors and the temple steps.', top: '#e2b04f' },
   ];
   for (const s of sellers) {
-    const x = ax + ux * s.t - nx * 5.6;
-    const z = az + uz * s.t - nz * 5.6;
+    const x = ax + ux * s.t - nx * (PLAN.spread ? 7.6 : 5.6);
+    const z = az + uz * s.t - nz * (PLAN.spread ? 7.6 : 5.6);
     const cart = makeThela(s.top === '#e2b04f' ? 'flowers' : 'chai', s.top);
     cart.position.set(x, groundAt(x, z), z);
     cart.rotation.y = facing + Math.PI;
@@ -1000,7 +1003,7 @@ function buildBazaar(scene, ctx) {
   // shoppers strolling the street
   for (let k = 0; k < 4; k++) {
     const p = makePerson({ seed: r(), accent: GOODS[k] });
-    const off = (k % 2 ? 1 : -1) * 1.4;
+    const off = (k % 2 ? 1 : -1) * (PLAN.spread ? 3.5 : 1.4); // (Pink City island: on the footways)
     const pts = [[ax + ux * 2 + nx * off, az + uz * 2 + nz * off], [bx - ux * 2 + nx * off, bz - uz * 2 + nz * off]];
     ctx.updaters.push(new ctx.Walker(scene, p, k % 2 ? pts.reverse() : pts, { speed: 1.1 + r() * 0.4, pause: 3, offset: r(), heightFn: walkY }));
     ctx.npcs.push({ p, dept: 'brand' });
@@ -1172,7 +1175,7 @@ function buildBicycles(scene, ctx) {
       ring.push([h.x - Math.cos(h.angle) * 12, h.z - Math.sin(h.angle) * 12]);
     });
   // seven on the ring road, three more out and back along the spokes from the tree
-  const spoke = (h, lane = 1.3) => {
+  const spoke = (h, lane = PINK_LOOK ? 2.6 : 1.3) => {
     const ca = Math.cos(h.angle);
     const sa = Math.sin(h.angle);
     const far = Math.hypot(h.x, h.z) - 17;

@@ -87,6 +87,8 @@ export const ZONES = [HOME, FUN, AIHUB, HALL];
 // Jaipur on the island: Jantar Mantar in the free slot between the Lab and the Playhouse,
 // and the old-city bazaar along the ring road between Mentorship and the AI Lab.
 export const JANTAR = { x: 40, z: 0, r: 13 };
+// (Pink City island) the bazaar street's cross-section: carriageway half-width, then a footway
+export const BAZAAR_STREET = { carriage: 2.6, foot: 1.7, walk: 3.5 };
 export const BAZAAR = (() => {
   const a = HAMLETS[4];
   const b = HAMLETS[5];
@@ -118,18 +120,32 @@ HAMLETS.forEach((h, i) => {
   const n = HAMLETS[(i + 1) % HAMLETS.length];
   const S = PLAN.street;
   road(0, 0, h.x, h.z, 'spoke', S.fromTree, S.fromGate);
-  // the ring road between Mentorship and the AI Lab is the bazaar street: it stays a market lane
-  road(h.x, h.z, n.x, n.z, 'ring', S.fromPlaza, S.fromPlaza, i !== 4);
+  // the ring road between Mentorship and the AI Lab is the bazaar street: a market lane (on the Pink
+  // City island a market street for cars too: a wider carriageway between footways, shops behind)
+  if (i === 4 && PINK) bazaarStreet(h, n, S.fromPlaza);
+  else road(h.x, h.z, n.x, n.z, 'ring', S.fromPlaza, S.fromPlaza, i !== 4);
 });
+function bazaarStreet(a, b, plain) {
+  const L = Math.hypot(b.x - a.x, b.z - a.z);
+  const at = (d) => [a.x + ((b.x - a.x) * d) / L, a.z + ((b.z - a.z) * d) / L];
+  const [p0x, p0z] = at(plain);
+  const [p1x, p1z] = at(L - plain);
+  PATHS.push([a.x, a.z, p0x, p0z, PLAN.roads.ring, 'ring']);
+  const seg = [p0x, p0z, p1x, p1z, BAZAAR_STREET.carriage, 'ring'];
+  seg.bazaar = BAZAAR_STREET;
+  PATHS.push(seg);
+  PATHS.push([p1x, p1z, b.x, b.z, PLAN.roads.ring, 'ring']);
+}
 export const STREETS = PATHS.filter((p) => p.street);
 
 // (Pink City island) the inner roads carry cars. A roundabout circles the tree's deck, and at each
 // department a slip road leaves the spoke's avenue for the ring road on either side, so cars turn
-// before the plaza (the bazaar street between Mentorship and the AI Lab stays a market lane).
+// before the plaza. Through the bazaar between Mentorship and the AI Lab they crawl (DRIVE_SLOW).
 // DRIVES are the cars' loops, as [x, z, lane offset to the left] key points; city traffic smooths
 // and follows them. Traffic keeps left and goes round the roundabout clockwise (seen from above).
 export const ROUNDABOUT = PINK ? { r: 9.6, half: 1.7 } : null;
 export const DRIVES = [];
+export const DRIVE_SLOW = [];
 if (PINK) {
   const RB = ROUNDABOUT;
   const TAU = Math.PI * 2;
@@ -142,7 +158,14 @@ if (PINK) {
     PATHS.push(seg);
   }
   const N = HAMLETS.length;
-  const BAZ = 4; // the ring road from HAMLETS[4] to HAMLETS[5]
+  {
+    // the bazaar, its gates and a little either side: walking pace
+    const { ax, az, bx, bz } = BAZAAR;
+    const l = Math.hypot(bx - ax, bz - az);
+    const ex = ((bx - ax) / l) * 9;
+    const ez = ((bz - az) / l) * 9;
+    DRIVE_SLOW.push({ seg: [ax - ex, az - ez, bx + ex, bz + ez], pad: 5, v: 4.5 });
+  }
   const toward = (a, b, d) => {
     const l = Math.hypot(b.x - a.x, b.z - a.z);
     return [a.x + ((b.x - a.x) / l) * d, a.z + ((b.z - a.z) / l) * d];
@@ -157,10 +180,12 @@ if (PINK) {
     PATHS.push(seg);
   };
   HAMLETS.forEach((h, i) => {
-    if (i !== BAZ) link(P[i], Qp[i]);
-    if ((i + N - 1) % N !== BAZ) link(P[i], Qm[i]);
+    link(P[i], Qp[i]);
+    link(P[i], Qm[i]);
   });
-  const AV = 1.6; // keep-left line on the avenues and slip roads
+  // keep-left line on the avenues and slip roads: the inner half of the lane, so bicycles and
+  // scooters have the outer edge (LINES)
+  const AV = 1.2;
   const IN = 1.1; // ...and on the plain spoke by the tree
   const sp = (i, r, off) => [Math.cos(HAMLETS[i].angle) * r, Math.sin(HAMLETS[i].angle) * r, off];
   const arc = (from, to) => {
@@ -173,21 +198,20 @@ if (PINK) {
   };
   const outSpoke = (i) => [sp(i, 13, IN), sp(i, PLAN.street.fromTree + 1, AV), [...P[i], AV]];
   const inSpoke = (i) => [[...P[i], AV], sp(i, PLAN.street.fromTree + 1, AV), sp(i, 13, IN)];
-  // a grand loop round five sides of the hexagon: out along the AI Lab's spoke, round the ring road
-  // to Mentorship, in along its spoke and back round the roundabout
-  {
-    const pts = [...outSpoke(5), [...Qp[5], AV]];
-    for (let i = 0; i <= BAZ; i++) {
-      pts.push([...Qm[i], AV]);
-      if (i < BAZ) pts.push([...P[i], AV], [...Qp[i], AV]);
+  // round the whole hexagon, both ways, through the bazaar: at each department off the ring road
+  // onto the spoke and straight back onto the ring road beyond
+  for (const dir of [1, -1]) {
+    const pts = [];
+    for (let k = 0; k < N; k++) {
+      const i = dir > 0 ? k : (N - k) % N;
+      if (dir > 0) pts.push([...Qm[i], AV], [...P[i], AV], [...Qp[i], AV]);
+      else pts.push([...Qp[i], AV], [...P[i], AV], [...Qm[i], AV]);
     }
-    pts.push(...inSpoke(BAZ), ...arc(HAMLETS[BAZ].angle, HAMLETS[5].angle));
-    DRIVES.push({ name: 'the hexagon', pts, cars: 4 });
+    DRIVES.push({ name: 'the hexagon', pts, cars: 3 });
   }
   // petals: out along one spoke, back along the ring road to the next department down, in along its
   // spoke, and a sixth of the way round the roundabout to where you started
   HAMLETS.forEach((h, i) => {
-    if (i === BAZ) return;
     const j = (i + 1) % N;
     const pts = [...outSpoke(j), [...Qm[j], AV], [...Qp[i], AV], ...inSpoke(i), ...arc(HAMLETS[i].angle, HAMLETS[j].angle)];
     DRIVES.push({ name: 'the inner roads', pts, cars: 1 });
@@ -703,6 +727,16 @@ export function buildTerrain(scene) {
     if (seg.drive === 'round') continue;
     const [ax, az, bx, bz, half = ROAD_HALF, kind = 'spoke'] = seg;
     const st = seg.street;
+    if (seg.bazaar) {
+      // the bazaar street: carriageway, a footway each side, a kerb outside
+      const B = seg.bazaar;
+      byKind[kind].push(ribbon(ax, az, bx, bz, half, SURFACE));
+      for (const side of [-1, 1]) {
+        byKind.foot.push(ribbon(ax, az, bx, bz, B.foot / 2, SURFACE + 0.002, side * (half + B.foot / 2)));
+        byKind.edge.push(ribbon(ax, az, bx, bz, 0.14, SURFACE + 0.004, side * (half + 0.07)));
+      }
+      continue;
+    }
     if (!st) {
       byKind.edge.push(ribbon(ax, az, bx, bz, half + 0.38, SURFACE - 0.012));
       byKind[kind].push(ribbon(ax, az, bx, bz, half, SURFACE));
@@ -1306,7 +1340,10 @@ export function buildStreetPlanting(scene, colliders) {
 // line across the street, to the left of the direction of travel: walkers on the footpath, bicycles
 // at the carriageway's edge, scooters nearer the middle. Close to the plazas, where the avenue
 // narrows back to a plain road, everyone draws in.
-const LINES = { foot: [1.3, FOOT.ring], bike: [1.1, 1.35], scoot: [0.5, 0.55] };
+// (on the Pink City island cars take the middle of each lane, so bicycles and scooters ride its
+// outer edge; through the bazaar street walkers keep to the footways)
+const LINES = PINK ? { foot: [1.3, FOOT.ring], bike: [1.1, 2.6], scoot: [0.5, 2.3] } : { foot: [1.3, FOOT.ring], bike: [1.1, 1.35], scoot: [0.5, 0.55] };
+const BAZAAR_LINES = { foot: BAZAAR_STREET.walk, bike: 2.35, scoot: 2.35 };
 export function ringPath(mode = 'scoot') {
   const [near, far] = LINES[mode];
   const pts = [];
@@ -1314,13 +1351,14 @@ export function ringPath(mode = 'scoot') {
   HAMLETS.forEach((h, i) => {
     const n = HAMLETS[(i + 1) % HAMLETS.length];
     const avenue = i !== 4; // the bazaar street stays a market lane
+    const market = !avenue && PINK; // ...with cars on it, and footways
     const L = Math.hypot(n.x - h.x, n.z - h.z);
     const ux = (n.x - h.x) / L;
     const uz = (n.z - h.z) / L;
     pts.push([h.x - Math.cos(h.angle) * 10, h.z - Math.sin(h.angle) * 10]);
     const ds = avenue ? [14, S.fromPlaza + 2, L / 2, L - S.fromPlaza - 2, L - 14] : [14, L * 0.3, L / 2, L * 0.7, L - 14];
     for (const d of ds) {
-      const off = avenue && d > S.fromPlaza && d < L - S.fromPlaza ? far : near;
+      const off = market && d > S.fromPlaza && d < L - S.fromPlaza ? BAZAAR_LINES[mode] : avenue && d > S.fromPlaza && d < L - S.fromPlaza ? far : near;
       pts.push([h.x + ux * d + uz * off, h.z + uz * d - ux * off]);
     }
   });

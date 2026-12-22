@@ -5,7 +5,7 @@
 // distance, and stop for you. Walk up to one and press E to take it: the driver climbs out, throws
 // their hands up and stomps off, and the vehicle is yours to drive. Theirs comes back later.
 import * as THREE from 'three';
-import { groundAt, rng, DRIVES } from './world.js';
+import { groundAt, rng, DRIVES, DRIVE_SLOW, distToSegment } from './world.js';
 import { BR, R2, MR } from './city.js';
 import { makeCar, makeMotorbike } from './vehicles.js';
 import { makePerson, animate } from './characters.js';
@@ -50,7 +50,10 @@ function makeRoute(keys, name) {
     }
     pts = next;
   }
-  return routeFrom(pts, name);
+  const R = routeFrom(pts, name);
+  // walking pace through the bazaar
+  for (let i = 0; i < R.n; i++) for (const z of DRIVE_SLOW) if (distToSegment(R.xs[i], R.zs[i], z.seg) < z.pad) R.vmax[i] = Math.min(R.vmax[i], z.v);
+  return R;
 }
 function routeFrom(pts, name) {
   const n = pts.length;
@@ -92,7 +95,7 @@ function circleRoute(rf, lane, dir, name) {
 const CAR_COLOURS = ['#e88a9a', '#5cc8ff', '#ffd27a', '#9b7bff', '#4fd1a5', '#ff8a5c', '#fbf3e4'];
 const MOTO_COLOURS = ['#2aa39a', '#e2504b', '#3d5f9e', '#f2a93b', '#7a3b8a'];
 
-export function buildCityTraffic(scene, { lite = false, onTake, ui }) {
+export function buildCityTraffic(scene, { lite = false, onTake, ui, movers = null }) {
   const rand = rng(909);
   const list = [];
   const n = lite ? 9 : 18;
@@ -171,9 +174,28 @@ export function buildCityTraffic(scene, { lite = false, onTake, ui }) {
   }
 
   const solids = [];
+  // the village's walkers and riders near the roads: where they are and which way they're going
+  const seen = new Map();
+  const near = [];
   function update(t, dt, state, riding) {
     now = t;
     solids.length = 0;
+    near.length = 0;
+    if (movers) {
+      for (const w of movers()) {
+        const p = w.p?.root?.position;
+        if (!p || !w.p.root.visible) continue;
+        let m = seen.get(w);
+        if (!m) seen.set(w, (m = { x: p.x, z: p.z, vx: 0, vz: 0 }));
+        if (dt > 0) {
+          m.vx = m.vx * 0.8 + ((p.x - m.x) / dt) * 0.2;
+          m.vz = m.vz * 0.8 + ((p.z - m.z) / dt) * 0.2;
+        }
+        m.x = p.x;
+        m.z = p.z;
+        near.push(m);
+      }
+    }
     for (const v of list) {
       // a driver who lost their ride walks off grumbling, then goes home (and so does the vehicle)
       if (v.walker) {
@@ -242,13 +264,29 @@ export function buildCityTraffic(scene, { lite = false, onTake, ui }) {
         if (al <= 0 || al > 18 || Math.abs(ox * tz - oz * tx) > 2.2) continue;
         const same = Math.sin(o.heading) * tx + Math.cos(o.heading) * tz;
         if (same > 0.5) target = Math.min(target, Math.max(0, (al - 7) * 1.1));
-        else if (al < 9 && v.wait < 2.5) {
+        else if (al < 9 && !(t < v.through)) {
           // someone across the way: wait for them to clear (but never for ever: no gridlock)
           target = 0;
           crossing = true;
         }
       }
+      // people and bicycles in the lane: slow behind those going your way, stop for anyone else
+      for (const m of near) {
+        const ox = m.x - v.x;
+        const oz = m.z - v.z;
+        if (Math.abs(ox) > 16 || Math.abs(oz) > 16) continue;
+        const al = ox * tx + oz * tz;
+        if (al <= 0 || al > 15 || Math.abs(ox * tz - oz * tx) > 1.35) continue;
+        const along = m.vx * tx + m.vz * tz;
+        if (along > 1) target = Math.min(target, Math.max(0, along + (al - 6) * 0.8));
+        else if (!(t < v.through)) {
+          target = Math.min(target, Math.max(0, (al - 4.5) * 1.2));
+          if (al < 6) crossing = true;
+        }
+      }
+      // held up a while: ease on through (whoever it is will step aside), so nothing gridlocks
       v.wait = crossing && v.v < 0.5 ? v.wait + dt : crossing ? v.wait : 0;
+      if (v.wait > 3) ((v.through = t + 3), (v.wait = 0));
       const acc = target > v.v ? 3.2 : 9;
       v.v += Math.sign(target - v.v) * Math.min(Math.abs(target - v.v), acc * dt);
       v.s += v.v * dt;

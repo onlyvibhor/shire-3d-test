@@ -2,7 +2,7 @@
 // and the chatter overhead: envelopes, likes, messages and posts flying from hamlet to hamlet.
 import * as THREE from 'three';
 import { HAMLETS } from './data.js';
-import { walkY, rng, FOOT, PLAN } from './world.js';
+import { walkY, rng, FOOT, PLAN, BAZAAR_STREET } from './world.js';
 import { PINK } from './lookmode.js';
 import { canvasTexture } from './materials.js';
 import { makePerson, giveProp } from './characters.js';
@@ -195,7 +195,8 @@ function routeBetween(a, b, lane) {
     const nz = (b.x - a.x) / L;
     const ds = avenue ? [0.18 * L, S.fromPlaza + 2, L / 2, L - S.fromPlaza - 2, 0.82 * L] : [0.18 * L, L / 2, 0.82 * L];
     for (const d of ds) {
-      const off = avenue && d > S.fromPlaza && d < L - S.fromPlaza ? foot('ring') : lane;
+      // (Pink City island: the bazaar street has cars, so its walkers keep to the footways)
+      const off = avenue && d > S.fromPlaza && d < L - S.fromPlaza ? foot('ring') : PINK && d > S.fromPlaza && d < L - S.fromPlaza ? Math.sign(lane) * BAZAAR_STREET.walk : lane;
       pts.push([a.x + ((b.x - a.x) * d) / L + nx * off, a.z + ((b.z - a.z) * d) / L + nz * off]);
     }
     return pts;

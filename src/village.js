@@ -2224,7 +2224,7 @@ function buildDrones(scene, ctx) {
 // ---------- Delivery scooters on the ring road ----------
 
 // out along a spoke from the tree towards a hamlet and back, keeping to one side each way
-export function spokeRoute(h, lane = 1.1) {
+export function spokeRoute(h, lane = PINK_LOOK ? 2.3 : 1.1) {
   const ca = Math.cos(h.angle);
   const sa = Math.sin(h.angle);
   const far = Math.hypot(h.x, h.z) - 16;
@@ -2355,5 +2355,5 @@ export function buildVillage(scene) {
     smoke(t);
   };
 
-  return { update, colliders, stones: ctx.stones, npcs: ctx.npcs, clickables: ctx.clickables, trophies: ctx.trophies, projects, interactables, creatures, drones: ctx.drones || [] };
+  return { walkers: () => ctx.updaters.filter((u) => u instanceof Walker), update, colliders, stones: ctx.stones, npcs: ctx.npcs, clickables: ctx.clickables, trophies: ctx.trophies, projects, interactables, creatures, drones: ctx.drones || [] };
 }

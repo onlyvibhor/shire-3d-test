@@ -364,6 +364,7 @@ if (PINK) {
   cityTraffic = buildCityTraffic(outdoor, {
     lite: LITE,
     ui: common.ui,
+    movers: village.walkers,
     onTake: (kind, color, x, z, heading) => {
       if (ride.active) ride.dismount();
       const base = specs[kind === 'car' ? 0 : 1];
