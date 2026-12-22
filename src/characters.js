@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { makePerson, CHEST_Y, SHOULDER_Y } from './charbody.js';
+import { PINK } from './lookmode.js'; // (getting up angry is the Pink City island's)
 
 export { makePerson };
 
@@ -124,7 +125,10 @@ export function animateBlend(p, from, to, w, t, speed = 0) {
 /** Pose a person for an action at time t, then layer look-at and physical reactions on top. */
 export function animate(p, action, t, speed = 0) {
   const r = p.react;
-  if (r && r.type === 'wave' && t - r.t0 < 2.4) pose(p, 'wave', t, 0);
+  p.act = action;
+  if (p.ep && !(r && r.type !== 'wave') && episode(p, t)) {
+    // running off, shaking a fist, walking back: the episode posed the body
+  } else if (r && r.type === 'wave' && t - r.t0 < 2.4) pose(p, 'wave', t, 0);
   // joining in with something (the trend dance, a cheer): set by the activities
   else if (p.join && t < p.join.until && t > p.join.from) pose(p, p.join.pose, t, 0);
   else pose(p, action, t, speed);
@@ -177,11 +181,110 @@ function settle(p, action) {
 }
 
 // Knock someone over (`fall`) or shove them (`stumble`). `dir` is a unit vector in the person's local space.
-export function hit(p, type, dir, t) {
-  if (p.react && (p.react.type === 'fall' || p.react.type === 'stumble') && t - p.react.t0 < (p.react.type === 'fall' ? 4.2 : 1.2)) return false;
-  p.react = { type, t0: t, dir: dir.clone().setY(0).normalize(), theta: 0, omega: type === 'fall' ? 3.2 : 0, last: t };
+// `thrown`: hit by a vehicle at speed, sent flying along `dir` (opts.speed sets how far), then a
+// lie on the ground, back up, a shaken fist and a walk back to where they were.
+export function hit(p, type, dir, t, opts = {}) {
+  const r = p.react;
+  if (r && (r.type === 'fall' || r.type === 'thrown') && !r.done) return false;
+  if (r && r.type === 'stumble' && type === 'stumble' && t - r.t0 < 1.2) return false;
+  if (p.ep && type === 'stumble') return false;
+  const sp = opts.speed || 0;
+  // (from wherever they are now: someone mid-way through running off is hit from there)
+  const base = p.parts.tilt.position.clone().setY(0);
+  p.react = { type, t0: t, dir: dir.clone().setY(0).normalize(), theta: 0, omega: type === 'fall' ? 3.2 : 0, last: t, angry: opts.angry ?? (PINK && type !== 'stumble'), base };
+  if (type === 'thrown') Object.assign(p.react, { dist: Math.min(opts.room ?? 99, 4.5, 1.2 + sp * 0.22), h: Math.min(1.6, 0.5 + sp * 0.08), air: Math.min(1.0, 0.5 + sp * 0.03), roll: sp > 10 ? 1 : 0 });
+  // whatever they were in the middle of is over
+  if (p.ep && type !== 'stumble') p.ep = null;
   return true;
 }
+
+// How far someone can be pushed from (x, z) along the world direction (dx, dz) before they'd meet a
+// solid (circles {x,z,r} or boxes {box}), up to `max`: thrown and fleeing people stop short of walls.
+export function clearRun(colliders, x, z, dx, dz, max, body = 0.45) {
+  const l = Math.hypot(dx, dz) || 1;
+  const ux = dx / l;
+  const uz = dz / l;
+  let d = 0;
+  for (let s = 0.35; s <= max + 1e-6; s += 0.35) {
+    const px = x + ux * s;
+    const pz = z + uz * s;
+    for (const c of colliders) {
+      if (c.box) {
+        const b = c.box;
+        if (px > b.minX - body && px < b.maxX + body && pz > b.minZ - body && pz < b.maxZ + body) return d;
+      } else if ((c.r || 0) > 0.2 && (c.x - px) ** 2 + (c.z - pz) ** 2 < (c.r + body) ** 2 && (c.x - x) ** 2 + (c.z - z) ** 2 > (c.r + 0.05) ** 2) return d;
+    }
+    d = s;
+  }
+  return Math.min(d, max);
+}
+
+// Startled by something coming at them fast: a sprint off to one side (`dir`, local), a glare and a
+// shaken fist, then back. Returns false if they're already busy reacting.
+export function flee(p, dir, t, { dist = 2.6, mad = 1.6 } = {}) {
+  if (p.ep || (p.react && p.react.type !== 'wave')) return false;
+  p.ep = { t0: t, last: t, dir: dir.clone().setY(0).normalize(), dist, runT: 0.95, madT: mad, off: new THREE.Vector3() };
+  return true;
+}
+// someone who's just been knocked down (and has got back up) gives you a piece of their mind
+function getAngry(p, t, off) {
+  p.ep = { t0: t, last: t, dir: new THREE.Vector3(0, 0, 1), dist: 0, runT: 0, madT: 2.2, off: off.clone().setY(0) };
+}
+
+// An episode: run (0..runT), angry (..runT+madT), then walk back to where they stood.
+const _back = new THREE.Vector3();
+function episode(p, t) {
+  const e = p.ep;
+  const { tilt, hips } = p.parts;
+  const tau = t - e.t0;
+  const dt = Math.min(0.05, Math.max(0, t - e.last));
+  e.last = t;
+  if (tau < e.runT) {
+    const u = tau / e.runT;
+    const k = 1 - (1 - u) * (1 - u);
+    e.off.copy(e.dir).multiplyScalar(e.dist * k);
+    pose(p, 'walk', t, 7.5);
+    hips.rotation.y += Math.atan2(e.dir.x, e.dir.z);
+  } else if (tau < e.runT + e.madT) {
+    pose(p, 'angry', t, 0);
+    // turn back round to face where it came from
+    hips.rotation.y += e.dist > 0 ? Math.atan2(-e.dir.x, -e.dir.z) * Math.min(1, (tau - e.runT) * 4) : 0;
+  } else {
+    const L = e.off.length();
+    if (L < 0.03) {
+      p.ep = null;
+      tilt.position.set(0, 0, 0);
+      return false;
+    }
+    _back.copy(e.off).multiplyScalar(-1 / L);
+    e.off.addScaledVector(_back, Math.min(L, 1.5 * dt));
+    pose(p, 'walk', t, 1.5);
+    hips.rotation.y += Math.atan2(_back.x, _back.z);
+  }
+  tilt.position.set(e.off.x, 0, e.off.z);
+  return true;
+}
+
+// Fists on the hips one moment, one shaken in the air the next; a stamp of the foot; head going.
+registerPose('angry', (p, { hips, chest, head, armL, armR, legL, legR }, ph) => {
+  const shake = Math.sin(ph * 14);
+  chest.rotation.x = 0.14 + Math.sin(ph * 7) * 0.03;
+  head.rotation.x = -0.12;
+  head.rotation.z = Math.sin(ph * 7) * 0.12;
+  // the fist, up and shaking
+  armR.shoulder.rotation.x = -2.2;
+  armR.shoulder.rotation.z = 0.35;
+  armR.elbow.rotation.x = -1.0 - shake * 0.35;
+  // the other hand on the hip
+  armL.shoulder.rotation.z = -0.75;
+  armL.shoulder.rotation.x = 0.25;
+  armL.elbow.rotation.x = -1.7;
+  // a stamp every so often
+  const stamp = Math.max(0, Math.sin(ph * 4.5));
+  legR.hip.rotation.x = -stamp * 0.35;
+  legR.knee.rotation.x = stamp * 0.6;
+  hips.position.y = 0.95 - (1 - stamp) * 0.01;
+}, [1.6, 1.6]);
 
 const _axis = new THREE.Vector3();
 function applyReaction(p, t) {
@@ -195,7 +298,42 @@ function applyReaction(p, t) {
   const dt = Math.min(0.05, Math.max(0, t - r.last));
   r.last = t;
   let theta = 0;
-  if (r.type === 'stumble') {
+  if (r.type === 'thrown') {
+    const LIE = Math.PI / 2 - 0.08;
+    const T = r.air;
+    if (tau < T) {
+      // through the air: out along the hit, up and over
+      const u = tau / T;
+      const off = r.dist * (1 - (1 - u) * (1 - u));
+      tilt.position.set(r.base.x + r.dir.x * off, 4 * r.h * u * (1 - u), r.base.z + r.dir.z * off);
+      theta = LIE * Math.min(1, u * 1.3) + Math.PI * 2 * r.roll * u * u;
+    } else if (tau < T + 2.4) {
+      tilt.position.y = 0;
+      const k = tau - T;
+      theta = LIE + Math.exp(-6 * k) * Math.sin(k * 18) * 0.18;
+    } else if (tau < T + 3.5) {
+      const k = (tau - T - 2.4) / 1.1;
+      theta = LIE * (1 - k * k * (3 - 2 * k));
+    } else {
+      r.done = true;
+      p.react = null;
+      tilt.quaternion.identity();
+      getAngry(p, t, tilt.position);
+      return;
+    }
+    const limp = THREE.MathUtils.clamp(theta / LIE, 0, 1);
+    const flail = tau < T ? 1 : 0;
+    armL.shoulder.rotation.set(-0.3 * limp, 0, -(1.3 + flail * Math.sin(tau * 30) * 0.6) * Math.max(limp, flail));
+    armR.shoulder.rotation.set(-0.2 * limp, 0, (1.2 + flail * Math.cos(tau * 27) * 0.6) * Math.max(limp, flail));
+    armL.elbow.rotation.x = -0.4 * limp;
+    armR.elbow.rotation.x = -0.6 * limp;
+    legL.hip.rotation.set((0.15 + flail * 0.5) * limp, 0, -0.25 * limp);
+    legR.hip.rotation.set((-0.25 - flail * 0.4) * limp, 0, 0.18 * limp);
+    legL.knee.rotation.x = (0.35 + flail * 0.6) * limp;
+    legR.knee.rotation.x = 0.15 * limp;
+    head.rotation.x = 0.35 * limp;
+    chest.rotation.x = 0.1 * limp;
+  } else if (r.type === 'stumble') {
     if (tau > 1.2) {
       p.react = null;
       tilt.quaternion.identity();
@@ -221,8 +359,10 @@ function applyReaction(p, t) {
       const k = (tau - 2.8) / 1.2;
       theta = LIE * (1 - k * k * (3 - 2 * k));
     } else {
+      r.done = true;
       p.react = null;
       tilt.quaternion.identity();
+      if (r.angry) getAngry(p, t, tilt.position);
       return;
     }
     const limp = THREE.MathUtils.clamp(theta / LIE, 0, 1);

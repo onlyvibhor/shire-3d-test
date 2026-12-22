@@ -21,7 +21,7 @@ import { buildMonoliths, buildSkyRail, buildFloatingProps, buildStreetLamps, bui
 import { buildInteriors } from './interiors.js';
 import { createDayNight } from './daynight.js';
 import { buildVillage, playerPos, setSolids, Walker, routeAround } from './village.js';
-import { makePerson, animate, hit } from './characters.js';
+import { makePerson, animate, hit, flee, clearRun } from './characters.js';
 import { createUI } from './ui.js';
 import { placeSignPairs } from './signpairs.js';
 import { AMBIENT_TALKERS } from './ambient/scene.js';
@@ -1336,17 +1336,40 @@ allNpcs.forEach((n, i) => {
   n.deptName = PLACES.find((p) => p.id === n.dept)?.name || '';
 });
 
+// people busy at something they won't drop to run (sitting, typing, on a bicycle)
+const STAY_PUT = new Set(['sit', 'read', 'type', 'write', 'game', 'cycle', 'scoot', 'ride', 'kite']);
 function updateNpcs(t) {
   let asker = null;
   // walk up to someone (not at a run) and they speak to you
   let ad = state.speed < 4 ? 3 : 0;
   for (const n of state.indoor ? state.indoor.npcs : village.npcs) {
     if (!n.p.root.visible) continue; // eaten by the T-rex, back after lunch
-    n.p.root.getWorldPosition(npcPos);
+    // (where they actually are: someone who's run off or been knocked flying is away from their spot)
+    (n.p.parts.tilt || n.p.root).getWorldPosition(npcPos);
     const dx = npcPos.x - state.pos.x;
     const dz = npcPos.z - state.pos.z;
     const d = Math.hypot(dx, dz);
     n.d = d;
+    // a vehicle bearing down on them fast: they sprint out of its way, then give you a look
+    if (PINK && ride.active && state.speed > 5.5 && d < 10 && d > 1 && !n.rider && !n.p.ep && !n.p.react && !STAY_PUT.has(n.p.act) && Math.abs(npcPos.y - state.pos.y) < 2) {
+      const fx = Math.sin(state.heading);
+      const fz = Math.cos(state.heading);
+      const ahead = dx * fx + dz * fz;
+      const lat = dx * fz - dz * fx;
+      if (ahead > 0 && Math.abs(lat) < 2.4 && ahead / state.speed < 1.3) {
+        // to the side they're already on, unless that's blocked: then the other way
+        let side = lat >= 0 ? 1 : -1;
+        const want = 2.8 - Math.abs(lat) * 0.3;
+        let room = clearRun(colliders, npcPos.x, npcPos.z, fz * side, -fx * side, want);
+        if (room < 1.6) {
+          const other = clearRun(colliders, npcPos.x, npcPos.z, -fz * side, fx * side, want + 1.5);
+          if (other > room) ((side = -side), (room = other));
+        }
+        n.p.root.getWorldQuaternion(npcQuat);
+        tmpDir.set(fz * side, 0, -fx * side).applyQuaternion(npcQuat.invert());
+        if (room > 1 && flee(n.p, tmpDir, elapsed, { dist: room })) sfx('whoosh', { gap: 0.5 });
+      }
+    }
     // bumping into people
     if (d < 0.8 && state.speed > 1.2 && Math.abs(npcPos.y - state.pos.y) < 1.5) {
       n.p.root.getWorldQuaternion(npcQuat);

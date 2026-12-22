@@ -89,6 +89,10 @@ pages but restyled as a dark, glassy 3D page. All popups use the same frosted-gl
     flower road run real project screenshots, totems on the avenues pair a headline result with that
     project's pictures, and boards at the neon districts' gates carry the two careers and the
     profile. Every one is clickable.
+    People react to traffic: drive at someone fast and they go flying (never into a wall), lie there a
+    moment, get up and shake a fist at you before walking back to their spot; see a car or bike
+    bearing down and they sprint out of the way, glare, then return. Knock someone over on foot and
+    they get up cross, too.
     Every road joins up: the avenues from the tree, the ring road between the
     departments, six avenues out from it to the boulevard (one through a gap in the bazaar), the side
     streets on to the middle ring and the marine drive. The departments and places stay their own

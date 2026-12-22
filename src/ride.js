@@ -3,8 +3,9 @@
 // and you can walk back and get on again. The bike lives outside Home and stays wherever you leave it.
 import * as THREE from 'three';
 import { makeBicycle } from './jaipur.js';
-import { hit } from './characters.js';
+import { hit, clearRun } from './characters.js';
 import { sfx } from './audio.js';
+import { PINK } from './lookmode.js';
 
 const WHEELBASE = 1.06;
 const G = 9.8;
@@ -36,6 +37,9 @@ export const BICYCLE = {
   toast: '<b>🚲 On your bike.</b> <kbd>W</kbd> pedal · <kbd>S</kbd> brake · <kbd>A</kbd><kbd>D</kbd> steer · <kbd>Space</kbd> hop · <kbd>B</kbd> bell · <kbd>X</kbd> get off',
 };
 
+const hitDir = new THREE.Vector3();
+const hitQ = new THREE.Quaternion();
+let lastHitToast = -99;
 export function createRide({ scene, player, state, colliders, npcs, groundAt, walkY, heightAt, SEA_LEVEL, jettyAt, onFerry, ui, home, spec = BICYCLE, obstacles = null }) {
   const V = { ...BICYCLE, ...spec };
   const bike = V.make();
@@ -146,7 +150,7 @@ export function createRide({ scene, player, state, colliders, npcs, groundAt, wa
     state.pos.addScaledVector(fwd, 1.1 + speed * 0.12);
     state.pos.y = ground(state.pos.x, state.pos.z);
     state.vy = 3;
-    hit(player, 'fall', new THREE.Vector3(0, 0, 1), t);
+    hit(player, 'fall', new THREE.Vector3(0, 0, 1), t, { angry: false });
     R.stunUntil = t + 2.6;
     R.fallen = { side: R.leanAngle >= 0 ? 1 : -1, t, slide: R.v * 0.6 };
     R.v = 0;
@@ -297,11 +301,39 @@ export function createRide({ scene, player, state, colliders, npcs, groundAt, wa
         }
       }
     }
-    // people: you brake hard rather than go over the handlebars
+    // people: you brake hard rather than go over the handlebars; at speed they go flying (and get up
+    // furious), slower they stagger out of the way
     for (const n of npcs) {
       if (!n.p.root.visible) continue;
-      n.p.root.getWorldPosition(tmp);
-      if (Math.hypot(tmp.x - nx, tmp.z - nz) < V.radius + 0.3 && Math.abs(tmp.y - state.pos.y) < 1.5 && Math.abs(R.v) > 2) R.v *= 0.5;
+      (n.p.parts.tilt || n.p.root).getWorldPosition(tmp);
+      const ddx = tmp.x - nx;
+      const ddz = tmp.z - nz;
+      if (Math.hypot(ddx, ddz) < V.radius + 0.3 && Math.abs(tmp.y - state.pos.y) < 1.5 && Math.abs(R.v) > 2) {
+        // (the earlier island: just the hard brake)
+        if (!PINK) {
+          R.v *= 0.5;
+          continue;
+        }
+        const sp = Math.abs(R.v);
+        // the push: mostly the way you're going, partly away from where you hit them
+        const fx = Math.sin(R.heading) * Math.sign(R.v);
+        const fz = Math.cos(R.heading) * Math.sign(R.v);
+        const l = Math.hypot(ddx, ddz) || 1;
+        hitDir.set(fx * 0.7 + (ddx / l) * 0.5, 0, fz * 0.7 + (ddz / l) * 0.5).normalize();
+        // (only as far as the open ground goes: nobody lands inside a wall)
+        const room = clearRun(colliders, tmp.x, tmp.z, hitDir.x, hitDir.z, 4.5);
+        n.p.root.getWorldQuaternion(hitQ);
+        hitDir.applyQuaternion(hitQ.invert());
+        const type = sp > 4.5 && !n.rider ? 'thrown' : 'stumble';
+        if (hit(n.p, type, hitDir, t, { speed: sp, room })) {
+          sfx(type === 'thrown' ? 'crash' : 'bump', { gap: 0.4 });
+          if (type === 'thrown' && t - lastHitToast > 20) {
+            lastHitToast = t;
+            ui.toast(`<b>Whoa!</b> You sent ${n.role ? `a ${n.role.toLowerCase()}` : 'someone'} flying. They’re fine, just furious.`, 2600);
+          }
+        }
+        R.v *= type === 'thrown' ? 0.7 : 0.5;
+      }
     }
     pos.x = nx;
     pos.z = nz;

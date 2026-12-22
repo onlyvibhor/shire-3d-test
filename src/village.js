@@ -222,7 +222,8 @@ export class Walker {
       animate(this.p, this.action === 'walk' || this.action === 'carry' ? 'idle' : this.idle, t, 0);
       return;
     }
-    if (this.p.react && this.p.react.type !== 'wave') {
+    if ((this.p.react && this.p.react.type !== 'wave') || this.p.ep) {
+      // knocked down, running off or giving someone a piece of their mind: the walk waits
       animate(this.p, this.idle, t, 0);
       return;
     }
