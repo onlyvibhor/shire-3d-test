@@ -31,6 +31,7 @@ import { buildStory } from './story.js';
 import { buildGallery } from './gallery.js';
 import { buildCityWork } from './citywork.js';
 import { createFarCull } from './farcull.js';
+import { levelY, aloft, slideMove } from './levels.js';
 import { buildUtopia } from './utopia.js';
 import { buildCity } from './city.js';
 import { buildCityTraffic } from './citytraffic.js';
@@ -337,7 +338,7 @@ const city = PINK ? named('city', () => buildCity(outdoor, colliders, trees, { l
 // (Pink City island) the work out in the new city: boulevard screens, result totems, career boards
 // (Pink City island) small detailed things far off aren't drawn
 const farCull = PINK ? createFarCull(outdoor) : null;
-const cityWork = city ? named('citywork', () => buildCityWork(outdoor, { gallery, colliders, clickables: village.clickables, streets: city.streets })) : null;
+const cityWork = city ? named('citywork', () => buildCityWork(outdoor, { gallery, colliders, clickables: village.clickables, streets: city.streets, sky: city.skyway?.plan })) : null;
 let cityTraffic = null;
 const updateUtopia = PINK ? named('utopia', () => buildUtopia(outdoor)) : null;
 // (Pink City island) a roadster and a café racer, parked by Home next to the bicycle: the city's
@@ -371,11 +372,12 @@ if (PINK) {
     lite: LITE,
     ui: common.ui,
     movers: village.walkers,
-    onTake: (kind, color, x, z, heading) => {
+    skyway: city.skyway,
+    onTake: (kind, color, x, z, heading, y) => {
       if (ride.active) ride.dismount();
       const base = specs[kind === 'car' ? 0 : 1];
       const spec = { ...base, make: () => (kind === 'car' ? makeCar(color) : makeMotorbike(color)), name: kind === 'car' ? 'A borrowed roadster' : 'A borrowed motorcycle', color };
-      const v = createRide({ ...common, home: { x, z, heading }, spec });
+      const v = createRide({ ...common, home: { x, z, heading, y }, spec });
       ride.add(v);
       village.interactables.push(v.interact);
       taken.push(v);
@@ -994,7 +996,15 @@ function movePlayer(dt, rawDt = dt) {
     state.pos.z += Math.cos(state.heading) * state.speed * dt;
   }
   const room = state.indoor;
-  for (const c of room ? room.colliders : colliders) {
+  // (Pink City island) up on the skyway: the ground's things are far below; its railings hold you
+  const feet = state.pos.y - state.air;
+  const high = !room && aloft(prevX, prevZ, feet);
+  if (!room) {
+    slideMove(prevX, prevZ, state.pos.x, state.pos.z, feet, slid);
+    state.pos.x = slid.x;
+    state.pos.z = slid.z;
+  }
+  for (const c of room ? room.colliders : high ? [] : colliders) {
     if (c.walkers) continue; // only there to steer the island's walkers and riders
     if (c.box) {
       const b = c.box;
@@ -1047,7 +1057,7 @@ function movePlayer(dt, rawDt = dt) {
     }
     const pier = jettyAt(state.pos.x, state.pos.z);
     const deck = coast.onFerry(state.pos.x, state.pos.z);
-    ground = deck !== null ? deck : pier ? pier.y : walkY(state.pos.x, state.pos.z);
+    ground = deck !== null ? deck : pier ? pier.y : levelY(state.pos.x, state.pos.z, feet);
     // standing on a hidden pavilion's plinth
     for (const sp of hidden.spots) if (Math.hypot(state.pos.x - sp.x, state.pos.z - sp.z) < 7.6) ground = Math.max(ground, sp.y + 0.15);
   }
@@ -1069,6 +1079,7 @@ function movePlayer(dt, rawDt = dt) {
   }
 }
 
+const slid = { x: 0, z: 0 };
 // the pier under (x, z), if any
 function jettyAt(x, z) {
   for (const j of coast.piers) {

@@ -6,6 +6,7 @@ import { makeBicycle } from './jaipur.js';
 import { hit, clearRun } from './characters.js';
 import { sfx } from './audio.js';
 import { PINK } from './lookmode.js';
+import { levelY, aloft, blockedMove, slideMove } from './levels.js';
 
 const WHEELBASE = 1.06;
 const G = 9.8;
@@ -70,12 +71,15 @@ export function createRide({ scene, player, state, colliders, npcs, groundAt, wa
     crankDist: 0,
   };
   const pos = new THREE.Vector3(home.x, 0, home.z);
+  // (up on the Pink City island's skyway, the floor you're on: levels.js)
+  const base = () => rig.position.y - R.air;
   const ground = (x, z) => {
     const d = onFerry(x, z);
     if (d !== null) return d;
     const j = jettyAt(x, z);
-    return j ? j.y : walkY(x, z);
+    return j ? j.y : levelY(x, z, base());
   };
+  const slid = { x: 0, z: 0 };
   const water = (x, z) => !jettyAt(x, z) && onFerry(x, z) === null && heightAt(x, z) < SEA_LEVEL + 0.5;
   function place() {
     rig.position.set(pos.x, ground(pos.x, pos.z) + R.air, pos.z);
@@ -89,6 +93,8 @@ export function createRide({ scene, player, state, colliders, npcs, groundAt, wa
     R.air = 0;
     place();
   }
+  // (a vehicle taken up on the skyway starts up there)
+  if (home.y !== undefined) rig.position.y = home.y;
   park();
 
   // the thing you walk up to and press E on
@@ -127,6 +133,7 @@ export function createRide({ scene, player, state, colliders, npcs, groundAt, wa
     R.active = false;
     document.body.classList.remove('is-riding');
     const side = new THREE.Vector3(Math.cos(R.heading), 0, -Math.sin(R.heading)).multiplyScalar(dir);
+    if (blockedMove(pos.x, pos.z, pos.x + side.x * 0.9, pos.z + side.z * 0.9, base())) side.set(0, 0, 0);
     state.pos.set(pos.x + side.x * 0.9, 0, pos.z + side.z * 0.9);
     state.pos.y = ground(state.pos.x, state.pos.z);
     state.heading = R.heading;
@@ -147,7 +154,8 @@ export function createRide({ scene, player, state, colliders, npcs, groundAt, wa
     release(0);
     // thrown forward off the bike
     const fwd = new THREE.Vector3(Math.sin(R.heading), 0, Math.cos(R.heading));
-    state.pos.addScaledVector(fwd, 1.1 + speed * 0.12);
+    const fling = 1.1 + speed * 0.12;
+    if (!blockedMove(pos.x, pos.z, pos.x + fwd.x * fling, pos.z + fwd.z * fling, base())) state.pos.addScaledVector(fwd, fling);
     state.pos.y = ground(state.pos.x, state.pos.z);
     state.vy = 3;
     hit(player, 'fall', new THREE.Vector3(0, 0, 1), t, { angry: false });
@@ -163,7 +171,10 @@ export function createRide({ scene, player, state, colliders, npcs, groundAt, wa
   function bring() {
     if (state.indoor) return false;
     const fwd = new THREE.Vector3(Math.sin(state.heading), 0, Math.cos(state.heading));
-    pos.set(state.pos.x + fwd.x * 1.5, 0, state.pos.z + fwd.z * 1.5);
+    const feet = state.pos.y - (state.air || 0);
+    const k = blockedMove(state.pos.x, state.pos.z, state.pos.x + fwd.x * 1.5, state.pos.z + fwd.z * 1.5, feet) ? 0 : 1.5;
+    pos.set(state.pos.x + fwd.x * k, 0, state.pos.z + fwd.z * k);
+    rig.position.y = feet;
     R.heading = state.heading;
     R.fallen = null;
     park();
@@ -179,8 +190,9 @@ export function createRide({ scene, player, state, colliders, npcs, groundAt, wa
       const u = Math.min(1, (t - f.t) / 0.45);
       R.leanAngle = THREE.MathUtils.lerp(R.leanAngle, f.side * 1.42, u);
       if (f.slide > 0.05) {
-        pos.x += Math.sin(R.heading) * f.slide * dt;
-        pos.z += Math.cos(R.heading) * f.slide * dt;
+        slideMove(pos.x, pos.z, pos.x + Math.sin(R.heading) * f.slide * dt, pos.z + Math.cos(R.heading) * f.slide * dt, base(), slid);
+        pos.x = slid.x;
+        pos.z = slid.z;
         f.slide *= Math.exp(-dt * 3);
       }
       R.air = Math.max(0, R.air - dt * 4);
@@ -253,7 +265,9 @@ export function createRide({ scene, player, state, colliders, npcs, groundAt, wa
       nx = pos.x;
       nz = pos.z;
     }
-    for (const c of colliders) {
+    // up on the skyway, the ground's posts, trees and people are far below
+    const high = aloft(pos.x, pos.z, base());
+    for (const c of high ? [] : colliders) {
       if (c.walkers) continue;
       if (c.box) {
         const b = c.box;
@@ -286,6 +300,7 @@ export function createRide({ scene, player, state, colliders, npcs, groundAt, wa
     }
     // moving traffic (the Pink City island's cars and motorcycles)
     for (const c of obstacles?.() || []) {
+      if (c.y !== undefined && Math.abs(c.y - base()) > 2.5) continue;
       const dx = nx - c.x;
       const dz = nz - c.z;
       const d = Math.hypot(dx, dz);
@@ -303,7 +318,7 @@ export function createRide({ scene, player, state, colliders, npcs, groundAt, wa
     }
     // people: you brake hard rather than go over the handlebars; at speed they go flying (and get up
     // furious), slower they stagger out of the way
-    for (const n of npcs) {
+    for (const n of high ? [] : npcs) {
       if (!n.p.root.visible) continue;
       (n.p.parts.tilt || n.p.root).getWorldPosition(tmp);
       const ddx = tmp.x - nx;
@@ -335,6 +350,13 @@ export function createRide({ scene, player, state, colliders, npcs, groundAt, wa
         R.v *= type === 'thrown' ? 0.7 : 0.5;
       }
     }
+    // the skyway's railings, ramp sides and podium walls: slide along them
+    if (slideMove(pos.x, pos.z, nx, nz, base(), slid)) {
+      if (Math.abs(R.v) > 6) sfx('crash', { gap: 0.8 });
+      R.v *= 0.97;
+    }
+    nx = slid.x;
+    nz = slid.z;
     pos.x = nx;
     pos.z = nz;
     // off the end of a ramp (or over a drop) at speed: you fly, carrying the climb you had
@@ -382,9 +404,11 @@ export function createRide({ scene, player, state, colliders, npcs, groundAt, wa
   }
 
   // move the (parked) bike to a spot and heading: a borrowed bicycle becomes this one for a while
-  function placeAt(x, z, heading) {
+  function placeAt(x, z, heading, y) {
     if (R.active) return;
     pos.set(x, 0, z);
+    // (with a height: where it is up on the skyway; without, on the ground)
+    rig.position.y = y ?? -1e4;
     R.heading = heading;
     R.fallen = null;
     R.v = 0;

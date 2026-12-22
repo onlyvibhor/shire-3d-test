@@ -143,6 +143,10 @@ Journal (**J**), and stamps unlock things to wear: a Jaipur safa, sunglasses, bi
 - **Community gardens:** behind the bazaar and past the pond. Pull the weeds, plant the seeds, water them with the
   can by the tap, and come back as they grow (a stage every 40 s or so, when watered) to harvest tomatoes, carrots,
   chillies, marigolds and sunflowers. Plots stay as you left them between visits.
+- **The Skyway:** an elevated ring road over the flower road, on sandstone portals with cusped arches, neon
+  toranas and lanterns. Drive (or ride, or walk) up one of the three ramps off the boulevard (look for the
+  SKYWAY sign), lap the island up there with its own traffic, and cross a bridge onto the podium of one of the
+  six Jaipur-cyberpunk towers. The railings hold; the road below carries on under the deck.
 - **The visitors' book** keeps notes on your own device. Tick "Also send it to Vibhor" to send a copy through the
   contact form endpoint; nothing is shown to other visitors.
 
@@ -176,7 +180,7 @@ npm run build    # static site in dist/
 - `src/characters.js`: procedural people, their animations, look-at, and knock-down rag-doll reactions.
 - `src/main.js`: renderer, bloom, camera, controls, interactions.
 - `src/ui.js`: HUD, panels, project modal.
-- `src/city.js`: the new city round the Pink City island (boulevard, side streets, buildings, farmland, sculptures, hover pods). `src/utopia.js`: its skyline towers and the islands floating in the sky. `src/vehicles.js`: the roadster and the café racer (driven by `src/ride.js`, which handles every vehicle, ramps and jumps included). `src/citytraffic.js`: the cars and motorcycles that drive the ring roads, and taking them. `src/neon.js`: the neon districts. `src/quarters.js`: the stepwell, garden, lake, stunt park and palace of winds. `src/leisure.js`: the theatre, the mango grove and the kite terrace. `src/citywork.js`: the work in the new city (screens, result totems, career boards).
+- `src/city.js`: the new city round the Pink City island (boulevard, side streets, buildings, farmland, sculptures, hover pods). `src/utopia.js`: its skyline towers and the islands floating in the sky. `src/vehicles.js`: the roadster and the café racer (driven by `src/ride.js`, which handles every vehicle, ramps and jumps included). `src/citytraffic.js`: the cars and motorcycles that drive the ring roads, and taking them. `src/neon.js`: the neon districts. `src/quarters.js`: the stepwell, garden, lake, stunt park and palace of winds. `src/leisure.js`: the theatre, the mango grove and the kite terrace. `src/citywork.js`: the work in the new city (screens, result totems, career boards). `src/skyway.js`: the Skyway, its ramps, towers and bridges; `src/levels.js`: floors above the ground (what you stand on, railings). `src/farcull.js`: small things far away aren't drawn.
 - `src/look.js`: the Pink City look. It recolours and softens the island once it's built and adds the bunting;
   nothing that was already there changes shape, so walking, riding and collisions stay as they were (the bunting
   poles stand just off the road edges).

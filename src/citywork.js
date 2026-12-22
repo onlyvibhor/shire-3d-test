@@ -23,12 +23,13 @@ function plane(W, H, map) {
   return new THREE.Mesh(new THREE.PlaneGeometry(W, H), new THREE.MeshBasicMaterial({ map, toneMapped: false }));
 }
 
-export function buildCityWork(scene, { gallery, colliders, clickables, streets = [] }) {
+export function buildCityWork(scene, { gallery, colliders, clickables, streets = [], sky = null }) {
   const out = [];
   const quarters = Object.values(QUARTERS || {});
   // free ground: off every road, clear of buildings, departments and the open quarters
   const free = (x, z, r) => {
     if (onCityRoad(x, z, r + 0.6) || distToPath(x, z) < r + 2.5) return false;
+    if (sky?.blocked(x, z, r + 1.5)) return false;
     if (HAMLETS.some((h) => Math.hypot(h.x - x, h.z - z) < r + 24)) return false;
     if (quarters.some((q) => Math.hypot(q.x - x, q.z - z) < r + q.flat + 2)) return false;
     for (const c of colliders) {

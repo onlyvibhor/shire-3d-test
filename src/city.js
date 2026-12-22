@@ -15,6 +15,7 @@ import { hiddenSites } from './hidden.js';
 import { PIERS } from './landmarks.js';
 import { makeTower } from './utopia.js';
 import { buildNeon } from './neon.js';
+import { planSkyway, buildSkyway } from './skyway.js';
 import { nightGlow, glow, canvasTexture } from './materials.js';
 
 const TAU = Math.PI * 2;
@@ -947,7 +948,7 @@ export function buildCity(scene, colliders, trees, opts = {}) {
   const sites = hiddenSites();
   const quarterList = Object.values(QUARTERS || {});
   const pierAngles = PIERS.map((p) => (p.deg * Math.PI) / 180);
-  const solidOK = (x, z, R) => {
+  const solidOK0 = (x, z, R) => {
     for (const c of S) {
       if (c.box) {
         const dx = Math.max(c.box.minX - x, 0, x - c.box.maxX);
@@ -985,6 +986,10 @@ export function buildCity(scene, colliders, trees, opts = {}) {
     const neon = deg % 120 === 0;
     STREETS.push({ a, r0: rc + 4, r1: BR(a) - B_HALF + 0.3, half: neon ? 4.6 : 3.2, neon, avenue: true });
   }
+
+  // the skyway over the flower road, its ramps and towers: planned first, so everything else keeps clear
+  const sky = planSkyway({ R2, BR, bHalf: B_HALF, roadHalf: R2_HALF, streets: STREETS, clear: (x, z, R) => solidOK0(x, z, R) && !onCityRoad(x, z, R) && distToPath(x, z) > R + 3 });
+  const solidOK = (x, z, R) => solidOK0(x, z, R) && !sky.blocked(x, z, R);
 
   const B = new THREE.Group();
   const buckets = new Buckets();
@@ -1089,6 +1094,7 @@ export function buildCity(scene, colliders, trees, opts = {}) {
     }
   }
   const city = buckets.build(scene, 'city');
+  const skyway = buildSkyway(scene, sky, { colliders, lite: !!opts.lite });
 
   S = solids();
   const lotOK = (x, z, R) => solidOK(x, z, R) && !onCityRoad(x, z, R * 0.3 + 1) && !lots.some((l) => Math.hypot(l.x - x, l.z - z) < l.rad + R + 2);
@@ -1111,6 +1117,7 @@ export function buildCity(scene, colliders, trees, opts = {}) {
     for (const l of lots) if (Math.hypot(l.x - x, l.z - z) < l.rad + pad) return true;
     if (inMeadow(x, z, pad)) return true;
     if (rampAt(x, z) > 0) return true;
+    if (sky.blocked(x, z, pad, false)) return true;
     for (const f of fields) {
       const c = Math.cos(f.rot);
       const s = Math.sin(f.rot);
@@ -1120,7 +1127,7 @@ export function buildCity(scene, colliders, trees, opts = {}) {
     }
     return false;
   };
-  for (const it of trees?.items || []) if (!it.out && covered(it.x, it.z, 1.5)) ((it.out = true), trees.hide(it));
+  for (const it of trees?.items || []) if (!it.out && (covered(it.x, it.z, 1.5) || sky.blocked(it.x, it.z, 2.5))) ((it.out = true), trees.hide(it));
   const zero = new THREE.Matrix4().makeScale(0, 0, 0);
   const mt = new THREE.Matrix4();
   const v = new THREE.Vector3();
@@ -1146,6 +1153,7 @@ export function buildCity(scene, colliders, trees, opts = {}) {
     meadows,
     ramps,
     streets: STREETS,
+    skyway,
     // for the map
     plan: { rings: [[BR, B_HALF], [R2, R2_HALF], [MR, M_HALF]], streets: STREETS, districts: neon.districts },
     update(t) {

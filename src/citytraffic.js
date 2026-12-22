@@ -95,7 +95,7 @@ function circleRoute(rf, lane, dir, name) {
 const CAR_COLOURS = ['#e88a9a', '#5cc8ff', '#ffd27a', '#9b7bff', '#4fd1a5', '#ff8a5c', '#fbf3e4'];
 const MOTO_COLOURS = ['#2aa39a', '#e2504b', '#3d5f9e', '#f2a93b', '#7a3b8a'];
 
-export function buildCityTraffic(scene, { lite = false, onTake, ui, movers = null }) {
+export function buildCityTraffic(scene, { lite = false, onTake, ui, movers = null, skyway = null }) {
   const rand = rng(909);
   const list = [];
   const n = lite ? 9 : 18;
@@ -107,6 +107,15 @@ export function buildCityTraffic(scene, { lite = false, onTake, ui, movers = nul
     if (lite && k % 2) return;
     for (let c = 0; c < d.cars; c++) jobs.push({ route: d.route, u: (c + rand() * 0.3) / d.cars, inner: true });
   });
+  // up on the skyway: a lap each way, at deck height
+  if (skyway) {
+    for (const dir of [1, -1]) {
+      const route = circleRoute(R2, 1.7, dir, 'the skyway');
+      route.yAt = (x, z) => skyway.ringY(Math.atan2(z, x));
+      const cars = lite ? 2 : 4;
+      for (let c = 0; c < cars; c++) jobs.push({ route, u: (c + rand() * 0.3) / cars, sky: true });
+    }
+  }
   for (let i = 0; i < jobs.length; i++) {
     const job = jobs[i];
     const kind = i % 3 === 1 ? 'motorbike' : 'car';
@@ -132,7 +141,8 @@ export function buildCityTraffic(scene, { lite = false, onTake, ui, movers = nul
       i: 0,
       v: 0,
       wait: 0,
-      cruise: job.inner ? (kind === 'car' ? 9 : 10) + rand() * 2 : kind === 'car' ? 12 + rand() * 4 : 14 + rand() * 4,
+      cruise: job.inner ? (kind === 'car' ? 9 : 10) + rand() * 2 : job.sky ? 13 + rand() * 4 : kind === 'car' ? 12 + rand() * 4 : 14 + rand() * 4,
+      y: 0,
       taken: false,
       back: 0,
       x: 0,
@@ -165,12 +175,15 @@ export function buildCityTraffic(scene, { lite = false, onTake, ui, movers = nul
     v.driver.mount = null;
     scene.add(v.driver.root);
     const out = (v.kind === 'car' ? 1.6 : 1.0);
-    v.driver.root.position.set(v.x - side.x * out, groundAt(v.x - side.x * out, v.z - side.z * out), v.z - side.z * out);
-    v.driver.root.rotation.y = Math.atan2(-side.x, -side.z);
-    v.walker = { until: now + 7, dx: -side.x, dz: -side.z };
+    const yAt = v.route.yAt || groundAt;
+    v.driver.root.position.set(v.x - side.x * out, yAt(v.x - side.x * out, v.z - side.z * out), v.z - side.z * out);
+    // (up on the skyway they stomp off back along the deck, not over the side)
+    const away = v.route.yAt ? new THREE.Vector3(-Math.sin(v.heading), 0, -Math.cos(v.heading)) : side.clone().negate();
+    v.driver.root.rotation.y = Math.atan2(away.x, away.z);
+    v.walker = { until: now + 7, dx: away.x, dz: away.z, yAt };
     const lines = ['“Hey! That’s mine!”', '“Arre! My ride!”', '“Seriously? Again?”', '“I was only stopping for chai!”'];
     ui?.toast(`<b>${v.kind === 'car' ? '🚗' : '🏍️'} You took a stranger’s ${v.kind === 'car' ? 'roadster' : 'motorcycle'}.</b> ${lines[Math.floor(Math.random() * lines.length)]} They throw their hands up and stomp off.`, 4200, { quiet: true });
-    onTake?.(v.kind, v.color, v.x, v.z, v.heading);
+    onTake?.(v.kind, v.color, v.x, v.z, v.heading, v.route.yAt ? v.y : undefined);
   }
 
   const solids = [];
@@ -204,7 +217,7 @@ export function buildCityTraffic(scene, { lite = false, onTake, ui, movers = nul
         if (t < w.until) {
           p.x += w.dx * 1.3 * dt;
           p.z += w.dz * 1.3 * dt;
-          p.y = groundAt(p.x, p.z);
+          p.y = w.yAt(p.x, p.z);
           animate(v.driver, 'walk', t, 1.3);
         } else {
           scene.remove(v.driver.root);
@@ -253,10 +266,12 @@ export function buildCityTraffic(scene, { lite = false, onTake, ui, movers = nul
       const pz = state.pos.z - v.z;
       const along = px * tx + pz * tz;
       const lateral = Math.abs(px * tz - pz * tx);
-      if (along > -1 && along < (riding ? 10 : 16) && lateral < (riding ? 2.4 : 3.2)) target = along < 5 ? 0 : Math.min(target, (along - 5) * 1.2);
+      // (you on the skyway don't hold up the road below, or the other way round)
+      const level = Math.abs(state.pos.y - v.y) < 3;
+      if (level && along > -1 && along < (riding ? 10 : 16) && lateral < (riding ? 2.4 : 3.2)) target = along < 5 ? 0 : Math.min(target, (along - 5) * 1.2);
       let crossing = false;
       for (const o of list) {
-        if (o === v || o.taken) continue;
+        if (o === v || o.taken || !o.route.yAt !== !R.yAt) continue;
         const ox = o.x - v.x;
         const oz = o.z - v.z;
         if (Math.abs(ox) > 20 || Math.abs(oz) > 20) continue;
@@ -271,7 +286,7 @@ export function buildCityTraffic(scene, { lite = false, onTake, ui, movers = nul
         }
       }
       // people and bicycles in the lane: slow behind those going your way, stop for anyone else
-      for (const m of near) {
+      for (const m of R.yAt ? [] : near) {
         const ox = m.x - v.x;
         const oz = m.z - v.z;
         if (Math.abs(ox) > 16 || Math.abs(oz) > 16) continue;
@@ -291,15 +306,16 @@ export function buildCityTraffic(scene, { lite = false, onTake, ui, movers = nul
       v.v += Math.sign(target - v.v) * Math.min(Math.abs(target - v.v), acc * dt);
       v.s += v.v * dt;
       v.heading = Math.atan2(tx, tz);
-      v.g.position.set(v.x, groundAt(v.x, v.z) + 0.07, v.z);
+      v.y = (R.yAt ? R.yAt(v.x, v.z) : groundAt(v.x, v.z)) + 0.07;
+      v.g.position.set(v.x, v.y, v.z);
       v.g.rotation.y = v.heading;
       v.model.userData.spin(v.v * dt);
       if (!v.walker) animate(v.driver, 'cycle', t, 0);
       // you can take it when it's (nearly) stopped
-      const slow = v.v < 2;
+      const slow = v.v < 2 && level;
       v.interact.x = slow ? v.x : 1e6;
       v.interact.z = slow ? v.z : 1e6;
-      solids.push({ x: v.x, z: v.z, r: v.r });
+      solids.push({ x: v.x, z: v.z, r: v.r, y: v.y });
     }
   }
 
