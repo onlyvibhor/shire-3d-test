@@ -30,6 +30,7 @@ import { makeCar, makeMotorbike } from './vehicles.js';
 import { buildStory } from './story.js';
 import { buildGallery } from './gallery.js';
 import { buildCityWork } from './citywork.js';
+import { createFarCull } from './farcull.js';
 import { buildUtopia } from './utopia.js';
 import { buildCity } from './city.js';
 import { buildCityTraffic } from './citytraffic.js';
@@ -334,6 +335,8 @@ const gallery = buildGallery(outdoor, { colliders, lamps: lampSpots, clickables:
 // (Pink City island) the skyline on the hills and the islands floating in the sky
 const city = PINK ? named('city', () => buildCity(outdoor, colliders, trees, { lite: LITE })) : null;
 // (Pink City island) the work out in the new city: boulevard screens, result totems, career boards
+// (Pink City island) small detailed things far off aren't drawn
+const farCull = PINK ? createFarCull(outdoor) : null;
 const cityWork = city ? named('citywork', () => buildCityWork(outdoor, { gallery, colliders, clickables: village.clickables, streets: city.streets })) : null;
 let cityTraffic = null;
 const updateUtopia = PINK ? named('utopia', () => buildUtopia(outdoor)) : null;
@@ -1688,6 +1691,7 @@ function frame() {
   movePlayer(dt, rawDt);
   village.update(t, dt);
   village.creatures.update(t, dt, { state, player, ui, npcs: village.npcs, respawn: () => travelTo('hq') });
+  farCull?.update(t, camera, state.mode === 'walk' ? 1 : 3);
   grassWind.uTime.value = t;
   lavWind.uTime.value = t;
   flowerWind.uTime.value = t;
@@ -1795,4 +1799,4 @@ await fitted;
 hideLoader();
 ui.ready();
 
-window.__shire = { lookStats, LOOK, acts, places: PLACES, Walker, useFromAfar, act, pathfind: { buildGrid, findPath }, sitDown, elapsed: () => elapsed, keys, nav, mapView, goTo, distToPath, PATHS, fit: () => fitResult, hidden, colliders, gallery, quest, story, ride, audioDebug, state, setMode, travelTo, ui, renderer, scene, dayNight, village, rooms, coast, enterRoom, exitRoom, walkY, groundAt, THREE, city, cityWork, quarters, cityTraffic: () => cityTraffic };
+window.__shire = { lookStats, LOOK, acts, places: PLACES, Walker, useFromAfar, act, pathfind: { buildGrid, findPath }, sitDown, elapsed: () => elapsed, keys, nav, mapView, goTo, distToPath, PATHS, fit: () => fitResult, hidden, colliders, gallery, quest, story, ride, audioDebug, state, setMode, travelTo, ui, renderer, scene, dayNight, village, rooms, coast, enterRoom, exitRoom, walkY, groundAt, THREE, city, cityWork, farCull, quarters, cityTraffic: () => cityTraffic };
