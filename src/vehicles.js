@@ -38,7 +38,8 @@ export function makeCar(color = '#e88a9a') {
   const gold = keep(new THREE.MeshPhysicalMaterial({ color: '#f2c24e', metalness: 1, roughness: 0.22, emissive: '#6a3d00', emissiveIntensity: 0.35 }));
   const dark = std('#2b2230', { roughness: 0.7 });
   const seat = std('#7a3b2a', { roughness: 0.8 });
-  const glass = keep(new THREE.MeshPhysicalMaterial({ color: '#cfeeff', transparent: true, opacity: 0.45, roughness: 0.05, depthWrite: false }));
+  // tinted windscreens: mostly solid, with just a hint of the driver behind
+  const glass = keep(new THREE.MeshPhysicalMaterial({ color: '#9fc9e0', transparent: true, opacity: 0.82, roughness: 0.05, metalness: 0.3, clearcoat: 1 }));
   const lamp = keep(new THREE.MeshStandardMaterial({ color: '#fff4d6', emissive: '#ffd98a', emissiveIntensity: 0.9 }));
   const tail = keep(new THREE.MeshStandardMaterial({ color: '#ff4a5a', emissive: '#ff2040', emissiveIntensity: 0.6 }));
   // body: a long capsule, squashed, with the cockpit cut in as a dark well

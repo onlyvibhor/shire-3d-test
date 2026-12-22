@@ -85,6 +85,10 @@ pages but restyled as a dark, glassy 3D page. All popups use the same frosted-gl
     a roundabout circles the tree's deck (the five pillars stand on the deck inside it), and at each
     department slip roads take cars off the spoke onto the ring road before the plaza, so traffic
     laps the hexagon and loops out and back along the spokes. Cars lap the whole hexagon both ways, through the bazaar too: there the street is a two-lane carriageway between footways, the shops stand back behind them, the gates span it, and cars crawl at walking pace, slowing behind cyclists and stopping for people in the road.
+    The work is out in the new city too: sixteen big double-sided screens along the boulevard and the
+    flower road run real project screenshots, totems on the avenues pair a headline result with that
+    project's pictures, and boards at the neon districts' gates carry the two careers and the
+    profile. Every one is clickable.
     Every road joins up: the avenues from the tree, the ring road between the
     departments, six avenues out from it to the boulevard (one through a gap in the bazaar), the side
     streets on to the middle ring and the marine drive. The departments and places stay their own
@@ -168,7 +172,7 @@ npm run build    # static site in dist/
 - `src/characters.js`: procedural people, their animations, look-at, and knock-down rag-doll reactions.
 - `src/main.js`: renderer, bloom, camera, controls, interactions.
 - `src/ui.js`: HUD, panels, project modal.
-- `src/city.js`: the new city round the Pink City island (boulevard, side streets, buildings, farmland, sculptures, hover pods). `src/utopia.js`: its skyline towers and the islands floating in the sky. `src/vehicles.js`: the roadster and the café racer (driven by `src/ride.js`, which handles every vehicle, ramps and jumps included). `src/citytraffic.js`: the cars and motorcycles that drive the ring roads, and taking them. `src/neon.js`: the neon districts. `src/quarters.js`: the stepwell, garden, lake, stunt park and palace of winds. `src/leisure.js`: the theatre, the mango grove and the kite terrace.
+- `src/city.js`: the new city round the Pink City island (boulevard, side streets, buildings, farmland, sculptures, hover pods). `src/utopia.js`: its skyline towers and the islands floating in the sky. `src/vehicles.js`: the roadster and the café racer (driven by `src/ride.js`, which handles every vehicle, ramps and jumps included). `src/citytraffic.js`: the cars and motorcycles that drive the ring roads, and taking them. `src/neon.js`: the neon districts. `src/quarters.js`: the stepwell, garden, lake, stunt park and palace of winds. `src/leisure.js`: the theatre, the mango grove and the kite terrace. `src/citywork.js`: the work in the new city (screens, result totems, career boards).
 - `src/look.js`: the Pink City look. It recolours and softens the island once it's built and adds the bunting;
   nothing that was already there changes shape, so walking, riding and collisions stay as they were (the bunting
   poles stand just off the road edges).

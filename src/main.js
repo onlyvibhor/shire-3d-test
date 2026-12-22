@@ -29,6 +29,7 @@ import { createRide, createGarage } from './ride.js';
 import { makeCar, makeMotorbike } from './vehicles.js';
 import { buildStory } from './story.js';
 import { buildGallery } from './gallery.js';
+import { buildCityWork } from './citywork.js';
 import { buildUtopia } from './utopia.js';
 import { buildCity } from './city.js';
 import { buildCityTraffic } from './citytraffic.js';
@@ -332,6 +333,8 @@ const quarters = PINK ? named('quarters', () => buildQuarters(outdoor, { collide
 const gallery = buildGallery(outdoor, { colliders, lamps: lampSpots, clickables: village.clickables, layout: galleryLayout.filter((it) => it.type === 'hill'), solve: new URLSearchParams(location.search).has('solve') });
 // (Pink City island) the skyline on the hills and the islands floating in the sky
 const city = PINK ? named('city', () => buildCity(outdoor, colliders, trees, { lite: LITE })) : null;
+// (Pink City island) the work out in the new city: boulevard screens, result totems, career boards
+const cityWork = city ? named('citywork', () => buildCityWork(outdoor, { gallery, colliders, clickables: village.clickables, streets: city.streets })) : null;
 let cityTraffic = null;
 const updateUtopia = PINK ? named('utopia', () => buildUtopia(outdoor)) : null;
 // (Pink City island) a roadster and a café racer, parked by Home next to the bicycle: the city's
@@ -1769,4 +1772,4 @@ await fitted;
 hideLoader();
 ui.ready();
 
-window.__shire = { lookStats, LOOK, acts, places: PLACES, Walker, useFromAfar, act, pathfind: { buildGrid, findPath }, sitDown, elapsed: () => elapsed, keys, nav, mapView, goTo, distToPath, PATHS, fit: () => fitResult, hidden, colliders, gallery, quest, story, ride, audioDebug, state, setMode, travelTo, ui, renderer, scene, dayNight, village, rooms, coast, enterRoom, exitRoom, walkY, groundAt, THREE, city, quarters, cityTraffic: () => cityTraffic };
+window.__shire = { lookStats, LOOK, acts, places: PLACES, Walker, useFromAfar, act, pathfind: { buildGrid, findPath }, sitDown, elapsed: () => elapsed, keys, nav, mapView, goTo, distToPath, PATHS, fit: () => fitResult, hidden, colliders, gallery, quest, story, ride, audioDebug, state, setMode, travelTo, ui, renderer, scene, dayNight, village, rooms, coast, enterRoom, exitRoom, walkY, groundAt, THREE, city, cityWork, quarters, cityTraffic: () => cityTraffic };

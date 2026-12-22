@@ -94,7 +94,8 @@ function mats() {
     dark: keep(new THREE.MeshStandardMaterial({ color: '#221c3c', roughness: 0.45, metalness: 0.6 })),
     deck: keep(new THREE.MeshStandardMaterial({ color: '#2e2650', roughness: 0.7 })),
     road: keep(new THREE.MeshStandardMaterial({ color: '#2b2442', roughness: 0.75 })),
-    glass: keep(new THREE.MeshPhysicalMaterial({ color: '#8f7dff', transparent: true, opacity: 0.45, roughness: 0.05, metalness: 0.2, emissive: '#3b2a9a', emissiveIntensity: 0.6, depthWrite: false })),
+    // tinted glass for the chhatri domes and the sky-bridges: solid, so nothing reads as see-through
+    glass: keep(new THREE.MeshPhysicalMaterial({ color: '#8f7dff', roughness: 0.08, metalness: 0.35, clearcoat: 1, clearcoatRoughness: 0.05, emissive: '#3b2a9a', emissiveIntensity: 0.6, envMapIntensity: 1.4 })),
     cyan: neon('#3ff0ff'),
     magenta: neon('#ff3fc8'),
     gold: neon('#ffc94a'),
