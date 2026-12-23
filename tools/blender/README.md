@@ -4,9 +4,9 @@ Needs Python 3.13 with `pip install bpy OpenEXR scipy pillow` (Blender 5 as a mo
 
 **Art the game loads** (written to `public/assets/city`):
 
-- `python tiles.py [neon0 neon1 glass haveli frieze stone]`: facades modelled as real geometry, then baked to
+- `python tiles.py [neon0 neon1 glass haveli frieze stone dado panel buti]`: facades modelled as real geometry, then baked to
   seamless tiles: colour with occlusion, normals, roughness/metalness, and the light their own windows and neon
-  throw on them. (`road-*.webp` is plain generated noise.)
+  throw on them. `dado`, `panel` and `buti` dress the walls of the four buildings (`src/rooms/finish.js`). (`road-*.webp` is plain generated noise.)
 - `python models.py`: the chhatri, the jharokha and the tower crown (`kit.glb`) with one shared atlas.
 
 **The whole island in Cycles** (everything goes in `work/`, which git ignores):

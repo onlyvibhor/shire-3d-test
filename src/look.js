@@ -203,9 +203,9 @@ export class InkPass extends Pass {
       u.tAO.value = this.ao.target.texture;
       u.half2.value.copy(this.ao.quad.material.uniforms.half2.value);
       if (this.sun) {
-        u.night.value = this.sun.state.night;
+        u.night.value = this.indoors ? 0 : this.sun.state.night; // (rooms keep their own light at any hour)
         u.sunV.value.copy(this.sun.dir).transformDirection(this.camera.matrixWorldInverse);
-        u.sunC.value.copy(this.sun.light.color).multiplyScalar(Math.min(1, this.sun.light.intensity / 3) * (1 - u.night.value));
+        u.sunC.value.copy(this.sun.light.color).multiplyScalar(this.indoors ? 0 : Math.min(1, this.sun.light.intensity / 3) * (1 - u.night.value));
       }
     }
     renderer.setRenderTarget(this.renderToScreen ? null : writeBuffer);

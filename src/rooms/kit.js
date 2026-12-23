@@ -5,6 +5,7 @@
 import * as THREE from 'three';
 import { canvasTexture, mesh, glow, solid } from '../materials.js';
 import { makePerson, animate } from '../characters.js';
+import { PINK } from '../lookmode.js';
 
 export const LITE = typeof location !== 'undefined' && new URLSearchParams(location.search).has('lite');
 
@@ -33,21 +34,27 @@ export function makeShell({ id, origin, w, d, h, floor, wall, ceiling, trim, doo
     g.add(m);
     return m;
   };
-  add(new THREE.Mesh(wallGeo(w), wall)).position.set(0, h / 2, -d / 2);
+  // (marked for src/rooms/finish.js: how long, how high, and where the middle sits)
+  const mark = (m, len, y0 = 0, hh = h) => ((m.userData.wall = { shell: true, len, y0, top: y0 + hh, mid: y0 + hh / 2 }), m);
+  mark(add(new THREE.Mesh(wallGeo(w), wall)), w).position.set(0, h / 2, -d / 2);
   const left = add(new THREE.Mesh(wallGeo(d), wall));
+  mark(left, d);
   left.position.set(-w / 2, h / 2, 0);
   left.rotation.y = Math.PI / 2;
   const right = add(new THREE.Mesh(wallGeo(d), wall));
+  mark(right, d);
   right.position.set(w / 2, h / 2, 0);
   right.rotation.y = -Math.PI / 2;
   const seg = (w - doorW) / 2;
   for (const sx of [-1, 1]) {
     const f = add(new THREE.Mesh(wallGeo(seg), wall));
+    mark(f, seg);
     f.position.set(sx * (w / 2 - seg / 2), h / 2, d / 2);
     f.rotation.y = Math.PI;
   }
   const doorH = 3.8;
   const lintel = add(new THREE.Mesh(wallGeo(doorW, h - doorH), wall));
+  mark(lintel, doorW, doorH, h - doorH);
   lintel.position.set(0, doorH + (h - doorH) / 2, d / 2);
   lintel.rotation.y = Math.PI;
   for (const [x, z, len, ry] of [[0, -d / 2 + 0.06, w, 0], [-w / 2 + 0.06, 0, d, Math.PI / 2], [w / 2 - 0.06, 0, d, Math.PI / 2]]) {
@@ -179,6 +186,7 @@ function headPiece(w, spring, top, style, depth, mats) {
   s.moveTo(-w / 2, top);
   s.lineTo(-w / 2, pts[0][1]);
   for (const [x, y] of pts) s.lineTo(x, y);
+  if (PINK) s.lineTo(w / 2, pts[0][1]); // (without this corner the right side of a scalloped head had a sliver missing)
   s.lineTo(w / 2, top);
   s.lineTo(-w / 2, top);
   const geo = new THREE.ExtrudeGeometry(s, { depth, bevelEnabled: false, curveSegments: 4 });
@@ -208,7 +216,7 @@ export function partition(room, { axis, at, from, to, h = 5, t = 0.32, mat, trim
   const solidSeg = (a, b, y0, y1) => {
     if (b - a < 0.05) return;
     const len = b - a;
-    put(mesh(new THREE.BoxGeometry(len, y1 - y0, t), mat, 0, 0, 0), (a + b) / 2, (y0 + y1) / 2);
+    put(mesh(new THREE.BoxGeometry(len, y1 - y0, t), mat, 0, 0, 0), (a + b) / 2, (y0 + y1) / 2).userData.wall = { len, y0, top: y1, mid: (y0 + y1) / 2, t };
     blocker(room, along ? [a, at - t / 2, b, at + t / 2] : [at - t / 2, a, at + t / 2, b], y0, y1);
     if (y0 < 0.1) {
       if (along) addBox(room, a, at - t / 2, b, at + t / 2);
@@ -225,6 +233,7 @@ export function partition(room, { axis, at, from, to, h = 5, t = 0.32, mat, trim
     const style = o.style || 'scallop';
     if (style !== 'open') {
       const head = headPiece(o.w, spring, h, style, t, [mat, trim || mat]);
+      head.userData.wall = 'head';
       put(head, o.at, 0);
       blocker(room, along ? [a, at - t / 2, b, at + t / 2] : [at - t / 2, a, at + t / 2, b], spring + o.w / 2, h);
       // pilasters framing the passage
@@ -567,7 +576,7 @@ export function niche(room, x, z, ry, { w = 1.3, h = 2.2, y = 0.9, depth = 0.45,
   const head = headPiece(w + 0.12, y + h - w / 2, y + h + 0.2, style, 0.08, [fm, fm]);
   head.position.z = 0.02;
   g.add(head);
-  g.add(mesh(new THREE.BoxGeometry(w - 0.1, 0.03, 0.03), glow(light, 2.4), 0, y + h - w / 2 - 0.04, -0.06, false));
+  g.add(mesh(new THREE.BoxGeometry(w - 0.1, 0.03, 0.03), glow(light, 2.4), 0, PINK ? y + h - 0.06 : y + h - w / 2 - 0.04, PINK ? -0.12 : -0.06, false));
   room.group.add(g);
   return g;
 }

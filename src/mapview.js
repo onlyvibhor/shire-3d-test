@@ -7,7 +7,7 @@
 import { PLAN } from './world.js';
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 
-export function createMapView({ places, paths, pond, coastR, getState, rooms, onTravel, onWalkTo, onOpen, onClose, city = null }) {
+export function createMapView({ places, paths, pond, coastR, getState, rooms, onTravel, onWalkTo, onOpen, onClose, city = null, onChapter = null }) {
   const el = document.createElement('div');
   el.id = 'mapview';
   el.className = 'modal';
@@ -86,6 +86,7 @@ export function createMapView({ places, paths, pond, coastR, getState, rooms, on
   function choose(go) {
     close();
     if (go.travel) onTravel(go.travel);
+    else if (go.chapter !== undefined) onChapter?.(go.chapter);
     else if (go.walk) onWalkTo(go.walk[0], go.walk[1], go.name);
   }
 
@@ -283,13 +284,30 @@ export function createMapView({ places, paths, pond, coastR, getState, rooms, on
         ctx.fillText(d.name, X(d.x), Z(d.z));
       }
     }
+    // the Story Road's gates, numbered: lit once you've been through
+    (city?.chapters || []).forEach((g, k) => {
+      const x = X(g.x);
+      const y = Z(g.z);
+      ctx.beginPath();
+      ctx.arc(x, y, 10, 0, Math.PI * 2);
+      ctx.fillStyle = g.seen ? g.c.color : '#241033';
+      ctx.fill();
+      ctx.lineWidth = 2.5;
+      ctx.strokeStyle = g.c.color;
+      ctx.stroke();
+      ctx.fillStyle = g.seen ? '#241033' : '#ffffff';
+      ctx.font = '800 11px Inter, sans-serif';
+      ctx.fillText(String(k + 1), x, y + 0.5);
+      hits.push({ x, y, r: 14, go: { chapter: k } });
+    });
     // you: on the island, or inside a building (shown at its door)
     const at = s.room ? s.door : { x: s.x, z: s.z };
     if (at) arrow(X(at.x), Z(at.z), s.room ? 0 : s.heading, '#ffffff', '#2f6bff');
     el.querySelector('#mv-title').textContent = 'Vibhor’s island';
     el.querySelector('#mv-sub').textContent = s.room ? `You’re inside ${places.find((p) => p.id === s.room.id)?.name || 'a building'}` : 'Tap a place to travel';
-    list.innerHTML = places.map((p) => `<li><button data-go='${esc(JSON.stringify({ travel: p.id }))}' class="${s.room?.id === p.id ? 'is-here' : ''}"><i style="--c:${p.color}"></i><span>${esc(p.name)}</span><em>${esc(p.place || '')}</em></button></li>`).join('');
-    el.querySelector('#mv-foot').innerHTML = s.room ? 'Looking doesn’t move you. Tap a place to leave this building by its door and travel there.' : 'Tap a place to travel there.';
+    list.innerHTML = places.map((p) => `<li><button data-go='${esc(JSON.stringify({ travel: p.id }))}' class="${s.room?.id === p.id ? 'is-here' : ''}"><i style="--c:${p.color}"></i><span>${esc(p.name)}</span><em>${esc(p.place || '')}</em></button></li>`).join('')
+      + (city?.chapters?.length ? `<li class="mapview__h">The Story Road</li>${city.chapters.map((g, k) => `<li><button data-go='${JSON.stringify({ chapter: k })}'><i style="--c:${g.c.color}"></i><span>${k + 1}. ${esc(g.c.title)}</span><em>${esc(g.c.years)}${g.seen ? ' ✓' : ''}</em></button></li>`).join('')}` : '');
+    el.querySelector('#mv-foot').innerHTML = s.room ? 'Looking doesn’t move you. Tap a place to leave this building by its door and travel there.' : city?.chapters?.length ? 'Tap a place or a numbered gate to travel there.' : 'Tap a place to travel there.';
   }
 
   function arrow(x, y, heading, fill, stroke) {

@@ -18,6 +18,10 @@ const TILES = {
   frieze: { w: 6, h: 1, light: 0.9, own: true }, // laid with its own UVs
   stone: { w: 4, h: 4, only: ['color', 'normal'] },
   road: { w: 9, h: 9, only: ['color', 'normal', 'orm'] },
+  // for the rooms (src/rooms/finish.js)
+  dado: { w: 6, h: 1.5, only: ['color', 'normal', 'orm'], own: true },
+  panel: { w: 4, h: 4, light: 0.5 },
+  buti: { w: 1.6, h: 1.6, light: 0.3 },
 };
 const MODELS = ['chhatri', 'jharokha', 'crown'];
 let sets = null;

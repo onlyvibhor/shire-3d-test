@@ -1,6 +1,10 @@
 import * as THREE from 'three';
 import { AIHUB, FUN } from './data.js';
 import { deepMerge } from './materials.js';
+import { PINK } from './lookmode.js';
+import { finishRoom } from './rooms/finish.js';
+import { addExhibits } from './rooms/exhibits.js';
+import { LITE } from './rooms/kit.js';
 import { addStory } from './roomstory.js';
 import { buildPlayhouse } from './rooms/playhouse.js';
 import { buildAIHub } from './rooms/aihub.js';
@@ -59,6 +63,10 @@ export function buildInteriors(root) {
     settleFurniture(room);
     // the room's story: numbered stops, lecterns and a path from the door
     room.story = addStory(room, id, theme[id][0], { dark: theme[id][1] });
+    if (PINK) {
+      finishRoom(room);
+      room.focus = addExhibits(room, theme[id][0], { lite: LITE });
+    }
     room.group.visible = false;
     root.add(room.group);
     deepMerge(room.group);

@@ -106,7 +106,13 @@ pages but restyled as a dark, glassy 3D page. All popups use the same frosted-gl
     something to do: an open-air theatre whose screen shows the island live from a sky camera (take a
     seat), a mango grove hung with Teej swings (the free one is yours), and a kite terrace where you
     can fly a kite.
-    The map shows the city's roads, the neon districts and these places.
+    The Story Road is the career told in order: nine carved gates over the boulevard, from Jaipur and the
+    degree to the awards and the mentoring, with only the site's own copy on them (`src/chapters.js`).
+    Going through one lights it up; between two gates the roadside screens show that chapter's work.
+    Press E at a gate to read its chapter, and the Journal, the minimap and the map all keep track.
+    Indoors, a garland of marigolds leads from stop to stop of each building's story, whatever you walk up to
+    is lit for you, and the four buildings wear carved dados, block-printed walls and coffered ceilings.
+    The map shows the city's roads, the neon districts, the gates and these places.
 - **G** emotes (cheer, point, think, coffee, phone, dance; **1–6** to pick), **P** photo mode (**Space** snap, **F** filter, **V** frame), **B** bike bell. On touch screens these are the three small buttons above Use and Jump.
 - Holding something (Pink City island only): **R** throw (hold to throw further), **X** put it down, **E** eat it (if it's food). On touch
   screens, two more buttons appear while your hands are full, and Use eats.

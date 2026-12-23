@@ -266,7 +266,110 @@ def stone():
     bake_tile('stone', W, H, 1024, passes=('color', 'normal'), ao=0.14)
 
 
-ALL = {'stone': stone, 'neon0': lambda: neon_tower(11, 0), 'neon1': lambda: neon_tower(29, 1), 'glass': glass, 'haveli': haveli, 'frieze': frieze}
+def dado():
+    """6 x 1.5 m, for the foot of an indoor wall: a row of blind cusped arches, each with a lotus on a
+    stem, between a plinth and a moulded gold rail. Near white, so each room can tint it."""
+    W, H = 6.0, 1.5
+    stone = mat('stone', '#f1e6dc', 0.8, vary=0.1)
+    deep = mat('deep', '#c3aea2', 0.9, vary=0.12)
+    lime = mat('lime', '#fffaf2', 0.7, vary=0.04)
+    gold = mat('gold', '#f0bf52', 0.28, 1.0)
+    box(deep, W / 2, H / 2, -0.2, W, H, 0.05, 0)
+    n = 8
+    bw = W / n
+    for i in range(n):
+        x = (i + 0.5) * bw
+        hole = [(px, py + 0.12) for px, py in arch(0.52, 0.86, 0.5, 4)]
+        plate(stone, [rect(bw, 1.12), hole], x, 0.2, -0.14, 0.14, 0.02)
+        rim = [(px, py + 0.12) for px, py in arch(0.6, 0.92, 0.5, 4)]
+        plate(lime, [rim, hole], x, 0.2, 0, 0.03, 0.01)
+        # the flower on its stem, with a pair of leaves
+        box(gold, x, 0.56, -0.15, 0.022, 0.4, 0.03, 0.006)
+        for sx in (-1, 1):
+            leaf = [(0, 0), (0.1, 0.07), (0.17, 0.2), (0.05, 0.13)]
+            plate(lime, [[(sx * px, py) for px, py in (leaf if sx > 0 else leaf[::-1])]], x, 0.46, -0.15, 0.04, 0.008)
+        for k in range(7):
+            a = (k - 3) * 0.4
+            pet = [(0.0, 0), (0.045, 0.1), (0, 0.24), (-0.045, 0.1)]
+            pts = [(px * math.cos(a) + py * math.sin(a), -px * math.sin(a) + py * math.cos(a)) for px, py in pet]
+            plate(gold if k == 3 else lime, [pts], x, 0.74, -0.15, 0.06 + 0.012 * (3 - abs(k - 3)), 0.01)
+        lathe(gold, [(0, -0.045), (0.045, 0), (0, 0.045)], x + bw / 2, 1.08, 0.01, 8)
+    box(stone, W / 2, 0.1, -0.15, W, 0.2, 0.22, 0)
+    box(gold, W / 2, 0.215, -0.15, W, 0.025, 0.2, 0)
+    box(gold, W / 2, 1.335, -0.15, W, 0.025, 0.19, 0)
+    box(lime, W / 2, 1.42, -0.15, W, 0.14, 0.24, 0)
+    bake_tile('dado', W, H, 1536, passes=('color', 'normal', 'orm'), ao=0.3)
+
+
+def panel():
+    """4 x 4 m of studio wall: dark panels with chamfered joints, screens of hexagon jali and thin lines
+    of white light, which each room tints its own colour"""
+    W = H = 4.0
+    skin = mat('skin', '#46536e', 0.55, 0.35, vary=0.08)
+    skin2 = mat('skin2', '#38445d', 0.5, 0.35, vary=0.08)
+    back = mat('back', '#161d2e', 0.9)
+    line = mat('line', '#ffffff', 0.5, 0, '#ffffff', 7)
+    dim = mat('dim', '#dfe6ff', 0.6, 0, '#ffffff', 1.1)
+    trim = mat('trim', '#8b9ac0', 0.3, 0.9)
+    box(back, W / 2, H / 2, -0.3, W, H, 0.05, 0)
+    g = 0.045
+    # (x, y, w, h, kind) on a 4 x 4 grid that joins up with itself
+    cells = [(0, 0, 2, 1, 'p'), (2, 0, 1, 2, 'j'), (3, 0, 1, 1, 'q'), (0, 1, 1, 2, 'q'), (1, 1, 1, 1, 'v'), (3, 1, 1, 2, 'p'),
+             (1, 2, 2, 1, 'p'), (0, 3, 1, 1, 'v'), (1, 3, 1, 1, 'q'), (2, 3, 2, 1, 'h')]
+    for cx, cy, cw, ch, kind in cells:
+        x, y, w, h = cx + cw / 2, cy + ch / 2, cw - g, ch - g
+        if kind in 'pq':
+            box(skin if kind == 'p' else skin2, x, y, -0.2, w, h, 0.2 if kind == 'p' else 0.16, 0.03, 3)
+            for sx in (-1, 1):
+                for sy in (-1, 1):
+                    lathe(trim, [(0, 0.0), (0.022, 0), (0.018, 0.012), (0, 0.014)], x + sx * (w / 2 - 0.09), y + sy * (h / 2 - 0.09), 0.0 if kind == 'p' else -0.04, 8)
+        elif kind == 'v':  # louvres
+            for k in range(7):
+                box(skin2, x, cy + (k + 0.5) * ch / 7, -0.18, w, ch / 7 - 0.04, 0.14, 0.02, 2)
+        elif kind == 'h':  # a recessed strip of light
+            box(skin, x, y + 0.27, -0.2, w, h / 2 - 0.05, 0.2, 0.03, 3)
+            box(skin, x, y - 0.27, -0.2, w, h / 2 - 0.05, 0.2, 0.03, 3)
+            box(line, x, y, -0.2, w - 0.1, 0.035, 0.06, 0.004)
+        else:  # a jali of hexagons, softly lit behind
+            box(dim, x, y, -0.25, w, h, 0.02, 0)
+            holes = []
+            r = 0.115
+            for j in range(-6, 7):
+                for i in range(-4, 5):
+                    hx = (i + (j % 2) / 2) * r * 2.05
+                    hy = j * r * 1.78
+                    if abs(hx) < w / 2 - 0.13 and abs(hy) < h / 2 - 0.13:
+                        holes.append([(hx + r * 0.82 * math.cos(math.pi / 6 + k * math.pi / 3), hy + r * 0.82 * math.sin(math.pi / 6 + k * math.pi / 3)) for k in range(6)])
+            plate(skin2, [[(px, py + h / 2) for px, py in p] for p in ([[(-w / 2, -h / 2), (w / 2, -h / 2), (w / 2, h / 2), (-w / 2, h / 2)]] + holes)], x, y - h / 2, -0.16, 0.12, 0.012)
+    bake_tile('panel', W, H, 1024, passes=('color', 'normal', 'orm', 'light'), ao=0.2)
+
+
+def buti():
+    """2 x 2 m of polished lime plaster with a Sanganeri block-print sprig in low relief, set in a
+    half-drop repeat. The gilding is also its light map, so it still glints on a dark wall."""
+    W = H = 2.0
+    wall = mat('wall', '#f4ece4', 0.62, vary=0.07)
+    leaf = mat('leaf', '#fffdf8', 0.5, vary=0.03)
+    gold = mat('gold', '#f0bf52', 0.28, 1.0, '#ffc46a', 1.0)
+    box(wall, W / 2, H / 2, -0.2, W, H, 0.2, 0)
+    def sprig(x, y, s):
+        for k in range(5):
+            a = (k - 2) * 0.55
+            pet = [(0, 0), (0.05, 0.075), (0, 0.17), (-0.05, 0.075)]
+            plate(leaf if k != 2 else gold, [[(s * (px * math.cos(a) + py * math.sin(a)), s * (-px * math.sin(a) + py * math.cos(a))) for px, py in pet]], x, y + 0.02 * s, 0, 0.012 + 0.003 * (2 - abs(k - 2)), 0.004)
+        lathe(gold, [(0, -0.026 * s), (0.026 * s, 0), (0, 0.026 * s)], x, y + 0.015 * s, 0.008, 8)
+        box(gold, x, y - 0.12 * s, 0, 0.012 * s, 0.22 * s, 0.01, 0.002)
+        for sx in (-1, 1):
+            lf = [(0, 0), (0.06, 0.035), (0.12, 0.12), (0.035, 0.075)]
+            plate(leaf, [[(sx * px * s, py * s) for px, py in (lf if sx > 0 else lf[::-1])]], x, y - 0.2 * s, 0, 0.012, 0.004)
+    for i in range(4):
+        for j in range(2):
+            sprig(0.25 + i * 0.5, 0.27 + j * 1.0 + (0.5 if i % 2 else 0), 1.0)
+            lathe(gold, [(0, -0.017), (0.017, 0), (0, 0.017)], 0.25 + i * 0.5, 0.27 + j * 1.0 + (0 if i % 2 else 0.5), 0.0, 8)
+    bake_tile('buti', W, H, 768, ao=0.05)
+
+
+ALL = {'dado': dado, 'panel': panel, 'buti': buti, 'stone': stone, 'neon0': lambda: neon_tower(11, 0), 'neon1': lambda: neon_tower(29, 1), 'glass': glass, 'haveli': haveli, 'frieze': frieze}
 for n in (sys.argv[1:] or ALL):
     reset()
     ALL[n]()

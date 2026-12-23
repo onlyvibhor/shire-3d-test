@@ -30,6 +30,8 @@ import { makeCar, makeMotorbike } from './vehicles.js';
 import { buildStory } from './story.js';
 import { buildGallery } from './gallery.js';
 import { buildCityWork } from './citywork.js';
+import { buildStoryRoad } from './storyroad.js';
+import { INDOOR_PINK } from './rooms/finish.js';
 import { createFarCull } from './farcull.js';
 import { levelY, aloft, slideMove, clearSight } from './levels.js';
 import { buildUtopia } from './utopia.js';
@@ -300,6 +302,22 @@ function travelTo(id) {
   setMode('walk', { snap: true });
 }
 
+// (Pink City island) to a gate of the Story Road, a little short of it and facing it
+function travelChapter(k) {
+  if (!storyRoad?.gates[k]) return;
+  if (ride.active) ride.dismount();
+  leaveRoomNow();
+  const s = storyRoad.start(k);
+  state.pos.set(s.x, walkY(s.x, s.z), s.z);
+  state.heading = Math.atan2(s.look.x - s.x, s.look.z - s.z);
+  state.yaw = state.heading + Math.PI;
+  state.pitch = camPreset.pitch;
+  state.dist = camPreset.dist;
+  clearRoute();
+  nav.guard = null;
+  setMode('walk', { snap: true });
+}
+
 // the brief board and the campaign threads over the island
 const story = buildStory(outdoor, { colliders, interactables: village.interactables, clickables: village.clickables, groundAt, places: PLACES });
 story.board.name = 'brief-board';
@@ -342,7 +360,9 @@ const city = PINK ? named('city', () => buildCity(outdoor, colliders, trees, { l
 // (Pink City island) the work out in the new city: boulevard screens, result totems, career boards
 // (Pink City island) small detailed things far off aren't drawn
 const farCull = PINK ? createFarCull(outdoor) : null;
-const cityWork = city ? named('citywork', () => buildCityWork(outdoor, { gallery, colliders, clickables: village.clickables, streets: city.streets, sky: city.skyway?.plan })) : null;
+// (Pink City island) the career in order: nine gates round the boulevard, one per chapter
+const storyRoad = city ? named('storyroad', () => buildStoryRoad(outdoor, { colliders, interactables: village.interactables, clickables: village.clickables, streets: city.streets, sky: city.skyway?.plan })) : null;
+const cityWork = city ? named('citywork', () => buildCityWork(outdoor, { gallery, colliders, clickables: village.clickables, streets: city.streets, sky: city.skyway?.plan, road: storyRoad })) : null;
 let cityTraffic = null;
 const updateUtopia = PINK ? named('utopia', () => buildUtopia(outdoor)) : null;
 // (Pink City island) a roadster and a café racer, parked by Home next to the bicycle: the city's
@@ -510,7 +530,8 @@ const mapView = createMapView({
   paths: PATHS,
   pond: POND,
   coastR,
-  city: city ? { ...city.plan, spots: quarters?.places || [] } : null,
+  city: city ? { ...city.plan, spots: quarters?.places || [], chapters: storyRoad?.gates } : null,
+  onChapter: (k) => travelChapter(k),
   rooms,
   getState: () => {
     const room = state.indoor;
@@ -1105,7 +1126,7 @@ const INDOOR = {
   awards: { bg: '#121119', hemi: ['#fff4dc', '#4a4236', 1.45], sun: ['#fff1cf', 2.4], exp: 1.05, bloom: [0.22, 0.88], env: 0.7 },
 };
 function applyIndoorLight(room) {
-  const L = INDOOR[room.id];
+  const L = (PINK ? INDOOR_PINK : INDOOR)[room.id];
   scene.fog = null;
   scene.background = new THREE.Color(L.bg);
   scene.environment = ISLAND_ENV.room;
@@ -1529,6 +1550,7 @@ function act(a) {
   else if (['tools', 'awards', 'leadership', 'playbook'].includes(a.kind)) ui.showInfo(a.kind);
   else if (a.kind === 'briefs') quest.openChooser();
   else if (a.kind === 'career') ui.openCareer(a.id);
+  else if (a.kind === 'chapter') ui.openCareer(storyRoad.chapters[a.index], { chapters: storyRoad.chapters, go: travelChapter, visit: travelTo });
 }
 
 // ---------- Labels & minimap ----------
@@ -1545,10 +1567,40 @@ function updateLabels() {
     const range = state.mode === 'walk' ? 30 : 480;
     ui.placeLabel(p.id, (anchor.x * 0.5 + 0.5) * window.innerWidth, (-anchor.y * 0.5 + 0.5) * window.innerHeight, visible && !near && dist < range, dist);
   }
+  storyRoad?.gates.forEach((g, k) => {
+    const id = `gate${k}`;
+    if (state.mode !== 'overview' || state.indoor) return ui.placeLabel(id, 0, 0, false);
+    anchor.set(g.x, g.y + 15, g.z);
+    const dist = anchor.distanceTo(camera.position);
+    anchor.project(camera);
+    ui.placeLabel(id, (anchor.x * 0.5 + 0.5) * window.innerWidth, (-anchor.y * 0.5 + 0.5) * window.innerHeight, anchor.z < 1 && Math.abs(anchor.x) < 1.1 && Math.abs(anchor.y) < 1.1 && dist < 480, dist);
+  });
 }
 
 const mini = document.getElementById('minimap');
 const mctx = mini.getContext('2d');
+// the city's roads as ready-made lines, built once
+let miniRoads = null;
+function makeMiniRoads() {
+  const out = [];
+  for (const [rf, half] of city.plan.rings) {
+    const path = new Path2D();
+    for (let k = 0; k <= 180; k++) {
+      const a = (k / 180) * Math.PI * 2;
+      const r = rf(a);
+      if (k) path.lineTo(Math.cos(a) * r, Math.sin(a) * r);
+      else path.moveTo(Math.cos(a) * r, Math.sin(a) * r);
+    }
+    out.push({ path, w: half * 1.7 });
+  }
+  for (const s of city.plan.streets) {
+    const path = new Path2D();
+    path.moveTo(Math.cos(s.a) * s.r0, Math.sin(s.a) * s.r0);
+    path.lineTo(Math.cos(s.a) * s.r1, Math.sin(s.a) * s.r1);
+    out.push({ path, w: (s.half ?? 2.2) * 1.7 });
+  }
+  return out;
+}
 function drawMinimap() {
   const S = mini.width;
   const cx = S / 2;
@@ -1635,6 +1687,33 @@ function drawMinimap() {
     mctx.lineTo(bx, bz);
     mctx.stroke();
   }
+  // (Pink City island) the city's roads, and the Story Road's numbered gates
+  if (city) {
+    mctx.strokeStyle = '#ffe3d6';
+    for (const { path, w } of (miniRoads ||= makeMiniRoads())) {
+      mctx.lineWidth = w;
+      mctx.stroke(path);
+    }
+    storyRoad?.gates.forEach((g, k) => {
+      if (Math.abs(g.x - state.pos.x) > 110 || Math.abs(g.z - state.pos.z) > 110) return;
+      mctx.save();
+      mctx.translate(g.x, g.z);
+      mctx.rotate(-yaw);
+      mctx.fillStyle = g.seen ? g.c.color : '#241033';
+      mctx.strokeStyle = g.c.color;
+      mctx.lineWidth = 1.6;
+      mctx.beginPath();
+      mctx.arc(0, 0, 7.5, 0, Math.PI * 2);
+      mctx.fill();
+      mctx.stroke();
+      mctx.fillStyle = g.seen ? '#241033' : '#ffffff';
+      mctx.font = '800 9px Inter, sans-serif';
+      mctx.textAlign = 'center';
+      mctx.textBaseline = 'middle';
+      mctx.fillText(String(k + 1), 0, 0.6);
+      mctx.restore();
+    });
+  }
   mctx.strokeStyle = 'rgba(255,255,255,0.55)';
   mctx.lineWidth = 1.5;
   mctx.beginPath();
@@ -1714,12 +1793,16 @@ function frame() {
   grassWind.uTime.value = t;
   lavWind.uTime.value = t;
   flowerWind.uTime.value = t;
+  if (ink) ink.indoors = !!state.indoor;
   if (!state.indoor) dayNight.update(dt);
   else {
     for (const u of state.indoor.updaters) u.update(t, dt);
     // the room's story: which chapter you're at, and which one glows next
     const r = state.indoor;
-    if (r.story) ui.setGuide(r.story.update(t, state.pos.x - r.origin.x, state.pos.z - r.origin.z), r.id);
+    const lx = state.pos.x - r.origin.x;
+    const lz = state.pos.z - r.origin.z;
+    if (r.story) ui.setGuide(r.story.update(t, lx, lz, dt), r.id);
+    r.focus?.update(t, dt, lx, lz, state.heading, { fx: acts?.A.fx, sfx });
   }
   ui.setClock(dayNight.label(), dayNight.state.hour);
   ocean.uniforms.uTime.value = t;
@@ -1742,6 +1825,10 @@ function frame() {
   city?.update(t);
   quarters?.update(t, { renderer, scene, pos: state.pos, state, player, live: !LITE && !state.indoor });
   cityTraffic?.update(t, dt, state, ride.active);
+  if (storyRoad) {
+    const s = storyRoad.update(t, dt, { pos: state.pos, on: !state.indoor && state.mode === 'walk', fx: acts?.A.fx, onReach: reachChapter });
+    if (!state.indoor) ui.setRoad(s);
+  }
   updateProps(t);
   updatePollen(t);
   story.update(t, quest.activeId());
@@ -1806,6 +1893,30 @@ acts = createActivities({
   isTouch, sitDown, groundAt, walkY, heightAt, POND, BAZAAR, PATHS, colliders, SEA_LEVEL, jettyAt, CONTACT, act, travelTo,
   roadDist: distToPath, nearThing: () => nearThing,
 });
+// (Pink City island) the stories told indoors and along the Story Road
+if (PINK) {
+  const v = new THREE.Vector3();
+  for (const room of Object.values(rooms)) {
+    const o = room.origin;
+    room.story.find = (x, z, tx, tz) => (findPath(gridFor(room), o.x + x, o.z + z, o.x + tx, o.z + tz) || []).map((p) => ({ x: p.x - o.x, z: p.z - o.z }));
+    room.story.onReach = (k, x, z, all) => {
+      acts?.A.fx.burst(v.set(o.x + x, o.y + 0.3, o.z + z), { n: 34, speed: 3, colors: ['#ffb21f', '#ff7a1a', '#ffe9a8'], s: 0.17, t: 1.4, g: 3.4, d: 1.2, up: 1.1, spread: 0.6 });
+      if (!all) return;
+      sfx('cheer');
+      acts?.A.fx.rainConfetti(v.set(o.x + x, o.y, o.z + z), { n: 200, w: 9, h: Math.min(5, room.h - 1.5) });
+      ui.toast(`<b>That’s the whole story of ${PLACES.find((p) => p.id === room.id)?.name || 'this place'}.</b><br>The career in order is out on the boulevard: nine gates, starting in Jaipur. Find the Story Road on the map (<kbd>O</kbd>).`, 8000, { priority: 2, kind: 'reward' });
+    };
+  }
+  storyRoad?.gates.forEach((g, k) => ui.addLabel(`gate${k}`, `${k + 1}. ${g.c.title}`, g.c.years, g.c.color, () => travelChapter(k)));
+  if (storyRoad) ui.setStoryRoad({ progress: storyRoad.progress, go: () => travelChapter(Math.max(0, storyRoad.next())) });
+}
+function reachChapter(k, first, all) {
+  sfx(first ? 'trophy' : 'collect');
+  if (!first) return;
+  ui.refreshJournal();
+  ui.setStoryRoad({ progress: storyRoad.progress, go: () => travelChapter(Math.max(0, storyRoad.next())) });
+  if (all) ui.toast('<b>You’ve travelled the whole Story Road.</b><br>From Jaipur to today, in nine gates. <a href="#" data-hire-link>Let’s write the next one →</a>', 10000, { priority: 2, kind: 'reward' });
+}
 // the Pink City look (?look=pink): recolour and soften everything now that it's all built
 outdoor.updateMatrixWorld(true);
 const lookStats = applyLook({ root: outdoor, renderer, sun, hemi, colliders, terrain, LITE, paths: PATHS, walkY, ocean });
@@ -1824,4 +1935,4 @@ await fitted;
 hideLoader();
 ui.ready();
 
-window.__shire = { lookStats, LOOK, acts, places: PLACES, Walker, useFromAfar, act, pathfind: { buildGrid, findPath }, sitDown, elapsed: () => elapsed, keys, nav, mapView, goTo, distToPath, PATHS, fit: () => fitResult, hidden, colliders, gallery, quest, story, ride, audioDebug, state, setMode, travelTo, ui, renderer, scene, dayNight, village, rooms, coast, enterRoom, exitRoom, walkY, groundAt, THREE, city, cityWork, farCull, quarters, cityTraffic: () => cityTraffic };
+window.__shire = { storyRoad, lookStats, LOOK, acts, places: PLACES, Walker, useFromAfar, act, pathfind: { buildGrid, findPath }, sitDown, elapsed: () => elapsed, keys, nav, mapView, goTo, distToPath, PATHS, fit: () => fitResult, hidden, colliders, gallery, quest, story, ride, audioDebug, state, setMode, travelTo, ui, renderer, scene, dayNight, village, rooms, coast, enterRoom, exitRoom, walkY, groundAt, THREE, city, cityWork, farCull, quarters, cityTraffic: () => cityTraffic };

@@ -23,7 +23,7 @@ function plane(W, H, map) {
   return new THREE.Mesh(new THREE.PlaneGeometry(W, H), new THREE.MeshBasicMaterial({ map, toneMapped: false }));
 }
 
-export function buildCityWork(scene, { gallery, colliders, clickables, streets = [], sky = null }) {
+export function buildCityWork(scene, { gallery, colliders, clickables, streets = [], sky = null, road = null }) {
   const out = [];
   const quarters = Object.values(QUARTERS || {});
   // free ground: off every road, clear of buildings, departments and the open quarters
@@ -109,7 +109,9 @@ export function buildCityWork(scene, { gallery, colliders, clickables, streets =
       }
       scene.add(g);
       g.updateMatrixWorld(true);
-      for (const [img, plate] of faces) gallery.exhibit(img, plate, { pool: 'land', x, z });
+      // (on the Story Road, the work of the chapter you're driving through)
+      const slugs = road?.chapterAt(aa)?.screens || null;
+      for (const [img, plate] of faces) gallery.exhibit(img, plate, { pool: 'land', slugs, x, z });
       for (const [px, pz] of posts) colliders.push({ x: px, z: pz, r: 0.6 });
       out.push({ type: 'screen', x, z });
       n++;

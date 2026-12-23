@@ -346,6 +346,13 @@ export function makeSignboard({ name = 'signboard', color = '#d9a441', W = 3.3, 
   for (const [tex, z, ry] of faces) {
     // a touch of self-light keeps the painted panel cream, not grey, when it's in shade
     const m = new THREE.Mesh(new THREE.PlaneGeometry(PW, PH), new THREE.MeshStandardMaterial({ map: tex, roughness: 0.85, emissive: '#ffffff', emissiveMap: tex, emissiveIntensity: 0.32 }));
+    // (the pink look's brighter light washed the paint out: less of the sun, more of its own)
+    if (PINK_LOOK) {
+      m.material.color.set('#7a7470');
+      m.material.emissiveIntensity = 0.4;
+      m.material.roughness = 1;
+      m.material.envMapIntensity = 0.2;
+    }
     m.userData.back = z < 0; // the back only carries the place's name
     m.position.set(0, y0 + H / 2, z);
     m.rotation.y = ry;

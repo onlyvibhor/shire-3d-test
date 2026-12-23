@@ -12,6 +12,7 @@ import { screenMat } from '../props.js';
 import { solid, glow, mesh } from '../materials.js';
 import { FONT, fit, wrap } from '../type.js';
 import { giveProp } from '../characters.js';
+import { PINK } from '../lookmode.js';
 import { rng } from '../world.js';
 import {
   makeShell, partition, zone, addThing, addNpc, person, clickable, plate, lamp, sofa, armchair, coffeeTable, plant, floorLamp, rug, plinth, framed,
@@ -28,6 +29,7 @@ function trophy(tier, scale = 1) {
   const mat = tier === 'gold'
     ? new THREE.MeshPhysicalMaterial({ color: '#f2c75c', metalness: 1, roughness: 0.18, emissive: '#5a3a00', emissiveIntensity: 0.3 })
     : new THREE.MeshPhysicalMaterial({ color: '#e6ebf2', metalness: 1, roughness: 0.15 });
+  if (PINK) return lotusCup(mat, scale);
   const g = new THREE.Group();
   const pts = [[0, 0], [0.32, 0], [0.32, 0.12], [0.1, 0.18], [0.07, 0.6], [0.14, 0.72], [0.36, 0.95], [0.4, 1.4], [0.34, 1.42], [0.18, 1.05], [0, 1.0]].map(([x, y]) => new THREE.Vector2(x, y));
   g.add(new THREE.Mesh(new THREE.LatheGeometry(pts, 28), mat));
@@ -40,6 +42,40 @@ function trophy(tier, scale = 1) {
   const star = new THREE.Mesh(new THREE.OctahedronGeometry(0.16, 0), mat);
   star.position.y = 1.62;
   g.add(star);
+  g.scale.setScalar(scale);
+  g.traverse((o) => {
+    o.castShadow = true;
+    o.userData.dynamic = true;
+  });
+  return g;
+}
+
+// (Pink City island) a finer cup: a fluted bowl opening like a lotus, curled handles, a turned stem
+function lotusCup(mat, scale) {
+  const g = new THREE.Group();
+  const pts = [[0, 0], [0.34, 0], [0.35, 0.05], [0.31, 0.1], [0.2, 0.13], [0.11, 0.2], [0.07, 0.32], [0.065, 0.44], [0.11, 0.5], [0.12, 0.54], [0.08, 0.59], [0.075, 0.66], [0.15, 0.73], [0.27, 0.85], [0.345, 1.02], [0.375, 1.22], [0.41, 1.4], [0.43, 1.44], [0.4, 1.445], [0.34, 1.25], [0.28, 1.0], [0.12, 0.86], [0, 0.84]];
+  const cup = new THREE.LatheGeometry(pts.map(([x, y]) => new THREE.Vector2(x, y)), 72);
+  const p = cup.attributes.position;
+  for (let i = 0; i < p.count; i++) {
+    const y = p.getY(i);
+    if (y < 0.7) continue;
+    const a = Math.atan2(p.getZ(i), p.getX(i));
+    const lip = Math.max(0, (y - 1.1) / 0.35);
+    const f = 1 + (0.045 + 0.05 * lip) * (Math.abs(Math.cos(a * 6)) - 0.5);
+    p.setX(i, p.getX(i) * f);
+    p.setZ(i, p.getZ(i) * f);
+    p.setY(i, y + lip * 0.07 * (Math.abs(Math.cos(a * 6)) - 0.5));
+  }
+  cup.computeVertexNormals();
+  g.add(new THREE.Mesh(cup, mat));
+  for (const s of [-1, 1]) {
+    const c = new THREE.CatmullRomCurve3([[0.36, 1.26], [0.56, 1.36], [0.66, 1.2], [0.58, 1.0], [0.4, 0.92], [0.33, 0.96], [0.36, 1.02]].map(([x, y]) => new THREE.Vector3(s * x, y, 0)));
+    g.add(new THREE.Mesh(new THREE.TubeGeometry(c, 40, 0.028, 8), mat));
+  }
+  const gem = new THREE.Mesh(new THREE.OctahedronGeometry(0.13, 0), mat);
+  gem.scale.y = 1.35;
+  gem.position.y = 1.56;
+  g.add(gem);
   g.scale.setScalar(scale);
   g.traverse((o) => {
     o.castShadow = true;
@@ -61,6 +97,7 @@ function awardPlaque(a, w = 1.7, h = 0.9) {
     const tone = a.tier === 'gold' ? '#f2d58c' : '#dfe5ec';
     c.fillStyle = tone;
     c.font = `600 ${ch * 0.1}px ${FONT.mono}`;
+    if (PINK) fit(c, `${a.show.toUpperCase()} · ${a.year}`, { weight: 600, size: ch * 0.1, min: ch * 0.05, family: FONT.mono, maxW: cw - 60 });
     c.fillText(`${a.show.toUpperCase()} · ${a.year}`, 30, ch * 0.22);
     c.fillStyle = '#ffffff';
     fit(c, a.title, { weight: 800, size: ch * 0.22, min: ch * 0.14, family: FONT.display, maxW: cw - 60 });
@@ -171,7 +208,18 @@ export function buildHall(origin) {
     const step = span / list.length;
     const zs = list.map((_, k) => 6.6 - step * (k + 0.5) - 0.3);
     // cladding: one deep panel along the wall with the niches in it
-    g.add(mesh(new THREE.BoxGeometry(0.5, 4.4, span + 0.4), clad, wallX - side * 0.25, 2.2, 0.6, false));
+    if (!PINK) g.add(mesh(new THREE.BoxGeometry(0.5, 4.4, span + 0.4), clad, wallX - side * 0.25, 2.2, 0.6, false));
+    else {
+      // built round the niches, so each one is really cut into the wall and its trophy stands clear
+      const piece = (z0, z1, y0, y1) => z1 - z0 > 0.01 && g.add(mesh(new THREE.BoxGeometry(0.5, y1 - y0, z1 - z0), clad, wallX - side * 0.25, (y0 + y1) / 2, (z0 + z1) / 2, false));
+      const lo = 0.6 - span / 2 - 0.2;
+      const hi = 0.6 + span / 2 + 0.2;
+      piece(lo, hi, 0, 1.6);
+      piece(lo, hi, 3.6, 4.4);
+      const cuts = [...zs].sort((a, b) => a - b);
+      piece(lo, cuts[0] - 0.75, 1.6, 3.6);
+      cuts.forEach((z, k) => piece(z + 0.75, k < cuts.length - 1 ? cuts[k + 1] - 0.75 : hi, 1.6, 3.6));
+    }
     g.add(mesh(new THREE.BoxGeometry(0.62, 0.1, span + 0.5), CHAMPAGNE, wallX - side * 0.29, 4.45, 0.6, false));
     room.colliders.push({ x: room.origin.x + wallX - side * 0.25, z: room.origin.z + 0.6, r: 0, box: { minX: room.origin.x + Math.min(wallX, wallX - side * 0.5), maxX: room.origin.x + Math.max(wallX, wallX - side * 0.5), minZ: room.origin.z + 0.6 - span / 2 - 0.2, maxZ: room.origin.z + 0.6 + span / 2 + 0.2 } });
     // the show's name above its awards
@@ -192,7 +240,9 @@ export function buildHall(origin) {
       const tr = trophy(a.tier, 0.85);
       tr.position.set(wallX - side * 0.28, 1.66, z);
       g.add(tr);
-      room.updaters.push({ update: (t) => (tr.rotation.y = t * 0.45 + k) });
+      const spin = (t) => t * 0.45 + k;
+      if (PINK) (room.exhibits ||= []).push({ obj: tr, x: wallX - side * 0.28, y: 1.66, z, nx: -side, nz: 0, r: 0.6, beam: false, spin });
+      else room.updaters.push({ update: (t) => (tr.rotation.y = spin(t)) });
       const pq = awardPlaque(a);
       pq.position.set(faceX - side * 0.015, 0.95, z);
       pq.rotation.y = -side * Math.PI / 2;
@@ -210,7 +260,8 @@ export function buildHall(origin) {
   g.add(mesh(new THREE.BoxGeometry(1.2, 1.9, 1.2), CASE_GLASS, 0, 2.08, 1, false));
   for (const [sx, sz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) g.add(mesh(new THREE.BoxGeometry(0.03, 1.9, 0.03), CHAMPAGNE, sx * 0.6, 2.08, 1 + sz * 0.6, false));
   g.add(mesh(new THREE.BoxGeometry(1.26, 0.04, 1.26), CHAMPAGNE, 0, 3.04, 1, false));
-  room.updaters.push({ update: (t) => (teamCup.rotation.y = -t * 0.35) });
+  if (PINK) room.exhibits.push({ obj: teamCup, x: 0, y: 1.13, z: 1, r: 0.9, rise: 0.12, spin: (t) => -t * 0.35 });
+  else room.updaters.push({ update: (t) => (teamCup.rotation.y = -t * 0.35) });
   for (const sz of [1, -1]) {
     const pq = awardPlaque(team, 1.5, 0.8);
     pq.position.set(0, 0.6, 1 + sz * 0.67);

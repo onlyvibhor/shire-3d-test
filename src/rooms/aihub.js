@@ -17,6 +17,10 @@ import {
   makeShell, partition, zone, addThing, addCollider, addBox, addFootprint, addNpc, person, clickable, plate, lamp, plant, framed, bigScreen,
   tileTexture, floorPatch, table, chair, faceTo,
 } from './kit.js';
+import { PINK } from '../lookmode.js';
+
+// (white burnt out under the pink look's lamps)
+const PEDESTAL = PINK ? solid('#39406e', { metalness: 0.5, roughness: 0.4 }) : WHITE_METAL;
 
 const C = AIHUB.color;
 const V = '#7b5cff';
@@ -106,7 +110,7 @@ export function buildAIHub(origin) {
   // ===== Atrium: the core =====
   const core = new THREE.Group();
   core.position.set(0, 0, 4);
-  core.add(mesh(new THREE.CylinderGeometry(2.2, 2.6, 0.8, 32), WHITE_METAL, 0, 0.4, 0));
+  core.add(mesh(new THREE.CylinderGeometry(2.2, 2.6, 0.8, 32), PEDESTAL, 0, 0.4, 0));
   core.add(new THREE.Mesh(new THREE.TorusGeometry(2.25, 0.05, 8, 64), glow(C, 3)).rotateX(Math.PI / 2).translateZ(-0.82));
   const brain = new THREE.Mesh(new THREE.IcosahedronGeometry(1.5, 1), new THREE.MeshBasicMaterial({ color: C, wireframe: true, transparent: true, opacity: 0.85 }));
   brain.position.y = 3.6;
@@ -234,7 +238,7 @@ export function buildAIHub(origin) {
   // the product image generator's subject: a product on a turntable under a softbox
   const turn = new THREE.Group();
   turn.position.set(-11.4, 0, 16.2);
-  turn.add(mesh(new THREE.CylinderGeometry(0.5, 0.55, 0.9, 24), WHITE_METAL, 0, 0.45, 0));
+  turn.add(mesh(new THREE.CylinderGeometry(0.5, 0.55, 0.9, 24), PEDESTAL, 0, 0.45, 0));
   const prod = new THREE.Group();
   prod.position.y = 0.92;
   prod.add(mesh(new THREE.BoxGeometry(0.34, 0.5, 0.22), solid('#2f6bff', { roughness: 0.3 }), 0, 0.25, 0));
@@ -419,7 +423,7 @@ export function buildAIHub(origin) {
   // a holo table in the middle, with a hovering model turning over it
   const holo = new THREE.Group();
   holo.position.set(12.6, 0, 0.6);
-  holo.add(mesh(new THREE.CylinderGeometry(1.0, 1.1, 0.95, 28), WHITE_METAL, 0, 0.475, 0));
+  holo.add(mesh(new THREE.CylinderGeometry(1.0, 1.1, 0.95, 28), PEDESTAL, 0, 0.475, 0));
   holo.add(mesh(new THREE.CylinderGeometry(0.95, 0.95, 0.03, 28), glow(C, 1.6), 0, 0.96, 0, false));
   const model = new THREE.Mesh(new THREE.TorusKnotGeometry(0.32, 0.1, 80, 10), new THREE.MeshBasicMaterial({ color: V, wireframe: true, transparent: true, opacity: 0.8 }));
   model.position.y = 1.7;

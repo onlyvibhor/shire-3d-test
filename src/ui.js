@@ -173,12 +173,14 @@ export function createUI({ owner, pillars, places, projects, awards, contact, fa
   let hidden = { n: 0, total: 0, spots: [] };
   // the island passport: stamps, collections, records and rewards (src/activities)
   let passport = null;
+  let storyRoad = null; // { progress, next, go } (Pink City island)
   const ICON = {
-    places: '🧭', files: '📂', ship: '📁', hidden: '✨', trophy: '🏆', stamps: '🛂',
+    places: '🧭', road: '🛣️', files: '📂', ship: '📁', hidden: '✨', trophy: '🏆', stamps: '🛂',
   };
   function missionRows() {
     return [
       { id: 'places', label: 'Meet every department', n: visited.size, total: places.length },
+      ...(storyRoad ? [{ id: 'road', label: 'Travel the Story Road', n: storyRoad.progress().n, total: storyRoad.progress().total, road: true }] : []),
       { id: 'files', label: 'Open project files', n: viewed.size, total: totalProjects },
       ...(campaigns[1] ? [{ id: 'ship', label: 'Ship the campaigns', n: campaigns[0], total: campaigns[1], tab: 'campaigns' }] : []),
       ...(hidden.total ? [{ id: 'hidden', label: 'Find the hidden places', n: hidden.n, total: hidden.total, tab: 'secrets' }] : []),
@@ -209,7 +211,7 @@ export function createUI({ owner, pillars, places, projects, awards, contact, fa
     let body = '';
     if (journalTab === 'missions') {
       body = `<ul class="jlist">${rows
-        .map((r) => `<li><button class="jrow${r.n >= r.total ? ' is-done' : ''}" ${r.tab ? `data-tab="${r.tab}"` : ''}>
+        .map((r) => `<li><button class="jrow${r.n >= r.total ? ' is-done' : ''}" ${r.tab ? `data-tab="${r.tab}"` : r.road ? 'data-road' : ''}>
             <i class="jrow__icon">${ICON[r.id]}</i><span><b>${r.label}</b>${bar(r.n, r.total)}</span><em>${r.n}/${r.total}</em></button>
             ${r.id === 'places' ? `<div class="jdots">${places.map((p) => `<button class="jdot${visited.has(p.id) ? ' is-on' : ''}" data-go="${p.id}" style="--c:${p.color}" title="${esc(p.name)}">${esc(p.name)}</button>`).join('')}</div>` : ''}</li>`)
         .join('')}</ul>`;
@@ -244,9 +246,13 @@ export function createUI({ owner, pillars, places, projects, awards, contact, fa
   }
   journalEl.addEventListener('click', (e) => {
     if (passport?.click && e.target.closest('[data-pp]')) return passport.click(e.target.closest('[data-pp]'), e);
-    const t = e.target.closest('[data-tab], [data-go], [data-brief], [data-drop], [data-close]');
+    const t = e.target.closest('[data-tab], [data-road], [data-go], [data-brief], [data-drop], [data-close]');
     if (!t) return;
     if (t.dataset.close !== undefined) return toggleJournal(false);
+    if (t.dataset.road !== undefined) {
+      toggleJournal(false);
+      return storyRoad?.go();
+    }
     if (t.dataset.tab) {
       journalTab = t.dataset.tab;
       return renderJournal();
@@ -291,6 +297,16 @@ export function createUI({ owner, pillars, places, projects, awards, contact, fa
     el.addEventListener('click', () => onTravel(p.id));
     $('#labels').appendChild(el);
     labels[p.id] = el;
+  }
+  // another label on the bird's-eye map (the Story Road's gates)
+  function addLabel(id, name, sub, color, onClick) {
+    const el = document.createElement('button');
+    el.className = 'label is-hidden';
+    el.style.setProperty('--c', color);
+    el.innerHTML = `<span class="label__name">${esc(name)}</span><span class="label__team">${esc(sub)}</span>`;
+    el.addEventListener('click', onClick);
+    $('#labels').appendChild(el);
+    labels[id] = el;
   }
   function placeLabel(id, x, y, visible, dist) {
     const el = labels[id];
@@ -485,9 +501,14 @@ export function createUI({ owner, pillars, places, projects, awards, contact, fa
       <p class="guide__top"><span>${esc(s.title)}</span><b>${reached}/${n}</b><em class="guide__more">${guideEl.classList.contains('is-open') ? 'Hide' : 'View story'}</em></p>
       ${cur ? `<p class="guide__ch">Chapter ${s.current + 1}</p><h3>${esc(cur.title)}</h3><p class="guide__line">${esc(cur.line)}</p>` : `<h3>${esc(s.intro)}</h3><p class="guide__line">Walk through the rooms: each numbered medallion in the floor marks a stop. The floor plan shows the way.</p>`}
       <ol class="guide__dots">${s.chapters.map((c, k) => `<li class="${s.seen.includes(k) ? 'is-seen' : ''} ${k === s.current ? 'is-now' : ''} ${k === s.next ? 'is-next' : ''}" title="${esc(c.title)}">${k + 1}</li>`).join('')}</ol>
-      <p class="guide__next">${nxt ? `Next: <b>${s.next + 1} · ${esc(nxt.title)}</b>` : 'Story complete. Exit to the island whenever you like.'}</p>`;
+      <p class="guide__next">${nxt ? `Next: <b>${s.next + 1} · ${esc(nxt.title)}</b>` : esc(s.done || 'Story complete. Exit to the island whenever you like.')}</p>`;
   }
 
+  // outdoors, the same card follows the Story Road's gates
+  function setRoad(s) {
+    document.body.classList.toggle('on-road', !!s);
+    if (s) setGuide(s, 'road');
+  }
   function setIndoor(place) {
     document.body.classList.toggle('is-indoor', !!place);
     guideKey = '';
@@ -928,30 +949,48 @@ export function createUI({ owner, pillars, places, projects, awards, contact, fa
   careerEl.setAttribute('aria-modal', 'true');
   careerEl.innerHTML = '<div class="sheet sheet--career"><button class="close" data-close aria-label="Close">×</button><aside class="sheet__side"></aside><div class="sheet__main"></div></div>';
   document.body.appendChild(careerEl);
-  function openCareer(id) {
-    const c = CAREERS[id];
+  // a career by id, or a chapter of the Story Road
+  let road = null;
+  function openCareer(id, nav = null) {
+    road = nav;
+    const ch = typeof id === 'object' ? id : null;
+    const c = ch ? { ...ch, org: ch.title, headline: ch.line } : CAREERS[id];
     if (!c) return;
     const sheet = careerEl.querySelector('.sheet');
     sheet.style.setProperty('--c', c.color);
     sheet.querySelector('.sheet__side').innerHTML = `
-      <div class="career__badge" style="background:${c.color}">${id === 'razorpay' ? '₹' : '🛍️'}</div>
-      <p class="eyebrow">${esc(c.years)} · found ${esc(c.place.toLowerCase())}</p>
+      <div class="career__badge" style="background:${c.color}">${ch ? esc(ch.icon) : id === 'razorpay' ? '₹' : '🛍️'}</div>
+      <p class="eyebrow">${ch ? `Chapter ${ch.n} · ${esc(ch.years)}` : `${esc(c.years)} · found ${esc(c.place.toLowerCase())}`}</p>
       <h2>${esc(c.org)}</h2>
       <p class="sheet__role">${esc(c.role)}</p>
+      ${ch ? `<p class="sheet__line">${esc(ch.sub)}</p>` : ''}
       <ul class="people">${c.did.map((d) => `<li>${esc(d)}</li>`).join('')}</ul>`;
     sheet.querySelector('.sheet__main').innerHTML = `
       <p class="sheet__tagline">${esc(c.headline)}</p>
       <div class="sheet__body">${c.story.map((p) => `<p>${esc(p)}</p>`).join('')}</div>
-      <h3 class="sheet__h">The work from those years <span>${c.projects.length} projects</span></h3>
+      ${c.projects.length ? `<h3 class="sheet__h">${ch ? 'The work in this chapter' : 'The work from those years'} <span>${c.projects.length} ${c.projects.length === 1 ? 'project' : 'projects'}</span></h3>` : ''}
       <div class="career__works">${c.projects
         .map((slug) => {
           const pr = ALL_PROJECTS[slug];
+          if (!pr) return '';
           return `<button class="career__work" data-open="${slug}"><img src="${esc(pr.images[0])}" alt="" loading="lazy" /><span><em>${esc(pr.year)} · ${esc(pr.role)}</em><b>${esc(pr.title)}</b><i>${esc(pr.tagline)}</i></span></button>`;
         })
-        .join('')}</div>`;
+        .join('')}</div>
+      ${ch?.frames ? `<h3 class="sheet__h">${esc(ALL_PROJECTS[ch.frames].title)} <span>${esc(ALL_PROJECTS[ch.frames].client)}</span></h3><div class="chapter__frames">${ALL_PROJECTS[ch.frames].images.map((src) => `<button data-open="${ch.frames}" aria-label="Open ${esc(ALL_PROJECTS[ch.frames].title)}"><img src="${esc(src)}" alt="" loading="lazy" /></button>`).join('')}</div>` : ''}
+      ${ch && road ? chapterNav(ch) : ''}`;
     careerEl.classList.add('is-open');
     sheet.querySelector('.sheet__main').scrollTop = 0;
     sfx('open');
+  }
+  // under a chapter: the nine stops, the ones either side, and the way there
+  function chapterNav(ch) {
+    const all = road.chapters;
+    const step = (k, dir) => (all[k] ? `<button class="chapter__step is-${dir}" data-chapter="${k}"><em>${dir === 'prev' ? '← Before' : 'Next →'}</em><b>${esc(all[k].title)}</b><i>${esc(all[k].years)}</i></button>` : '<span></span>');
+    return `<nav class="chapter__nav" aria-label="Chapters">
+        <ol class="chapter__rail">${all.map((x, k) => `<li><button data-chapter="${k}" style="--c:${x.color}" class="${x === ch || x.id === ch.id ? 'is-on' : ''}" aria-label="Chapter ${x.n}: ${esc(x.title)}">${x.n}</button></li>`).join('')}</ol>
+        <div class="chapter__steps">${step(ch.n - 2, 'prev')}${step(ch.n, 'next')}</div>
+        <div class="chapter__go"><button class="btn" data-gate="${ch.n - 1}">Go to this gate</button>${ch.visit ? `<button class="btn btn--ghost" data-visit="${ch.visit}">Visit the Hall of Fame</button>` : ''}${ch.n === all.length ? '<a href="#" class="btn btn--ghost" data-hire-link>Work with me</a>' : ''}</div>
+      </nav>`;
   }
   function closeCareer() {
     if (!careerEl.classList.contains('is-open')) return;
@@ -960,6 +999,19 @@ export function createUI({ owner, pillars, places, projects, awards, contact, fa
   }
   careerEl.addEventListener('click', (e) => {
     if (e.target === careerEl || e.target.closest('[data-close]')) return closeCareer();
+    const t = e.target.closest('[data-chapter], [data-gate], [data-visit], [data-hire-link]');
+    if (t && road) {
+      const d = t.dataset;
+      if (d.chapter !== undefined) return openCareer(road.chapters[+d.chapter], road);
+      closeCareer();
+      if (d.gate !== undefined) road.go(+d.gate);
+      else if (d.visit) road.visit(d.visit);
+      else {
+        e.preventDefault();
+        toggleHire(true);
+      }
+      return;
+    }
     const o = e.target.closest('[data-open]');
     if (o) {
       closeCareer();
@@ -1217,12 +1269,14 @@ export function createUI({ owner, pillars, places, projects, awards, contact, fa
   }
 
   const api = {
-    setGuide, placeLabel, showPlace, hidePlace, toast, toggleHire, toggleMissions, closeOverlays, modalOpen, setMode, setTourProgress,
+    setGuide, placeLabel, addLabel, showPlace, hidePlace, toast, toggleHire, toggleMissions, closeOverlays, modalOpen, setMode, setTourProgress,
     ready, openProject, openWeb, openSplash, openAbout, openJournal, toggleJournal, stepGallery, prompt, speech, thoughts, collectTrophy, visited, setClock, setTimeMode, showInfo, fade, setIndoor,
     addOverlay: (o) => overlays.push(o),
     openHome,
     openPlaybook,
     openCareer,
+    setRoad,
+    setStoryRoad: (r) => ((storyRoad = r), renderMissions()),
     onHidden: (n, total, spots = []) => {
       hidden = { n, total, spots };
       renderMissions();
