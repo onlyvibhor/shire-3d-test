@@ -31,7 +31,7 @@ import { buildStory } from './story.js';
 import { buildGallery } from './gallery.js';
 import { buildCityWork } from './citywork.js';
 import { createFarCull } from './farcull.js';
-import { levelY, aloft, slideMove } from './levels.js';
+import { levelY, aloft, slideMove, clearSight } from './levels.js';
 import { buildUtopia } from './utopia.js';
 import { buildCity } from './city.js';
 import { buildCityTraffic } from './citytraffic.js';
@@ -1158,6 +1158,7 @@ const orbitPoint = (out, c, yaw, pitch, dist) =>
 
 function updateCamera(dt, t) {
   let k = 4;
+  let follow = false; // behind you, outdoors: mind the skyway's decks and towers
   if (state.mode === 'intro') {
     desiredLook.set(0, 6, 0);
     orbitPoint(desiredPos, desiredLook, t * 0.035 + 0.6, 0.42, 165);
@@ -1209,6 +1210,8 @@ function updateCamera(dt, t) {
     } else {
       const ground = groundAt(desiredPos.x, desiredPos.z) + 0.8;
       if (desiredPos.y < ground) desiredPos.y = ground;
+      follow = !state.shot && !state.camShot && !state.seat?.focus;
+      if (follow) clearSight(desiredLook, desiredPos);
     }
     k = 7;
   }
@@ -1235,6 +1238,7 @@ function updateCamera(dt, t) {
   snapCamera = false;
   camPos.lerp(desiredPos, a);
   camLook.lerp(desiredLook, a);
+  if (follow) clearSight(camLook, camPos); // (nor on its way there)
   camera.position.copy(camPos);
   camera.lookAt(camLook);
   const fov = state.mode === 'walk' ? camPreset.fov + (ride.active ? Math.min(12, state.speed * 0.9) : 0) : 55;
@@ -1722,7 +1726,7 @@ function frame() {
     if (coast.ferry.onboard) ui.toast(`<b>⛴ ${docked}.</b> Step off onto the pier, or stay aboard for the next stop.`, 3500);
     else if (Math.hypot(f.x - state.pos.x, f.z - state.pos.z) < 25) ui.toast(`<b>⛴ The ferry is in at ${docked}.</b> Walk to the end of the pier to board.`, 3500);
   }
-  updateClouds(t);
+  updateClouds(t, dayNight.state.night);
   updateRail(t);
   updateUtopia?.(t);
   city?.update(t);

@@ -603,8 +603,12 @@ export function buildClouds(scene) {
     scene.add(s);
     clouds.push(s);
   }
-  return (t) => {
+  // after dark they're lit by the moon, not glowing white (the Pink City island)
+  const DAY = new THREE.Color('#ffffff');
+  const NIGHT = new THREE.Color('#3d4672');
+  return (t, night = 0) => {
     for (const c of clouds) {
+      if (PINK) c.material.color.lerpColors(DAY, NIGHT, night);
       const a = c.userData.a + t * c.userData.speed;
       c.position.x = Math.cos(a) * c.userData.d;
       c.position.z = Math.sin(a) * c.userData.d;

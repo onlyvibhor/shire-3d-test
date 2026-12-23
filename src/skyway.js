@@ -6,7 +6,7 @@
 // onto over short bridges. All of it is a floor in levels.js, so you can walk, ride and drive on it.
 import * as THREE from 'three';
 import { groundAt, walkY, SEA_LEVEL } from './world.js';
-import { FLOORS } from './levels.js';
+import { FLOORS, CORES } from './levels.js';
 import { Buckets } from './city.js';
 import { canvasTexture } from './materials.js';
 
@@ -656,6 +656,7 @@ export function buildSkyway(scene, plan, { colliders, lite = false }) {
     put(B, signMat(WORDS[(k * 3 + 1) % WORDS.length], k % 2 ? '#3ff0ff' : '#ff3fc8'), new THREE.PlaneGeometry(9, 2.8), x + Math.cos(t.a) * sr, sy, z + Math.sin(t.a) * sr, yaw);
     colliders.push({ x, z, r: PODIUM + 0.4 });
     t.height = ty + 6 - y;
+    CORES.push({ x, z, r: CORE + 0.4, y0: y, y1: ty });
   });
 
   if (plan.loop) buildLoop(B, M, plan, colliders);

@@ -226,7 +226,10 @@ export function createRide({ scene, player, state, colliders, npcs, groundAt, wa
     const bx = pos.x - Math.sin(R.heading) * hw;
     const bz = pos.z - Math.cos(R.heading) * hw;
     const slope = Math.atan2(ground(fx, fz) - ground(bx, bz), V.wheelbase);
-    if (grounded) acc -= G * Math.sin(slope) * 0.85;
+    let pull = G * Math.sin(slope) * 0.85;
+    // (Pink City island) a low gear: pedalling gets a bicycle up the steep ramps, slowly
+    if (PINK && V.kind === 'bicycle' && fwdKey && R.v >= 0) pull = Math.min(pull, V.accel * 0.55);
+    if (grounded) acc -= pull;
     R.v += acc * dt;
     // pedalling can't push past a cruising speed (sprinting a bit more); hills can still run you faster
     const top = sprint ? V.sprintTop : V.top;
