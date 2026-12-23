@@ -22,6 +22,15 @@ const RAMP_W = 2.9;
 const PODIUM = 9.5;
 const CORE = 5.6;
 const NR = 720;
+// the Sky Loop, a level higher: through every tower, 16 m over its podium; spirals climb to it
+export const UP = 16;
+const UP_HALF = 3.4;
+const COLLAR = PODIUM - 0.9; // inside the spiral's inner rail
+const HELIX_R = 11.4;
+const HELIX_W = 1.5;
+const HELIX_OUT = HELIX_R + HELIX_W + RAIL + 0.5; // all of it, posts included
+const SPAN = (7 * Math.PI) / 2 - 0.45;
+const ENTRY = 0.9; // the stretch of its foot that meets the podium // the spiral's sweep: from just past the bridge round to the loop
 
 // ---------- the plan (before the city's lots go in, so they keep clear) ----------
 
@@ -82,21 +91,77 @@ export function planSkyway({ R2, BR, bHalf, roadHalf, streets, clear }) {
   // six towers beside the skyway, between the side streets, each on a podium
   const towers = [];
   for (const deg of [40, 80, 160, 200, 280, 320]) {
-    for (const [dd, dr] of [[0, 19], [2, 19], [-2, 19], [4, 20], [-4, 20], [0, 22], [6, 19], [-6, 19], [8, 21], [-8, 21]]) {
+    for (const [dd, dr] of [[0, 20], [2, 20], [-2, 20], [4, 21], [-4, 21], [0, 22], [6, 20], [-6, 20], [8, 21], [-8, 21]]) {
       const a = ((deg + dd) * Math.PI) / 180;
       const rc = R2(a) - dr;
       const x = Math.cos(a) * rc;
       const z = Math.sin(a) * rc;
       if (rc - PODIUM < BR(a) + bHalf + 2) continue;
+      // (the spiral round it clears the skyway's portals)
+      if (dr < HELIX_OUT + COL + 1.2) continue;
       if (groundAt(x, z) < SEA_LEVEL + 2) continue;
-      if (streets.some((s) => !s.avenue && rc > s.r0 - 12 && rc < s.r1 + 12 && Math.abs(Math.sin(angDiff(s.a, a))) * rc < PODIUM + 4)) continue;
-      if (ramps.some((p) => Math.abs(Math.sin(angDiff(p.a, a))) * rc < PODIUM + p.W + 4)) continue;
-      if (!clear(x, z, PODIUM + 2)) continue;
-      towers.push({ a, x, z, rc, y: ringY(a), deg });
+      if (streets.some((s) => !s.avenue && rc > s.r0 - 16 && rc < s.r1 + 16 && Math.abs(Math.sin(angDiff(s.a, a))) * rc < HELIX_OUT + 3)) continue;
+      if (ramps.some((p) => Math.abs(Math.sin(angDiff(p.a, a))) * rc < HELIX_OUT + p.W + 3)) continue;
+      if (!clear(x, z, HELIX_OUT + 1)) continue;
+      towers.push({ a, x, z, rc, dr, y: ringY(a), deg });
       break;
     }
   }
   const bridges = towers.map((t) => ({ a: t.a, ux: Math.cos(t.a), uz: Math.sin(t.a), r0: t.rc + PODIUM - 0.4, r1: R2(t.a) - DECK_HALF + 0.4, W: 2.8, y: t.y }));
+
+  // the Sky Loop: round the island through the towers, easing in height and radius between them
+  const ts = towers.slice().sort((p, q) => p.a - q.a);
+  const between = (a, key) => {
+    a = ((a % TAU) + TAU) % TAU;
+    let k = ts.length - 1;
+    for (let i = 0; i < ts.length; i++) if (ts[i].a <= a) k = i;
+    const t0 = ts[k];
+    const t1 = ts[(k + 1) % ts.length];
+    let span = t1.a - t0.a;
+    if (span <= 0) span += TAU;
+    let d = a - t0.a;
+    if (d < 0) d += TAU;
+    const p0 = 15 / t0.rc;
+    const p1 = 15 / t1.rc;
+    let u = Math.min(1, Math.max(0, (d - p0) / Math.max(1e-3, span - p0 - p1)));
+    u = u * u * (3 - 2 * u);
+    return key(t0) * (1 - u) + key(t1) * u;
+  };
+  const loop = ts.length >= 2;
+  const upY = (a) => between(a, (t) => t.y + UP);
+  const upR = (a) => R2(a) - between(a, (t) => t.dr);
+  for (const t of towers) {
+    t.top = t.y + UP;
+    // the spiral starts just past the bridge and comes out on the loop, on the far side from the island
+    t.phi0 = t.a + 0.45;
+    t.tx = -Math.sin(t.a);
+    t.tz = Math.cos(t.a);
+  }
+  const helixY = (t, d) => t.y + (UP * d) / SPAN;
+  // the upper level's height at (x, z): the collar round a tower, or the loop
+  const upAt = (x, z) => {
+    for (const t of towers) if (Math.hypot(x - t.x, z - t.z) < COLLAR + 0.5) return t.top;
+    return upY(Math.atan2(z, x));
+  };
+  // a lap of the loop for traffic: dir 1 keeps to the outside and swings out round the towers'
+  // cores, dir -1 the inside
+  const upPoints = (dir) => {
+    const pts = [];
+    for (let k = 0; k < NR; k++) {
+      const i = dir > 0 ? k : NR - k;
+      const a = (i / NR) * TAU;
+      let lat = dir * 1.3;
+      const r = upR(a);
+      const x = Math.cos(a) * r;
+      const z = Math.sin(a) * r;
+      for (const t of towers) {
+        const sAlong = (x - t.x) * t.tx + (z - t.z) * t.tz;
+        if (Math.abs(sAlong) < 12 && Math.hypot(x - t.x, z - t.z) < 14) lat += dir * 5.8 * Math.cos((Math.PI * sAlong) / 24) ** 2;
+      }
+      pts.push([Math.cos(a) * (r + lat), Math.sin(a) * (r + lat)]);
+    }
+    return pts;
+  };
 
   // where something of the skyway stands (for the lots, fields and trees to keep clear of);
   // corridor: the deck and its portals too (the ground road under it is clear anyway)
@@ -111,7 +176,11 @@ export function planSkyway({ R2, BR, bHalf, roadHalf, streets, clear }) {
       if (Math.abs(r - R2(Math.atan2(z, x))) < COL + 0.7 + pad) return true;
     }
     for (const p of ramps) if (along(p, x, z, p.rb, p.rt, p.W + RAIL + 0.3, pad)) return true;
-    for (const t of towers) if (Math.hypot(t.x - x, t.z - z) < PODIUM + 0.4 + pad) return true;
+    for (const t of towers) if (Math.hypot(t.x - x, t.z - z) < HELIX_OUT + pad) return true;
+    if (corridor && loop) {
+      const r = Math.hypot(x, z);
+      if (r > 190 && r < 245 && Math.abs(r - upR(Math.atan2(z, x))) < UP_HALF + RAIL + 0.8 + pad) return true;
+    }
     for (const b of bridges) if (along(b, x, z, b.r0, b.r1, b.W + RAIL, pad)) return true;
     return false;
   }
@@ -161,7 +230,53 @@ export function planSkyway({ R2, BR, bHalf, roadHalf, streets, clear }) {
       },
     });
   }
-  return { R2, ringY, rampY, ramps, towers, bridges, floors, blocked, streets: side };
+  if (loop) {
+    floors.push({
+      name: 'sky loop',
+      solid: false,
+      at(x, z) {
+        const r = Math.hypot(x, z);
+        if (r < 195 || r > 240) return null;
+        const a = Math.atan2(z, x);
+        if (Math.abs(r - upR(a)) > UP_HALF) return null;
+        for (const t of towers) if (Math.hypot(x - t.x, z - t.z) < COLLAR - 0.2) return null;
+        return upY(a);
+      },
+    });
+    for (const t of towers) {
+      floors.push({
+        name: 'collar',
+        solid: false,
+        at(x, z) {
+          const d = Math.hypot(x - t.x, z - t.z);
+          return d >= CORE && d <= COLLAR ? t.top : null;
+        },
+      });
+      floors.push({
+        name: 'spiral',
+        solid: false,
+        at(x, z, prevY) {
+          const dx = x - t.x;
+          const dz = z - t.z;
+          const dist = Math.hypot(dx, dz);
+          if (dist < PODIUM - 0.3 || dist > HELIX_R + HELIX_W) return null;
+          let d0 = (Math.atan2(dz, dx) - t.phi0) % TAU;
+          if (d0 < 0) d0 += TAU;
+          // (at its foot it widens to meet the podium's edge)
+          if (dist < HELIX_R - HELIX_W) return d0 < ENTRY && (prevY === undefined || helixY(t, d0) <= prevY + 0.6) ? helixY(t, d0) : null;
+          // the turn nearest your feet that you could step onto
+          let best = null;
+          for (let d = d0; d <= SPAN; d += TAU) {
+            const y = helixY(t, d);
+            if (prevY !== undefined && y > prevY + 0.6) break;
+            best = y;
+          }
+          return best;
+        },
+      });
+    }
+  }
+  return { R2, ringY, rampY, ramps, towers, bridges, floors, blocked, streets: side, loop, upY, upR, upAt, upPoints, helixY };
 }
 
 // ---------- the look ----------
@@ -480,8 +595,10 @@ export function buildSkyway(scene, plan, { colliders, lite = false }) {
     // the parapet, open towards its bridge
     const thB = Math.atan2(Math.cos(t.a), Math.sin(t.a));
     const gap = (2.8 + RAIL + 0.2) / PODIUM;
-    put(B, M.sand, new THREE.CylinderGeometry(PODIUM, PODIUM, 1, 40, 1, true, thB + gap, TAU - 2 * gap), x, y + 0.5, z);
-    put(B, M.cyan, new THREE.CylinderGeometry(PODIUM + 0.03, PODIUM + 0.03, 0.08, 40, 1, true, thB + gap, TAU - 2 * gap), x, y + 1.0, z);
+    // (and, with the loop, towards the spiral's foot just past it)
+    const gap2 = plan.loop ? 1.0 : gap;
+    put(B, M.sand, new THREE.CylinderGeometry(PODIUM, PODIUM, 1, 40, 1, true, thB + gap, TAU - gap - gap2), x, y + 0.5, z);
+    put(B, M.cyan, new THREE.CylinderGeometry(PODIUM + 0.03, PODIUM + 0.03, 0.08, 40, 1, true, thB + gap, TAU - gap - gap2), x, y + 1.0, z);
     // three stepped tiers, each ringed with a jharokha band and neon
     const tiers = [
       [CORE, 22 + rnd() * 10],
@@ -498,7 +615,8 @@ export function buildSkyway(scene, plan, { colliders, lite = false }) {
       }
       // jharokhas: little balconies with gold domes, on the first tier
       if (ti === 0) {
-        for (const fy of [h * 0.3, h * 0.62]) {
+        // (clear of the loop's collar, which rings the first tier)
+        for (const fy of plan.loop ? [h * 0.3, ...(h > UP + 7 ? [UP + 4.5] : [])] : [h * 0.3, h * 0.62]) {
           for (let e = 0; e < 8; e++) {
             const th = ((e + 0.5) / 8) * TAU;
             const ap = r * Math.cos(Math.PI / 8) + 0.45;
@@ -540,10 +658,152 @@ export function buildSkyway(scene, plan, { colliders, lite = false }) {
     t.height = ty + 6 - y;
   });
 
+  if (plan.loop) buildLoop(B, M, plan, colliders);
+
   const group = B.build(scene, 'skyway');
   group.traverse((o) => {
     if (o.isMesh && o.material.toneMapped === false) o.castShadow = false;
   });
   for (const f of plan.floors) FLOORS.push(f);
   return { group, ringY, plan };
+}
+
+// ---------- the Sky Loop, the spirals and the collars ----------
+
+function buildLoop(B, M, plan, colliders) {
+  const { towers, upY, upR, helixY } = plan;
+  const H = UP_HALF;
+  const pt = (i, off, dy, v) => {
+    const a = (i / NR) * TAU;
+    const r = upR(a) + off;
+    return v.set(Math.cos(a) * r, upY(a) + dy, Math.sin(a) * r);
+  };
+  const R = (off, dy) => (i, v) => pt(i, off, dy, v);
+  const tmp = new THREE.Vector3();
+  const near = (i, off, lim) => {
+    pt(i + 0.5, off, 0, tmp);
+    return towers.some((t) => Math.hypot(tmp.x - t.x, tmp.z - t.z) < lim);
+  };
+  // where the spiral comes up onto the loop, the inner parapet opens
+  const ends = towers.map((t) => [t.x - t.tx * HELIX_R, t.z - t.tz * HELIX_R]);
+  const atEnd = (i, off) => {
+    pt(i + 0.5, off, 0, tmp);
+    return ends.some(([ex, ez]) => Math.hypot(tmp.x - ex, tmp.z - ez) < HELIX_W + 2.2);
+  };
+  const road = (i) => near(i, 0, 8);
+  loft(B, M.road, NR, R(-H, 0), R(H, 0), road);
+  loft(B, M.under, NR, R(-H - RAIL, -1.1), R(H + RAIL, -1.1), road);
+  loft(B, M.lantern, NR, R(-0.09, 0.025), R(0.09, 0.025), (i) => i % 3 === 2 || road(i));
+  for (const sd of [-1, 1]) {
+    const o = sd * (H + RAIL);
+    const side = (i) => near(i, o, COLLAR + 0.6);
+    const rail = (i) => side(i) || atEnd(i, o);
+    loft(B, M.fascia, NR, R(o, -1.15), R(o, 0), side, 6);
+    loft(B, M.fascia, NR, R(o, 0), R(o, 1.0), rail, 6);
+    loft(B, M.sand, NR, R(sd * H, 1.0), R(o, 1.0), rail);
+    loft(B, M.sand, NR, R(sd * H, 0), R(sd * H, 1.0), rail);
+    loft(B, M.magenta, NR, R(sd * H, 1.01), R(sd * (H + 0.09), 1.01), rail);
+    loft(B, M.cyan, NR, R(o - sd * 0.12, -1.16), R(o, -1.16), side);
+    loft(B, M.white, NR, R(sd * (H - 0.4), 0.02), R(sd * (H - 0.26), 0.02), (i) => road(i) || rail(i));
+  }
+  // one tall pillar every ~26 m, clear of the streets, the ramps and the spirals
+  const lines = [...plan.streets.map((s) => ({ a: s.a, W: 6 })), ...plan.ramps.map((p) => ({ a: p.a, W: p.W + 4 }))];
+  for (let i = 0; i < NR; i += 14) {
+    const a = (i / NR) * TAU;
+    const r = upR(a);
+    const x = Math.cos(a) * r;
+    const z = Math.sin(a) * r;
+    if (towers.some((t) => Math.hypot(x - t.x, z - t.z) < HELIX_OUT + 2)) continue;
+    if (lines.some((l) => Math.abs(Math.sin(angDiff(a, l.a))) * r < l.W && Math.cos(angDiff(a, l.a)) > 0)) continue;
+    const gy = groundAt(x, z);
+    if (gy < SEA_LEVEL + 0.3) continue;
+    const top = upY(a) - 1.1;
+    const h = top - gy + 0.6;
+    put(B, M.plinth, new THREE.BoxGeometry(2.4, 0.8, 2.4), x, gy + 0.2, z, -a);
+    put(B, M.sand, new THREE.CylinderGeometry(0.85, 1.0, h, 8), x, gy - 0.6 + h / 2, z);
+    for (const f of [0.35, 0.7]) put(B, M.magenta, new THREE.CylinderGeometry(0.95, 0.95, 0.12, 8, 1, true), x, gy + h * f, z);
+    // a lotus capital under the deck
+    put(B, M.gold, new THREE.CylinderGeometry(2.6, 0.9, 1.2, 8), x, top - 0.6, z);
+    colliders.push({ x, z, r: 1.1 });
+  }
+  // a gateway sign over the loop every so often
+  let w = 3;
+  for (let i = 30; i < NR; i += 120) {
+    if (near(i, 0, HELIX_OUT + 4)) continue;
+    const a = (i / NR) * TAU;
+    const ca = Math.cos(a);
+    const sa = Math.sin(a);
+    const r = upR(a);
+    const y = upY(a) + 1;
+    for (const sd of [-1, 1]) put(B, M.sand, new THREE.CylinderGeometry(0.26, 0.32, 3.2, 8), ca * (r + sd * (H + RAIL / 2)), y + 1.6, sa * (r + sd * (H + RAIL / 2)));
+    put(B, M.gold, new THREE.TorusGeometry(H + RAIL / 2, 0.24, 6, 32, Math.PI), ca * r, y + 3.2, sa * r, -a);
+    put(B, M.magenta, new THREE.TorusGeometry(H + RAIL / 2 - 0.34, 0.07, 4, 32, Math.PI), ca * r, y + 3.2, sa * r, -a);
+    put(B, signMat(WORDS[w++ % WORDS.length], '#ffc94a'), new THREE.PlaneGeometry(3.6, 1.1), ca * r, y + 3.2 + H - 1.4, sa * r, -a);
+  }
+
+  for (const t of towers) {
+    // the collar round the core, a road you can drive round, open where the loop runs through
+    const top = new THREE.RingGeometry(CORE, COLLAR, 40, 1);
+    top.rotateX(-Math.PI / 2);
+    put(B, M.road, top, t.x, t.top + 0.012, t.z);
+    const under = new THREE.RingGeometry(CORE, COLLAR + RAIL, 40, 1);
+    under.rotateX(-Math.PI / 2);
+    put(B, M.under, under, t.x, t.top - 1.1, t.z);
+    const ring = new THREE.RingGeometry(COLLAR - 0.55, COLLAR - 0.45, 48, 1);
+    ring.rotateX(-Math.PI / 2);
+    put(B, M.magenta, ring, t.x, t.top + 0.03, t.z);
+    put(B, M.fascia, new THREE.CylinderGeometry(COLLAR + RAIL, COLLAR + RAIL, 1.1, 40, 1, true), t.x, t.top - 0.55, t.z);
+    // (theta here runs from +z towards +x; the loop leaves along the tangent both ways)
+    const g = (H + RAIL + 0.3) / COLLAR;
+    const th1 = -t.a;
+    for (const th of [th1, th1 + Math.PI]) {
+      put(B, M.sand, new THREE.CylinderGeometry(COLLAR + RAIL / 2, COLLAR + RAIL / 2, 1, 24, 1, true, th + g, Math.PI - 2 * g), t.x, t.top + 0.5, t.z);
+      put(B, M.cyan, new THREE.CylinderGeometry(COLLAR + RAIL / 2 + 0.03, COLLAR + RAIL / 2 + 0.03, 0.08, 24, 1, true, th + g, Math.PI - 2 * g), t.x, t.top + 1.0, t.z);
+    }
+    // the spiral: from the podium, a turn and three quarters round the tower, up to the loop
+    const n = Math.ceil((SPAN * HELIX_R) / 1.4);
+    const at = (off, dy) => (i, v) => {
+      const d = (SPAN * i) / n;
+      const ph = t.phi0 + d;
+      const rr = HELIX_R + off;
+      return v.set(t.x + Math.cos(ph) * rr, helixY(t, d) + dy, t.z + Math.sin(ph) * rr);
+    };
+    const W = HELIX_W;
+    const o = W + RAIL;
+    const startGap = (i) => (SPAN * i) / n < 0.55;
+    const endGap = (i) => (SPAN * (i + 1)) / n > SPAN - 0.42;
+    loft(B, M.road, n, at(-W, 0), at(W, 0));
+    loft(B, M.road, n, at(-(HELIX_R - PODIUM + 0.3), 0), at(-W, 0), (i) => (SPAN * (i + 1)) / n > ENTRY);
+    loft(B, M.lantern, n, at(-0.08, 0.025), at(0.08, 0.025), (i) => i % 3 === 2);
+    loft(B, M.under, n, at(-o, -0.8), at(o, -0.8));
+    for (const sd of [-1, 1]) {
+      const rail = (i) => endGap(i) || (sd < 0 && startGap(i));
+      loft(B, M.fascia, n, at(sd * o, -0.85), at(sd * o, 0), null, 6);
+      loft(B, M.fascia, n, at(sd * o, 0), at(sd * o, 1.0), rail, 6);
+      loft(B, M.sand, n, at(sd * W, 1.0), at(sd * o, 1.0), rail);
+      loft(B, M.sand, n, at(sd * W, 0), at(sd * W, 1.0), rail);
+      loft(B, sd > 0 ? M.cyan : M.magenta, n, at(sd * W, 1.01), at(sd * (W + 0.09), 1.01), rail);
+      loft(B, M.magenta, n, at(sd * (o - 0.1), -0.86), at(sd * o, -0.86));
+    }
+    // posts under its outer edge, round the first turn (the second rests on the tower)
+    for (let d = 0.9; d < TAU - 0.5; d += 0.75) {
+      const ph = t.phi0 + d;
+      const px = t.x + Math.cos(ph) * (HELIX_R + W + 0.2);
+      const pz = t.z + Math.sin(ph) * (HELIX_R + W + 0.2);
+      const gy = groundAt(px, pz);
+      const h = helixY(t, d) - 0.8 - gy + 0.5;
+      if (h < 1) continue;
+      put(B, M.sand, new THREE.CylinderGeometry(0.4, 0.48, h, 8), px, gy - 0.5 + h / 2, pz);
+      colliders.push({ x: px, z: pz, r: 0.55 });
+    }
+    // spokes from the core to the upper turn, so it doesn't float
+    for (let d = TAU + 0.6; d < SPAN - 0.3; d += 1.1) {
+      const ph = t.phi0 + d;
+      const len = HELIX_R - CORE + 0.4;
+      const mid = CORE + len / 2 - 0.2;
+      const g2 = new THREE.BoxGeometry(len, 0.7, 0.6);
+      g2.rotateY(-ph);
+      put(B, M.sand, g2, t.x + Math.cos(ph) * mid, helixY(t, d) - 1.2, t.z + Math.sin(ph) * mid);
+    }
+  }
 }

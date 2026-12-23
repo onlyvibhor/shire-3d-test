@@ -115,6 +115,16 @@ export function buildCityTraffic(scene, { lite = false, onTake, ui, movers = nul
       const cars = lite ? 2 : 4;
       for (let c = 0; c < cars; c++) jobs.push({ route, u: (c + rand() * 0.3) / cars, sky: true });
     }
+    // and a level higher, round the Sky Loop through the towers
+    const P = skyway.plan;
+    if (P?.loop) {
+      for (const dir of [1, -1]) {
+        const route = routeFrom(P.upPoints(dir), 'the sky loop');
+        route.yAt = P.upAt;
+        const cars = lite ? 1 : 2;
+        for (let c = 0; c < cars; c++) jobs.push({ route, u: (c + 0.5 + rand() * 0.2) / cars, sky: true });
+      }
+    }
   }
   for (let i = 0; i < jobs.length; i++) {
     const job = jobs[i];

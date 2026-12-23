@@ -146,7 +146,9 @@ Journal (**J**), and stamps unlock things to wear: a Jaipur safa, sunglasses, bi
 - **The Skyway:** an elevated ring road over the flower road, on sandstone portals with cusped arches, neon
   toranas and lanterns. Drive (or ride, or walk) up one of the three ramps off the boulevard (look for the
   SKYWAY sign), lap the island up there with its own traffic, and cross a bridge onto the podium of one of the
-  six Jaipur-cyberpunk towers. The railings hold; the road below carries on under the deck.
+  Jaipur-cyberpunk towers. From a podium, a spiral road climbs round the tower to the **Sky Loop**, a second
+  deck 16 m higher that runs through every tower (round a collar road at each core), with its own traffic.
+  The railings hold; the roads below carry on under the decks.
 - **The visitors' book** keeps notes on your own device. Tick "Also send it to Vibhor" to send a copy through the
   contact form endpoint; nothing is shown to other visitors.
 

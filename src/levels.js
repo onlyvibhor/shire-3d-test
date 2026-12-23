@@ -5,8 +5,9 @@
 // exactly walkY.
 import { walkY } from './world.js';
 
-// each floor: { at(x, z) -> height or null, solid: true when it's built up from the ground (a ramp,
-// a podium) rather than standing on legs (the skyway, a bridge) }
+// each floor: { at(x, z, prevY) -> height or null (a spiral, which passes over itself, gives the turn
+// nearest prevY), solid: true when it's built up from the ground (a ramp, a podium) rather than
+// standing on legs (the skyway, a bridge) }
 export const FLOORS = [];
 const STEP = 0.6;
 let hit = null;
@@ -18,7 +19,7 @@ export function levelY(x, z, prevY) {
   if (!FLOORS.length || prevY === undefined || prevY === null) return g;
   let y = g;
   for (const f of FLOORS) {
-    const fy = f.at(x, z);
+    const fy = f.at(x, z, prevY);
     if (fy === null || fy <= y || fy > prevY + STEP) continue;
     y = fy;
     hit = f;
@@ -41,7 +42,7 @@ export function blockedMove(cx, cz, nx, nz, prevY) {
   const gn = walkY(nx, nz);
   for (const f of FLOORS) {
     if (!f.solid) continue;
-    const fy = f.at(nx, nz);
+    const fy = f.at(nx, nz, prevY);
     if (fy !== null && fy > prevY + STEP && fy > gn + STEP) return true;
   }
   return false;
