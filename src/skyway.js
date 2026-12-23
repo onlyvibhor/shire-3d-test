@@ -7,6 +7,7 @@
 import * as THREE from 'three';
 import { groundAt, walkY, SEA_LEVEL } from './world.js';
 import { FLOORS, CORES } from './levels.js';
+import { art, artModel, artReady } from './cityart.js';
 import { Buckets } from './city.js';
 import { canvasTexture } from './materials.js';
 
@@ -281,6 +282,7 @@ export function planSkyway({ R2, BR, bHalf, roadHalf, streets, clear }) {
 
 // ---------- the look ----------
 
+const ID = new THREE.Matrix4();
 let MT = null;
 function mats() {
   if (MT) return MT;
@@ -355,6 +357,19 @@ function mats() {
     magenta: neon('#ff3fc8'),
     white: neon('#fff6ea'),
   };
+  if (artReady()) {
+    const two = { side: THREE.DoubleSide };
+    Object.assign(MT, {
+      road: art('road', { color: '#6d6470', envMapIntensity: 0.8, ...two }),
+      fascia: art('frieze', two),
+      sand: art('stone', { color: '#f2ab96', emissive: '#e59a86', emissiveIntensity: 0.06, ...two }),
+      plinth: art('stone', { color: '#d98c78', emissive: '#d98c78', emissiveIntensity: 0.05, ...two }),
+      lime: art('stone', { color: '#fbf3e4', ...two }),
+      podium: art('haveli', two),
+      facade: art('neon1'),
+      facade2: art('neon0'),
+    });
+  }
   return MT;
 }
 
@@ -607,7 +622,7 @@ export function buildSkyway(scene, plan, { colliders, lite = false }) {
     ];
     let ty = y;
     tiers.forEach(([r, h], ti) => {
-      put(B, M.facade, new THREE.CylinderGeometry(r, r, h, 8, 1), x, ty + h / 2, z);
+      put(B, (ti + k) % 2 && M.facade2 ? M.facade2 : M.facade, new THREE.CylinderGeometry(r, r, h, 8, 1), x, ty + h / 2, z);
       // octagon edges in neon
       for (let e = 0; e < 8; e++) {
         const th = (e / 8) * TAU;
@@ -622,6 +637,14 @@ export function buildSkyway(scene, plan, { colliders, lite = false }) {
             const ap = r * Math.cos(Math.PI / 8) + 0.45;
             const bx = x + Math.sin(th) * ap;
             const bz = z + Math.cos(th) * ap;
+            if (artReady()) {
+              const j = artModel('jharokha');
+              j.scale.setScalar(0.95);
+              j.position.set(x + Math.sin(th) * (ap - 0.45), ty + fy - 0.7, z + Math.cos(th) * (ap - 0.45));
+              j.rotation.y = th;
+              B.absorb(j, ID);
+              continue;
+            }
             put(B, M.sand, new THREE.BoxGeometry(1.8, 1.3, 0.9), bx, ty + fy, bz, th);
             put(B, M.lime, new THREE.BoxGeometry(2.0, 0.16, 1.1), bx, ty + fy - 0.7, bz, th);
             const dome = new THREE.SphereGeometry(0.62, 10, 6, 0, TAU, 0, Math.PI / 2);
@@ -639,16 +662,21 @@ export function buildSkyway(scene, plan, { colliders, lite = false }) {
     });
     // the crown: a gold chhatri on slim posts, a neon ring and a finial
     const cr = CORE - 2.4;
-    for (let e = 0; e < 8; e++) {
+    const top3 = artModel('crown');
+    if (top3) {
+      top3.scale.setScalar(cr * 1.05);
+      top3.position.set(x, ty, z);
+      B.absorb(top3, ID);
+    } else for (let e = 0; e < 8; e++) {
       const th = (e / 8) * TAU;
       put(B, M.gold, new THREE.CylinderGeometry(0.12, 0.12, 3, 6), x + Math.sin(th) * cr, ty + 1.5, z + Math.cos(th) * cr);
     }
-    put(B, M.sand, new THREE.CylinderGeometry(cr + 0.5, cr + 0.5, 0.4, 16), x, ty + 3.2, z);
-    put(B, M.gold, new THREE.SphereGeometry(cr + 0.3, 20, 10, 0, TAU, 0, Math.PI / 2), x, ty + 3.4, z);
+    if (!top3) put(B, M.sand, new THREE.CylinderGeometry(cr + 0.5, cr + 0.5, 0.4, 16), x, ty + 3.2, z);
+    if (!top3) put(B, M.gold, new THREE.SphereGeometry(cr + 0.3, 20, 10, 0, TAU, 0, Math.PI / 2), x, ty + 3.4, z);
     const ring = new THREE.TorusGeometry(cr + 0.7, 0.09, 4, 32);
     ring.rotateX(Math.PI / 2);
     put(B, accents[k % 2], ring, x, ty + 3.3, z);
-    put(B, M.gold, new THREE.ConeGeometry(0.3, 2.4, 8), x, ty + 3.4 + cr + 1.4, z);
+    if (!top3) put(B, M.gold, new THREE.ConeGeometry(0.3, 2.4, 8), x, ty + 3.4 + cr + 1.4, z);
     // a holo sign on the side facing the skyway
     const yaw = Math.atan2(Math.cos(t.a), Math.sin(t.a));
     const sy = y + tiers[0][1] + 1.4 + tiers[1][1] * 0.5;
@@ -753,7 +781,9 @@ function buildLoop(B, M, plan, colliders) {
     const ring = new THREE.RingGeometry(COLLAR - 0.55, COLLAR - 0.45, 48, 1);
     ring.rotateX(-Math.PI / 2);
     put(B, M.magenta, ring, t.x, t.top + 0.03, t.z);
-    put(B, M.fascia, new THREE.CylinderGeometry(COLLAR + RAIL, COLLAR + RAIL, 1.1, 40, 1, true), t.x, t.top - 0.55, t.z);
+    const edge = new THREE.CylinderGeometry(COLLAR + RAIL, COLLAR + RAIL, 1.1, 40, 1, true);
+    if (artReady()) for (let i = 0, uv = edge.attributes.uv; i < uv.count; i++) uv.setX(i, uv.getX(i) * 9); // the carving at its own size
+    put(B, M.fascia, edge, t.x, t.top - 0.55, t.z);
     // (theta here runs from +z towards +x; the loop leaves along the tangent both ways)
     const g = (H + RAIL + 0.3) / COLLAR;
     const th1 = -t.a;
@@ -798,9 +828,9 @@ function buildLoop(B, M, plan, colliders) {
       colliders.push({ x: px, z: pz, r: 0.55 });
     }
     // spokes from the core to the upper turn, so it doesn't float
-    for (let d = TAU + 0.6; d < SPAN - 0.3; d += 1.1) {
+    for (let d = TAU + 0.6; d < SPAN - 0.9; d += 1.1) {
       const ph = t.phi0 + d;
-      const len = HELIX_R - CORE + 0.4;
+      const len = HELIX_R + HELIX_W - CORE; // right across, under the road it carries
       const mid = CORE + len / 2 - 0.2;
       const g2 = new THREE.BoxGeometry(len, 0.7, 0.6);
       g2.rotateY(-ph);

@@ -17,6 +17,7 @@ import { makeTower } from './utopia.js';
 import { buildNeon } from './neon.js';
 import { planSkyway, buildSkyway } from './skyway.js';
 import { nightGlow, glow, canvasTexture } from './materials.js';
+import { art, artModel, artGeo, artKitMat, artReady, tileUV } from './cityart.js';
 
 const TAU = Math.PI * 2;
 const keep = (m) => ((m.userData.looked = true), m);
@@ -85,6 +86,11 @@ function curtainWall(top, bottom) {
   t.wrapS = t.wrapT = THREE.RepeatWrapping;
   return t;
 }
+// a stone of this colour: dressed blocks when the Blender art is loaded
+const stoneMat = (color, emissiveIntensity = 0) => {
+  const m = art('stone', { color, emissive: color, emissiveIntensity });
+  return m;
+};
 
 let M;
 function mats() {
@@ -110,6 +116,20 @@ function mats() {
     jaliPink: keep(nicheMat(4, 1, '#e8a08a', '#b9675a')),
     jaliSand: keep(nicheMat(4, 1, '#f2c48e', '#c98a56')),
   };
+  if (artReady()) {
+    const G = (color) => art('glass', { color, clearcoat: 1, clearcoatRoughness: 0.03, iridescence: 0.5, iridescenceIOR: 1.35, iridescenceThicknessRange: [200, 600], envMapIntensity: 1.7 }, THREE.MeshPhysicalMaterial);
+    Object.assign(M, {
+      pink: stoneMat('#f2ab96', 0.08),
+      ochre: stoneMat('#f0b070', 0.08),
+      sand: stoneMat('#f2c48e', 0.08),
+      lime: stoneMat('#fbf3e4'),
+      plinth: stoneMat('#d98c78', 0.06),
+      glass: G('#ffffff'),
+      glassRose: G('#ffc6d6'),
+      jaliPink: art('haveli'),
+      jaliSand: art('haveli', { color: '#ffe2ae' }),
+    });
+  }
   return M;
 }
 
@@ -121,12 +141,21 @@ export class Buckets {
   }
   put(mat, geo, matrix) {
     const g = (geo.index ? geo.toNonIndexed() : geo.clone());
+    if (mat.userData.tile) {
+      if (!g.attributes.normal) g.computeVertexNormals();
+      tileUV(g, geo, mat.userData.tile);
+    }
     if (matrix) g.applyMatrix4(matrix);
     for (const k of Object.keys(g.attributes)) if (!['position', 'normal', 'uv'].includes(k)) g.deleteAttribute(k);
     if (!g.attributes.uv) g.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(g.attributes.position.count * 2), 2));
     if (!g.attributes.normal) g.computeVertexNormals();
     if (!this.map.has(mat)) this.map.set(mat, []);
     this.map.get(mat).push(g);
+  }
+  // one of the Blender models, drawn instanced
+  model(name, matrix) {
+    (this.models ||= new Map()).has(name) || this.models.set(name, []);
+    this.models.get(name).push(matrix.clone());
   }
   // every mesh in a built group, at its place in the world
   absorb(group, matrix) {
@@ -135,7 +164,8 @@ export class Buckets {
     group.traverse((o) => {
       if (!o.isMesh || o.isInstancedMesh) return;
       m.multiplyMatrices(matrix, o.matrixWorld);
-      this.put(o.material, o.geometry, m);
+      if (o.userData.art) this.model(o.userData.art, m);
+      else this.put(o.material, o.geometry, m);
     });
   }
   build(scene, name) {
@@ -147,6 +177,20 @@ export class Buckets {
         mesh.castShadow = mat !== M.windows && !mat.transparent;
         mesh.receiveShadow = true;
         out.add(mesh);
+      }
+    }
+    // (in eight slices of the island, so what's behind you isn't drawn)
+    for (const [kind, list] of this.models || []) {
+      const slices = Array.from({ length: 8 }, () => []);
+      for (const m of list) slices[Math.floor(((Math.atan2(m.elements[14], m.elements[12]) + Math.PI) / TAU) * 7.999)].push(m);
+      for (const s of slices) {
+        if (!s.length) continue;
+        const im = new THREE.InstancedMesh(artGeo(kind), artKitMat(), s.length);
+        im.name = 'art-' + kind;
+        s.forEach((m, i) => im.setMatrixAt(i, m));
+        im.castShadow = im.receiveShadow = true;
+        im.computeBoundingSphere();
+        out.add(im);
       }
     }
     out.userData.noFit = true;
@@ -282,7 +326,7 @@ export function box(B, mat, w, h, d, x, y, z, frame, rotY = 0) {
 
 function glassFloors(B, m, w, d, y0, h, frame, glassMat) {
   box(B, glassMat, w, h, d, 0, y0, 0, frame);
-  for (let y = y0 + 3; y < y0 + h - 0.5; y += 3) box(B, m.windows, w + 0.06, 0.22, d + 0.06, 0, y, 0, frame);
+  if (!artReady()) for (let y = y0 + 3; y < y0 + h - 0.5; y += 3) box(B, m.windows, w + 0.06, 0.22, d + 0.06, 0, y, 0, frame);
   for (const [x, z] of [[-w / 2, -d / 2], [w / 2, -d / 2], [-w / 2, d / 2], [w / 2, d / 2]]) box(B, m.gold, 0.22, h, 0.22, x, y0, z, frame);
   box(B, m.gold, w + 0.3, 0.2, d + 0.3, 0, y0 + h, 0, frame);
 }
@@ -307,6 +351,13 @@ function haveli(B, frame, w, d, rand) {
   box(B, m.lime, w + 0.5, 0.35, d + 0.5, 0, h0 - 1.5, 0, frame);
   // jharokha balconies on the street face
   for (let x = -w / 2 + 1.6; x < w / 2 - 1; x += 2.6) {
+    const j = artModel('jharokha');
+    if (j) {
+      j.scale.setScalar(0.72);
+      j.position.set(x, 1.15, d / 2);
+      B.absorb(j, frame);
+      continue;
+    }
     box(B, m.lime, 1.3, 0.2, 0.7, x, 1.4, d / 2 + 0.35, frame);
     box(B, m.sand, 1.1, 1.2, 0.5, x, 1.6, d / 2 + 0.3, frame);
     const dome = new THREE.SphereGeometry(0.6, 10, 5, 0, TAU, 0, Math.PI / 2);

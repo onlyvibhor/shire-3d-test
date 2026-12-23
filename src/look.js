@@ -19,7 +19,9 @@ if (PINK) {
   const C = THREE.ShaderChunk;
   C.common += `
 float toonBand( float x ) {
-  return 0.34 * smoothstep( 0.0, 0.05, x ) + 0.4 * smoothstep( 0.22, 0.28, x ) + 0.26 * smoothstep( 0.62, 0.68, x );
+  // painted bands over a true falloff: carved stone keeps its modelling
+  float b = 0.34 * smoothstep( 0.0, 0.05, x ) + 0.4 * smoothstep( 0.2, 0.3, x ) + 0.26 * smoothstep( 0.6, 0.7, x );
+  return mix( x, b, 0.45 );
 }
 float toonShadow( float s ) { return smoothstep( 0.42, 0.58, s ); }
 `;
@@ -31,7 +33,7 @@ float toonShadow( float s ) { return smoothstep( 0.42, 0.58, s ); }
   // physical: a softer, smaller highlight so it reads as paint, not plastic
   C.lights_physical_pars_fragment = C.lights_physical_pars_fragment.replace(
     'reflectedLight.directSpecular += irradiance *',
-    'reflectedLight.directSpecular += 0.45 * irradiance *',
+    'reflectedLight.directSpecular += 0.8 * irradiance *',
   );
   let L = C.lights_fragment_begin;
   L = L.replace('? getShadow( directionalShadowMap[ i ]', '? toonShadow( getShadow( directionalShadowMap[ i ]')
@@ -44,13 +46,78 @@ float toonShadow( float s ) { return smoothstep( 0.42, 0.58, s ); }
 // One full-screen pass straight after the scene: dark ink lines where the depth jumps (silhouettes)
 // or folds (creases), fading out with distance, then a storybook grade (richer colour, plum shadows,
 // warm light, a soft vignette). Grass and flower fields write alpha 0 so they never get inked.
+// ambient occlusion from the depth buffer, at half size: how much of the space just in front of each
+// point is filled by something near. The ink pass smooths it and lays it into the shade.
+export class AOPass {
+  constructor(camera) {
+    this.camera = camera;
+    this.target = new THREE.WebGLRenderTarget(4, 4, { depthBuffer: false, type: THREE.UnsignedByteType });
+    this.quad = new FullScreenQuad(new THREE.ShaderMaterial({
+      uniforms: { tDepth: { value: null }, near: { value: 1 }, far: { value: 1 }, px: { value: new THREE.Vector2() }, half2: { value: new THREE.Vector2() } },
+      vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4( position.xy, 0.0, 1.0 ); }',
+      fragmentShader: `
+        uniform sampler2D tDepth; uniform float near; uniform float far; uniform vec2 px; uniform vec2 half2;
+        varying vec2 vUv;
+        vec3 P( vec2 uv ) {
+          float z = near * far / ( far - texture2D( tDepth, uv ).x * ( far - near ) );
+          return vec3( ( uv * 2.0 - 1.0 ) * half2 * z, -z );
+        }
+        void main() {
+          vec3 p = P( vUv );
+          float d = -p.z;
+          if ( d > 320.0 ) { gl_FragColor = vec4( 1.0 ); return; }
+          vec3 r = P( vUv + vec2( px.x, 0.0 ) ) - p, l = p - P( vUv - vec2( px.x, 0.0 ) );
+          vec3 u = P( vUv + vec2( 0.0, px.y ) ) - p, b = p - P( vUv - vec2( 0.0, px.y ) );
+          vec3 n = normalize( cross( abs( r.z ) < abs( l.z ) ? r : l, abs( u.z ) < abs( b.z ) ? u : b ) );
+          float R = clamp( d * 0.035, 0.5, 5.0 );
+          float rs = R / ( d * half2.y * 2.0 );
+          ivec2 c = ivec2( gl_FragCoord.xy ) & 3;
+          float ph = float( ( c.x * 4 + c.y * 7 + c.x * c.y * 3 ) & 15 ) / 16.0;
+          float occ = 0.0;
+          for ( int i = 0; i < 12; i ++ ) {
+            float k = ( float( i ) + ph ) / 12.0;
+            float a = ( float( i ) + ph ) * 2.39996;
+            vec2 o = vec2( cos( a ) * half2.y / half2.x, sin( a ) ) * rs * mix( 0.12, 1.0, k );
+            vec3 v = P( vUv + o ) - p;
+            float vv = dot( v, v );
+            occ += max( 0.0, dot( v, n ) - 0.02 * R - d * 0.0012 ) / ( sqrt( vv ) + 1e-4 ) * ( 1.0 - smoothstep( R * R * 0.6, R * R * 2.2, vv ) );
+          }
+          gl_FragColor = vec4( vec3( clamp( 1.0 - occ / 12.0 * 2.1, 0.0, 1.0 ) ), 1.0 );
+        }`,
+      depthTest: false,
+      depthWrite: false,
+    }));
+  }
+  setSize(w, h) {
+    this.target.setSize(Math.max(4, w >> 1), Math.max(4, h >> 1));
+  }
+  render(renderer, depth) {
+    const u = this.quad.material.uniforms;
+    const c = this.camera;
+    const t = Math.tan((c.fov * Math.PI) / 360) / c.zoom;
+    u.tDepth.value = depth;
+    u.near.value = c.near;
+    u.far.value = c.far;
+    u.half2.value.set(t * c.aspect, t);
+    u.px.value.set(1 / this.target.width, 1 / this.target.height);
+    renderer.setRenderTarget(this.target);
+    this.quad.render(renderer);
+  }
+}
+
 export class InkPass extends Pass {
   constructor(camera, { lite = false, scale = 1 } = {}) {
     super();
     this.camera = camera;
+    this.ao = lite ? null : new AOPass(camera);
     this.quad = new FullScreenQuad(new THREE.ShaderMaterial({
       defines: { LITE: lite ? 1 : 0 },
       uniforms: {
+        tAO: { value: null },
+        aoPx: { value: new THREE.Vector2() },
+        sunV: { value: new THREE.Vector3(0, 0, 1) },
+        sunC: { value: new THREE.Color(0, 0, 0) },
+        half2: { value: new THREE.Vector2() },
         tColor: { value: null },
         tDepth: { value: null },
         texel: { value: new THREE.Vector2() },
@@ -64,6 +131,7 @@ export class InkPass extends Pass {
       fragmentShader: `
         uniform sampler2D tColor; uniform sampler2D tDepth; uniform vec2 texel;
         uniform float near; uniform float far; uniform float night; uniform vec3 ink; uniform float strength;
+        uniform sampler2D tAO; uniform vec2 aoPx; uniform vec3 sunV; uniform vec3 sunC; uniform vec2 half2;
         varying vec2 vUv;
         float lin( float d ) { return near * far / ( far - d * ( far - near ) ); }
         float D( vec2 o ) { return lin( texture2D( tDepth, vUv + o * texel ).x ); }
@@ -88,6 +156,20 @@ export class InkPass extends Pass {
           float fade = 1.0 - smoothstep( 90.0, 260.0, d );
           float e = clamp( max( sil, crease * 0.75 ), 0.0, 1.0 ) * mask * fade * strength;
           vec3 col = c.rgb;
+          #if LITE == 0
+          // contact shade: a 4 x 4 average hides the sampling pattern; it stays off lamps and lit windows
+          float ao = 0.0;
+          for ( int i = 0; i < 4; i ++ ) for ( int j = 0; j < 4; j ++ ) ao += texture2D( tAO, vUv + ( vec2( float( i ), float( j ) ) - 1.5 ) * aoPx ).r;
+          ao = mix( 1.0, ao / 16.0, 1.0 - smoothstep( 140.0, 320.0, d ) );
+          float lum = max( col.r, max( col.g, col.b ) );
+          vec3 occ = mix( vec3( 0.30, 0.22, 0.36 ), vec3( 1.0 ), ao );
+          col *= mix( occ, vec3( 1.0 ), smoothstep( 0.9, 1.8, lum ) );
+          // air: haze that lights up towards the sun
+          vec3 ray = normalize( vec3( ( vUv * 2.0 - 1.0 ) * half2, -1.0 ) );
+          float to = max( dot( ray, sunV ), 0.0 );
+          float air = 1.0 - exp( -min( d, 900.0 ) * 0.0022 );
+          col += sunC * air * ( 0.05 + 0.5 * pow( to, 10.0 ) );
+          #endif
           // grade, in linear light before tone mapping
           float Y = dot( col, vec3( 0.2126, 0.7152, 0.0722 ) );
           col = max( mix( vec3( Y ), col, 1.1 ), 0.0 );
@@ -95,7 +177,7 @@ export class InkPass extends Pass {
           vec3 shade = mix( vec3( 0.86, 0.80, 1.06 ), vec3( 0.72, 0.74, 1.12 ), night );
           col *= mix( shade, vec3( 1.06, 1.0, 0.9 ), smoothstep( 0.15, 0.8, t ) );
           // ink: multiply toward a deep plum, never pure black
-          col = mix( col, col * 0.15 + ink * 0.04, e * 0.85 );
+          col = mix( col, col * 0.2 + ink * 0.04, e * 0.55 );
           vec2 q = vUv - 0.5;
           col *= 1.0 - 0.32 * smoothstep( 0.25, 0.85, dot( q, q ) * 2.2 );
           gl_FragColor = vec4( col, 1.0 );
@@ -106,6 +188,8 @@ export class InkPass extends Pass {
     this.scale = scale;
   }
   setSize(w, h) {
+    this.ao?.setSize(w, h);
+    if (this.ao) this.quad.material.uniforms.aoPx.value.set(1 / this.ao.target.width, 1 / this.ao.target.height);
     this.quad.material.uniforms.texel.value.set(this.scale / w, this.scale / h);
   }
   render(renderer, writeBuffer, readBuffer) {
@@ -114,6 +198,16 @@ export class InkPass extends Pass {
     u.tDepth.value = readBuffer.depthTexture;
     u.near.value = this.camera.near;
     u.far.value = this.camera.far;
+    if (this.ao) {
+      this.ao.render(renderer, readBuffer.depthTexture);
+      u.tAO.value = this.ao.target.texture;
+      u.half2.value.copy(this.ao.quad.material.uniforms.half2.value);
+      if (this.sun) {
+        u.night.value = this.sun.state.night;
+        u.sunV.value.copy(this.sun.dir).transformDirection(this.camera.matrixWorldInverse);
+        u.sunC.value.copy(this.sun.light.color).multiplyScalar(Math.min(1, this.sun.light.intensity / 3) * (1 - u.night.value));
+      }
+    }
     renderer.setRenderTarget(this.renderToScreen ? null : writeBuffer);
     this.quad.render(renderer);
   }
@@ -177,7 +271,8 @@ export function restyleSky(keys) {
     } else {
       mix('top', '#24164a', 0.45);
       mix('mid', '#3c2462', 0.45);
-      mix('fog', '#2e1f4c', 0.45);
+      mix('fog', '#4a2358', 0.5);
+      mix('hor', '#a03a86', 0.55); // the neon's glow along the horizon
     }
   }
 }

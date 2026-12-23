@@ -10,6 +10,7 @@ import { FONT, fit, fitWrap, wrap } from './type.js';
 import { makePerson, animate } from './characters.js';
 import { sfx } from './audio.js';
 import { playerPos } from './village.js';
+import { artModel } from './cityart.js';
 
 export const PINK = '#df8a6c';
 export const OCHRE = '#f7913a';
@@ -168,6 +169,12 @@ function floralTexture(bg = '#f1cf5a') {
 const chhatriParts = {};
 export function makeChhatri(s = 1, color = LIME) {
   const g = new THREE.Group();
+  const model = PINK_LOOK && artModel('chhatri'); // the Blender one, when it's loaded
+  if (model) {
+    model.scale.setScalar(s);
+    g.add(model);
+    return g;
+  }
   const mat = solid(color, { roughness: 0.75 });
   g.add(mesh(new THREE.BoxGeometry(1.5 * s, 0.14 * s, 1.5 * s), mat, 0, 0.07 * s, 0));
   for (const [x, z] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) g.add(mesh(new THREE.CylinderGeometry(0.06 * s, 0.07 * s, 0.9 * s, 8), mat, x * 0.6 * s, 0.6 * s, z * 0.6 * s));

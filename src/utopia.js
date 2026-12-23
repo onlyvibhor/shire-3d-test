@@ -8,6 +8,7 @@ import { rng } from './world.js';
 import { nicheMat, makeChhatri } from './jaipur.js';
 import { makeDome } from './props.js';
 import { mesh, glow, nightGlow } from './materials.js';
+import { art } from './cityart.js';
 
 const keep = (m) => ((m.userData.looked = true), m);
 let M;
@@ -26,6 +27,7 @@ function mats() {
     jali: keep(nicheMat(6, 2, '#f0b47a', '#c98a56')),
   };
   nightGlow(M.crystal);
+  M.jali = art('haveli', { color: '#ffe2ae' }) || M.jali;
   return M;
 }
 

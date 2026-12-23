@@ -49,6 +49,7 @@ import { createMapView } from './mapview.js';
 import { isTouch, stick, stickKeys, initTouch, goLandscape, resetStick } from './touch.js';
 import { createActivities } from './activities/index.js';
 import { applyLook, LOOK, PINK, InkPass } from './look.js';
+import { loadCityArt, loadCityEnv } from './cityart.js';
 
 // ---------- Renderer, scene, light ----------
 
@@ -137,6 +138,8 @@ composer.addPass(new OutputPass());
 await step('Setting the type', 0.02);
 await loadFonts(); // signs and labels are painted with these fonts, so they must be here first
 await step('Raising the island', 0.05);
+let cityEnv = null;
+if (PINK && !LITE) [, cityEnv] = await Promise.all([loadCityArt(renderer), loadCityEnv(renderer)]);
 const outdoor = new THREE.Group();
 outdoor.name = 'outdoor';
 scene.add(outdoor);
@@ -171,6 +174,7 @@ const updatePollen = named('pollen', () => buildPollen(outdoor));
 await step('Building the hamlets', 0.45);
 const village = buildVillage(outdoor);
 const dayNight = createDayNight({ scene, root: outdoor, sun, hemi, sky, renderer, bloom, ocean: ocean });
+if (ink) ink.sun = { dir: dayNight.state.sunDir, light: sun, state: dayNight.state };
 await step('Furnishing the rooms', 0.78);
 const rooms = buildInteriors(scene);
 for (const room of Object.values(rooms)) room.interactables.push({ kind: 'exit', label: 'Back to the island', verb: 'Exit', reach: 1.4, x: room.origin.x + room.exit.x, z: room.origin.z + room.exit.z });
@@ -1727,6 +1731,12 @@ function frame() {
     else if (Math.hypot(f.x - state.pos.x, f.z - state.pos.z) < 25) ui.toast(`<b>⛴ The ferry is in at ${docked}.</b> Walk to the end of the pier to board.`, 3500);
   }
   updateClouds(t, dayNight.state.night);
+  if (cityEnv) {
+    // the city's own reflections, by day or by neon (indoors keeps its room)
+    const want = dayNight.state.night > 0.5 ? cityEnv.night : cityEnv.day;
+    if (scene.environment === ISLAND_ENV.tex && want !== ISLAND_ENV.tex) scene.environment = want;
+    ISLAND_ENV.tex = want;
+  }
   updateRail(t);
   updateUtopia?.(t);
   city?.update(t);

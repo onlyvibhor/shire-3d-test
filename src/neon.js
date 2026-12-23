@@ -6,6 +6,7 @@
 import * as THREE from 'three';
 import { groundAt, rng } from './world.js';
 import { Buckets, box, strip } from './city.js';
+import { art, artModel, artReady } from './cityart.js';
 
 const keep = (m) => ((m.userData.looked = true), m);
 const TAU = Math.PI * 2;
@@ -104,6 +105,10 @@ function mats() {
     boards: BOARDS.map((b) => keep(new THREE.MeshBasicMaterial({ map: boardTexture(b), toneMapped: false, side: THREE.DoubleSide }))),
     lotus: keep(new THREE.MeshBasicMaterial({ color: '#ff7ad9', transparent: true, opacity: 0.55, toneMapped: false, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending })),
   };
+  if (artReady()) {
+    N.facades = [art('neon0'), art('neon1'), art('neon0', { color: '#c9d4ff' })];
+    N.road = art('road', { color: '#6d6470', envMapIntensity: 0.8 });
+  }
   return N;
 }
 
@@ -142,7 +147,8 @@ function tower(B, m, frame, w, d, H, rand, accent, boardList) {
   let cd = d;
   parts.forEach((f, k) => {
     const h = H * f;
-    const g = facadeBox(cw, h, cd, rand());
+    const du = rand();
+    const g = artReady() ? new THREE.BoxGeometry(cw, h, cd) : facadeBox(cw, h, cd, du);
     g.translate(0, y + h / 2, 0);
     B.put(fac, g, frame);
     // neon on the corners of the lowest setback, and a band at every setback's top
