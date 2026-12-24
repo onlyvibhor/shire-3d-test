@@ -1,5 +1,6 @@
-import { capRenderer } from './compat.js'; // first: Safari fixes and the phone texture limit
+import { capRenderer, TEXTURE_CAP } from './compat.js'; // first: Safari fixes and the phone texture limit
 import { repairAllNormals } from './normals.js';
+import { LOW, pixelRatio, createTextureBudget } from './gfxmem.js';
 import * as THREE from 'three';
 import { step, finishLoading, hideLoader } from './loading.js';
 import { loadFonts } from './type.js';
@@ -63,7 +64,8 @@ const LITE = new URLSearchParams(location.search).has('lite') || matchMedia('(ho
 // every frame goes through the post-processing chain, so the canvas's own antialiasing buffer would
 // only cost graphics memory; the smoothing happens on the composer's render target instead
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
-renderer.setPixelRatio(Math.min(window.devicePixelRatio, LITE ? 1.25 : 1.5));
+const FITTED = PINK && !LITE; // sharpness follows the window's size (gfxmem.js)
+renderer.setPixelRatio(FITTED ? pixelRatio(window.innerWidth, window.innerHeight) : Math.min(window.devicePixelRatio, LITE ? 1.25 : 1.5));
 capRenderer(renderer);
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.shadowMap.enabled = true;
@@ -103,7 +105,7 @@ scene.add(hemi);
 const sun = new THREE.DirectionalLight('#fff4e0', 3.3);
 const SUN_DIR = new THREE.Vector3(0.55, 0.62, 0.35).normalize();
 sun.castShadow = true;
-sun.shadow.mapSize.setScalar(LITE ? 1024 : 2048);
+sun.shadow.mapSize.setScalar(LITE || (PINK && LOW) ? 1024 : 2048);
 sun.shadow.bias = -0.0003;
 sun.shadow.normalBias = 0.05;
 scene.add(sun, sun.target);
@@ -124,11 +126,19 @@ const composer = new EffectComposer(
   renderer,
   new THREE.WebGLRenderTarget(Math.round(window.innerWidth * PR), Math.round(window.innerHeight * PR), {
     type: THREE.HalfFloatType,
-    samples: PR > 1.2 ? 2 : 4,
+    samples: FITTED ? (LOW ? 0 : 2) : PR > 1.2 ? 2 : 4,
     // the illustrated look reads depth for its ink lines
     depthTexture: PINK ? new THREE.DepthTexture(1, 1, THREE.FloatType) : null,
   }),
 );
+if (PINK) {
+  // the island is always drawn into the second buffer (ink and output swap them once each); the first
+  // only ever takes flat full-screen passes, so it needs neither antialiasing nor depth
+  composer.renderTarget1.samples = 0;
+  composer.renderTarget1.depthBuffer = false;
+  composer.renderTarget1.depthTexture?.dispose();
+  composer.renderTarget1.depthTexture = null;
+}
 composer.addPass(new RenderPass(scene, camera));
 const ink = PINK ? new InkPass(camera, { lite: LITE, scale: Math.max(1, PR * 0.75) }) : null;
 if (ink) composer.addPass(ink);
@@ -361,6 +371,7 @@ const gallery = buildGallery(outdoor, { colliders, lamps: lampSpots, clickables:
 const city = PINK ? named('city', () => buildCity(outdoor, colliders, trees, { lite: LITE })) : null;
 // (Pink City island) the work out in the new city: boulevard screens, result totems, career boards
 // (Pink City island) small detailed things far off aren't drawn
+const textureBudget = PINK && !LITE ? createTextureBudget(scene, { cap: TEXTURE_CAP }) : null;
 const farCull = PINK ? createFarCull(outdoor) : null;
 // (Pink City island) the career in order: nine gates round the boulevard, one per chapter
 const storyRoad = city ? named('storyroad', () => buildStoryRoad(outdoor, { colliders, interactables: village.interactables, clickables: village.clickables, streets: city.streets, sky: city.skyway?.plan })) : null;
@@ -856,6 +867,13 @@ function resize() {
   const h = window.innerHeight;
   camera.aspect = w / h;
   camera.updateProjectionMatrix();
+  if (FITTED) {
+    const pr = pixelRatio(w, h);
+    if (Math.abs(pr - renderer.getPixelRatio()) > 0.01) {
+      renderer.setPixelRatio(pr);
+      composer.setPixelRatio(pr);
+    }
+  }
   renderer.setSize(w, h);
   composer.setSize(w, h);
 }
@@ -1860,6 +1878,7 @@ function frame() {
     fitDone();
   }
   composer.render();
+  textureBudget?.update(t);
   acts?.afterRender();
   requestAnimationFrame(frame);
 }
@@ -1937,4 +1956,4 @@ await fitted;
 hideLoader();
 ui.ready();
 
-window.__shire = { storyRoad, lookStats, LOOK, acts, places: PLACES, Walker, useFromAfar, act, pathfind: { buildGrid, findPath }, sitDown, elapsed: () => elapsed, keys, nav, mapView, goTo, distToPath, PATHS, fit: () => fitResult, hidden, colliders, gallery, quest, story, ride, audioDebug, state, setMode, travelTo, ui, renderer, scene, dayNight, village, rooms, coast, enterRoom, exitRoom, walkY, groundAt, THREE, city, cityWork, farCull, quarters, cityTraffic: () => cityTraffic };
+window.__shire = { textureBudget, composer, storyRoad, lookStats, LOOK, acts, places: PLACES, Walker, useFromAfar, act, pathfind: { buildGrid, findPath }, sitDown, elapsed: () => elapsed, keys, nav, mapView, goTo, distToPath, PATHS, fit: () => fitResult, hidden, colliders, gallery, quest, story, ride, audioDebug, state, setMode, travelTo, ui, renderer, scene, dayNight, village, rooms, coast, enterRoom, exitRoom, walkY, groundAt, THREE, city, cityWork, farCull, quarters, cityTraffic: () => cityTraffic };

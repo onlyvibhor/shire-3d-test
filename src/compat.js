@@ -8,6 +8,8 @@
 //    as it arrives (and the full-size original let go), and the renderer is told the same limit so
 //    anything painted in code is shrunk on its way to the GPU too.
 import * as THREE from 'three';
+import { PINK } from './lookmode.js';
+import { LOW, contextLost } from './gfxmem.js';
 
 if (typeof CanvasRenderingContext2D !== 'undefined' && !CanvasRenderingContext2D.prototype.roundRect) {
   CanvasRenderingContext2D.prototype.roundRect = function roundRect(x, y, w, h, r = 0) {
@@ -26,7 +28,16 @@ const touch = typeof matchMedia !== 'undefined' && (matchMedia('(hover: none)').
 const shortSide = typeof screen !== 'undefined' ? Math.min(screen.width, screen.height) : 1000;
 // phones get 768 px textures, tablets 1024, desktops 1280 (enough for a billboard filling the view;
 // ?fulltex lifts it)
-export const TEXTURE_CAP = new URLSearchParams(location.search).has('fulltex') ? Infinity : touch ? (shortSide < 600 ? 768 : 1024) : 1280;
+export const TEXTURE_CAP = new URLSearchParams(location.search).has('fulltex') ? Infinity : touch ? (shortSide < 600 ? 768 : 1024) : PINK ? (LOW ? 640 : 1024) : 1280;
+
+// (Pink City) signs and boards are painted once and then copied to the graphics card. Browsers like to
+// keep the painting itself on the card as well, which doubles the bill, so ask for ordinary memory
+if (PINK && !touch && typeof HTMLCanvasElement !== 'undefined') {
+  const get = HTMLCanvasElement.prototype.getContext;
+  HTMLCanvasElement.prototype.getContext = function getContext(type, opts) {
+    return get.call(this, type, type === '2d' ? { willReadFrequently: true, ...opts } : opts);
+  };
+}
 
 function shrink(texture) {
   const im = texture.image;
@@ -63,6 +74,7 @@ export function capRenderer(renderer) {
   if (TEXTURE_CAP !== Infinity) renderer.capabilities.maxTextureSize = Math.min(renderer.capabilities.maxTextureSize, TEXTURE_CAP);
   renderer.domElement.addEventListener('webglcontextlost', (e) => {
     e.preventDefault();
+    if (PINK && !touch) return contextLost();
     window.__shireFail?.('The phone ran short of graphics memory and paused the island.');
   });
 }
