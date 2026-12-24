@@ -1175,7 +1175,13 @@ def thin(m, ratio):
         v2, g2 = fs.simplify(v, g, target_count=want, agg=5)
         if not len(g2):
             continue
-        _, near = cKDTree(m['v'][u]).query(v2)
+        # nearest on the same side of the cloth: thin layers have an inside a few millimetres away
+        fn = np.cross(v2[g2[:, 1]] - v2[g2[:, 0]], v2[g2[:, 2]] - v2[g2[:, 0]])
+        vn = np.zeros((len(v2), 3))
+        for i in range(3):
+            np.add.at(vn, g2[:, i], fn)
+        vn /= np.maximum(np.linalg.norm(vn, axis=1), 1e-12)[:, None]
+        _, near = cKDTree(np.hstack([m['v'][u], m['n'][u] * 0.03])).query(np.hstack([v2, vn * 0.03]))
         vs.append(np.asarray(v2, F)); fs_.append(np.asarray(g2, np.int32) + base); src.append(u[near])
         base += len(v2)
     k = np.concatenate(src)
