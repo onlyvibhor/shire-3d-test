@@ -496,7 +496,7 @@ export function buildSkyway(scene, plan, { colliders, lite = false }) {
       colliders.push({ x, z, r: 0.75 });
     }
     // the beam and the arch, across the road below
-    put(B, M.sand, new THREE.BoxGeometry(2 * COL + 1.6, 0.8, 1.2), ca * r, top - 0.4, sa * r, -a);
+    put(B, M.sand, new THREE.BoxGeometry(2 * COL + 1.6, 0.8, 1.2), ca * r, top - 0.43, sa * r, -a);
     const arch = new THREE.TorusGeometry(COL - 0.35, 0.24, 6, 30, Math.PI);
     put(B, M.gold, arch, ca * r, top - 0.8 - (COL - 0.35), sa * r, -a);
     const glowArch = new THREE.TorusGeometry(COL - 0.75, 0.06, 4, 30, Math.PI);
@@ -598,7 +598,8 @@ export function buildSkyway(scene, plan, { colliders, lite = false }) {
     for (let j = 0; j < 8; j++) lo = Math.min(lo, groundAt(x + Math.cos((j / 8) * TAU) * PODIUM, z + Math.sin((j / 8) * TAU) * PODIUM));
     // the podium, a drum of carved arches; a road round its top
     const ph = y - lo + 1.2;
-    put(B, M.podium, new THREE.CylinderGeometry(PODIUM, PODIUM + 0.35, ph, 32, 1), x, lo - 1.2 + ph / 2, z);
+    // (open at the top: a lid would lie in exactly the same plane as the road and flicker through it)
+    put(B, M.podium, new THREE.CylinderGeometry(PODIUM, PODIUM + 0.35, ph, 32, 1, true), x, lo - 1.2 + ph / 2, z);
     const top = new THREE.RingGeometry(CORE, PODIUM, 40, 1);
     top.rotateX(-Math.PI / 2);
     put(B, M.road, top, x, y, z);

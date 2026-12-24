@@ -35,6 +35,11 @@ float toonShadow( float s ) { return smoothstep( 0.42, 0.58, s ); }
     'reflectedLight.directSpecular += irradiance *',
     'reflectedLight.directSpecular += 0.8 * irradiance *',
   );
+  // no mirror-sharp varnish: the sun's reflection in it is a single pixel hundreds of times brighter than
+  // white, there one frame and gone the next, and the glow turns each into a flash
+  C.lights_physical_fragment = C.lights_physical_fragment
+    .replace('material.roughness = max( roughnessFactor, 0.0525 )', 'material.roughness = max( roughnessFactor, 0.14 )')
+    .replace('material.clearcoatRoughness = max( material.clearcoatRoughness, 0.0525 )', 'material.clearcoatRoughness = max( material.clearcoatRoughness, 0.2 )');
   let L = C.lights_fragment_begin;
   L = L.replace('? getShadow( directionalShadowMap[ i ]', '? toonShadow( getShadow( directionalShadowMap[ i ]')
     .replace('vDirectionalShadowCoord[ i ] ) : 1.0;', 'vDirectionalShadowCoord[ i ] ) ) : 1.0;')
@@ -68,7 +73,8 @@ export class AOPass {
           if ( d > 320.0 ) { gl_FragColor = vec4( 1.0 ); return; }
           vec3 r = P( vUv + vec2( px.x, 0.0 ) ) - p, l = p - P( vUv - vec2( px.x, 0.0 ) );
           vec3 u = P( vUv + vec2( 0.0, px.y ) ) - p, b = p - P( vUv - vec2( 0.0, px.y ) );
-          vec3 n = normalize( cross( abs( r.z ) < abs( l.z ) ? r : l, abs( u.z ) < abs( b.z ) ? u : b ) );
+          vec3 n = cross( abs( r.z ) < abs( l.z ) ? r : l, abs( u.z ) < abs( b.z ) ? u : b );
+          n /= max( length( n ), 1e-12 );
           float R = clamp( d * 0.035, 0.5, 5.0 );
           float rs = R / ( d * half2.y * 2.0 );
           ivec2 c = ivec2( gl_FragCoord.xy ) & 3;
@@ -136,8 +142,22 @@ export class InkPass extends Pass {
         float lin( float d ) { return near * far / ( far - d * ( far - near ) ); }
         float D( vec2 o ) { return lin( texture2D( tDepth, vUv + o * texel ).x ); }
         float A( vec2 o ) { return texture2D( tColor, vUv + o * texel ).a; }
+        // one broken or blinding pixel must never reach the glow, which would spread it over the screen.
+        // (tested on the bits: graphics drivers may optimise isnan() away)
+        bool broken( vec3 v ) {
+          uvec3 b = floatBitsToUint( v ) & 0x7f800000u;
+          return b.x == 0x7f800000u || b.y == 0x7f800000u || b.z == 0x7f800000u;
+        }
+        vec4 clean( vec2 o ) {
+          vec4 s = texture2D( tColor, vUv + o * texel );
+          return broken( s.rgb ) || broken( s.aaa ) ? vec4( 0.0, 0.0, 0.0, -1.0 ) : s;
+        }
         void main() {
-          vec4 c = texture2D( tColor, vUv );
+          vec4 c = clean( vec2( 0.0 ) );
+          if ( c.a < 0.0 ) c = clean( vec2( 2.0, 0.0 ) );
+          if ( c.a < 0.0 ) c = clean( vec2( 0.0, -2.0 ) );
+          c = max( c, 0.0 );
+          c.rgb *= min( 1.0, 4.0 / max( max( c.r, max( c.g, c.b ) ), 1e-4 ) );
           float d = D( vec2( 0.0 ) );
           float l = D( vec2( -1.0, 0.0 ) ), r = D( vec2( 1.0, 0.0 ) ), u = D( vec2( 0.0, 1.0 ) ), b = D( vec2( 0.0, -1.0 ) );
           // silhouette: a nearer neighbour well in front (the line sits on the far side, one pixel wide)
@@ -790,4 +810,22 @@ function addChhatris(root, paths, colliders, walkY) {
   // a round collider just inside the plinth's corners: walkers steer round it too
   for (const s of spots) colliders.push({ x: s.x, z: s.z, r: 2.0 });
   return spots.length;
+}
+
+// Pictures lie a few millimetres in front of their frames, lit panes in front of gold bands, dressing
+// on the grass. From far off that's less than the depth buffer can tell apart, and the two flicker
+// through each other. So the backing always loses: it's drawn a hair further away than it is.
+const BACKING = new Set(['302b3b', '221c3c', 'efbb80', 'f2c24e', 'f1d6b8', 'f2c48e', 'f8f0e0', 'fbf3e4']);
+export function settleLayers(root, terrain) {
+  const back = (m, factor, units) => {
+    if (m.polygonOffset || m.transparent) return;
+    m.polygonOffset = true;
+    m.polygonOffsetFactor = factor;
+    m.polygonOffsetUnits = units;
+  };
+  if (terrain) for (const m of [].concat(terrain.material)) back(m, 1, 6);
+  root.traverse((o) => {
+    if (!o.isMesh || o.isSkinnedMesh || o.userData.dynamic) return;
+    for (const m of [].concat(o.material)) if (!m.map && m.color && BACKING.has(m.color.getHexString())) back(m, 0.5, 4);
+  });
 }

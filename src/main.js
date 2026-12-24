@@ -51,7 +51,7 @@ import { buildGrid, findPath } from './pathfind.js';
 import { createMapView } from './mapview.js';
 import { isTouch, stick, stickKeys, initTouch, goLandscape, resetStick } from './touch.js';
 import { createActivities } from './activities/index.js';
-import { applyLook, LOOK, PINK, InkPass } from './look.js';
+import { applyLook, settleLayers, LOOK, PINK, InkPass } from './look.js';
 import { loadCityArt, loadCityEnv } from './cityart.js';
 import { loadRides } from './ridemodels.js';
 import { loadPeople } from './people.js';
@@ -1294,12 +1294,44 @@ function updateCamera(dt, t) {
 
   const far = state.mode === 'walk' ? 620 : 950;
   const near = state.mode === 'walk' ? 170 : 320;
-  if (state.indoor) return;
+  if (state.indoor) {
+    if (camera.near !== 0.2) {
+      camera.near = 0.2;
+      camera.updateProjectionMatrix();
+    }
+    return;
+  }
   scene.fog.far = THREE.MathUtils.lerp(scene.fog.far, far, 1 - Math.exp(-dt * 2));
   scene.fog.near = THREE.MathUtils.lerp(scene.fog.near, near, 1 - Math.exp(-dt * 2));
   const focus = state.mode === 'walk' ? state.pos : camLook;
-  sun.target.position.copy(focus);
-  sun.position.copy(focus).addScaledVector(dayNight.state.sunDir, 200);
+  sun.target.position.copy(PINK ? steadyShadow(focus) : focus);
+  sun.position.copy(sun.target.position).addScaledVector(dayNight.state.sunDir, 200);
+  if (PINK) {
+    // nothing is close to the lens outdoors: starting the depth range further out keeps thin strips laid
+    // on walls and decks from flickering through each other in the distance
+    const gap = state.mode === 'walk' ? camera.position.distanceTo(state.pos) : 60;
+    const n = gap > 40 ? 2 : gap > 2.6 ? 0.35 : 0.2;
+    if (camera.near !== n) {
+      camera.near = n;
+      camera.updateProjectionMatrix();
+    }
+  }
+}
+
+// (Pink City) the shadow map follows you in whole steps of its own pixels, so shadow edges stay put
+// instead of crawling and flickering as you move
+const shadowM = new THREE.Matrix4();
+const shadowInv = new THREE.Matrix4();
+const shadowP = new THREE.Vector3();
+const ORIGIN = new THREE.Vector3();
+function steadyShadow(focus) {
+  shadowM.lookAt(dayNight.state.sunDir, ORIGIN, sun.up);
+  shadowInv.copy(shadowM).invert();
+  const px = (sun.shadow.camera.right * 2) / sun.shadow.mapSize.x;
+  shadowP.copy(focus).applyMatrix4(shadowInv);
+  shadowP.x = Math.round(shadowP.x / px) * px;
+  shadowP.y = Math.round(shadowP.y / px) * px;
+  return shadowP.applyMatrix4(shadowM);
 }
 
 // ---------- Proximity: departments, projects, stones, trophies, chatter ----------
@@ -1941,6 +1973,7 @@ function reachChapter(k, first, all) {
 // the Pink City look (?look=pink): recolour and soften everything now that it's all built
 outdoor.updateMatrixWorld(true);
 const lookStats = applyLook({ root: outdoor, renderer, sun, hemi, colliders, terrain, LITE, paths: PATHS, walkY, ocean });
+if (PINK) settleLayers(outdoor, terrain);
 // the activities (and the look's bunting) brought new props: walkers and riders route round them too
 setSolids(colliders);
 const fitSnap = snapshotMatrices(outdoor);

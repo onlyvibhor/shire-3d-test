@@ -75,7 +75,8 @@ PEOPLE_MAT.onBeforeCompile = (sh) => {
         float k = vSurf.y * ( 1.0 - smoothstep( 0.7, 1.9, far ) );
         if ( k > 0.01 ) {
           vec2 w = vec2( sin( q.y + q.x + q.z ), sin( q.y - q.x - q.z ) );
-          normal = normalize( normal + vec3( w, 0.0 ) * 0.085 * k );
+          normal += vec3( w, 0.0 ) * 0.085 * k;
+          normal /= max( length( normal ), 1e-4 );
           diffuseColor.rgb *= 1.0 + 0.05 * k * ( w.x * w.y );
         }
       }`,

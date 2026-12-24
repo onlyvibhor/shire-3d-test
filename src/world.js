@@ -1224,7 +1224,7 @@ export function buildOcean(scene) {
         g += vec2(cos((p.x - p.y) * 0.9 - t * 2.7)) * 0.04;
         vec3 n = normalize(vec3(-g.x, 1.0, -g.y));
         vec3 v = normalize(cameraPosition - vW);
-        float fres = pow(1.0 - max(dot(n, v), 0.0), 3.0);
+        float fres = pow(clamp(1.0 - dot(n, v), 0.0, 1.0), 3.0);
         float r = length(p);
         float R = coastR(atan(p.y, p.x));
         float shore = 1.0 - smoothstep(R - 4.0, R + 34.0, r);
