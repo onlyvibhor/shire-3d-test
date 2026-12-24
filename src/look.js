@@ -111,6 +111,8 @@ export class AOPass {
   }
 }
 
+const WHITE = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1);
+WHITE.needsUpdate = true;
 export class InkPass extends Pass {
   constructor(camera, { lite = false, scale = 1 } = {}) {
     super();
@@ -220,7 +222,7 @@ export class InkPass extends Pass {
     u.far.value = this.camera.far;
     if (this.ao) {
       this.ao.render(renderer, readBuffer.depthTexture);
-      u.tAO.value = this.ao.target.texture;
+      u.tAO.value = this.noShade ? WHITE : this.ao.target.texture;
       u.half2.value.copy(this.ao.quad.material.uniforms.half2.value);
       if (this.sun) {
         u.night.value = this.indoors ? 0 : this.sun.state.night; // (rooms keep their own light at any hour)
@@ -707,6 +709,7 @@ function restyleNature(root, ocean) {
       trees += o.count;
     }
     if (o.name === 'mountain' && o.geometry.type === 'ConeGeometry') {
+      o.receiveShadow = false; // (far slopes only catch streaks of their own shadow)
       const { radius: r, height: h } = o.geometry.parameters;
       const pts = [];
       for (let i = 0; i <= 14; i++) {

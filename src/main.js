@@ -1318,20 +1318,12 @@ function updateCamera(dt, t) {
   }
 }
 
-// (Pink City) the shadow map follows you in whole steps of its own pixels, so shadow edges stay put
-// instead of crawling and flickering as you move
-const shadowM = new THREE.Matrix4();
-const shadowInv = new THREE.Matrix4();
-const shadowP = new THREE.Vector3();
-const ORIGIN = new THREE.Vector3();
+// (Pink City) the shadow map stays put while you walk about and moves on in strides, so shadow edges
+// don't crawl and flicker with every step you take
+const shadowAt = new THREE.Vector3(Infinity, 0, 0);
 function steadyShadow(focus) {
-  shadowM.lookAt(dayNight.state.sunDir, ORIGIN, sun.up);
-  shadowInv.copy(shadowM).invert();
-  const px = (sun.shadow.camera.right * 2) / sun.shadow.mapSize.x;
-  shadowP.copy(focus).applyMatrix4(shadowInv);
-  shadowP.x = Math.round(shadowP.x / px) * px;
-  shadowP.y = Math.round(shadowP.y / px) * px;
-  return shadowP.applyMatrix4(shadowM);
+  if (Math.abs(focus.x - shadowAt.x) > 6 || Math.abs(focus.z - shadowAt.z) > 6 || Math.abs(focus.y - shadowAt.y) > 4) shadowAt.copy(focus);
+  return shadowAt;
 }
 
 // ---------- Proximity: departments, projects, stones, trophies, chatter ----------
@@ -1841,7 +1833,7 @@ function frame() {
   movePlayer(dt, rawDt);
   village.update(t, dt);
   village.creatures.update(t, dt, { state, player, ui, npcs: village.npcs, respawn: () => travelTo('hq') });
-  farCull?.update(t, camera, state.mode === 'walk' ? 1 : 3);
+  if (!state.noTidy) farCull?.update(t, camera, state.mode === 'walk' ? 1 : 3);
   grassWind.uTime.value = t;
   lavWind.uTime.value = t;
   flowerWind.uTime.value = t;
@@ -1875,7 +1867,7 @@ function frame() {
   updateRail(t);
   updateUtopia?.(t);
   city?.update(t);
-  quarters?.update(t, { renderer, scene, pos: state.pos, state, player, live: !LITE && !state.indoor });
+  quarters?.update(t, { renderer, scene, pos: state.pos, state, player, live: !LITE && !state.indoor && !state.noCinema });
   cityTraffic?.update(t, dt, state, ride.active);
   if (storyRoad) {
     const s = storyRoad.update(t, dt, { pos: state.pos, on: !state.indoor && state.mode === 'walk', fx: acts?.A.fx, onReach: reachChapter });
@@ -1910,7 +1902,7 @@ function frame() {
     fitDone();
   }
   composer.render();
-  textureBudget?.update(t);
+  if (!state.noTidy) textureBudget?.update(t);
   acts?.afterRender();
   requestAnimationFrame(frame);
 }
@@ -1990,3 +1982,13 @@ hideLoader();
 ui.ready();
 
 window.__shire = { textureBudget, composer, storyRoad, lookStats, LOOK, acts, places: PLACES, Walker, useFromAfar, act, pathfind: { buildGrid, findPath }, sitDown, elapsed: () => elapsed, keys, nav, mapView, goTo, distToPath, PATHS, fit: () => fitResult, hidden, colliders, gallery, quest, story, ride, audioDebug, state, setMode, travelTo, ui, renderer, scene, dayNight, village, rooms, coast, enterRoom, exitRoom, walkY, groundAt, THREE, city, cityWork, farCull, quarters, cityTraffic: () => cityTraffic };
+
+if (PINK && !LITE) {
+  const q = new URLSearchParams(location.search);
+  if (q.has('check') || q.has('off')) {
+    const { createFlickerCheck } = await import('./flickercheck.js');
+    const check = (window.__shire.check = createFlickerCheck({ renderer, scene, composer, camera, sun, ink, bloom, state, dayNight }));
+    if (q.get('off')) check.turnOff(q.get('off').split(','));
+    if (q.has('check')) check.panel();
+  }
+}
