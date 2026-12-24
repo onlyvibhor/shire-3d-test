@@ -1,11 +1,12 @@
-"""Rebuild the exported island as a Blender scene and save it."""
-import os
+"""python build_scene.py [room]: rebuild the exported island (or one room) as a Blender scene and save it."""
+import os, sys
+ROOM = sys.argv[1] if len(sys.argv) > 1 else ''
 HERE = os.path.dirname(os.path.abspath(__file__))
 WORK = os.path.join(HERE, 'work') + '/'
 PUB = os.path.abspath(os.path.join(HERE, '../../public'))
 import bpy, json, numpy as np, os, time, math
 from mathutils import Matrix
-D=WORK+'scene/'
+D=WORK+('scene-'+ROOM if ROOM else 'scene')+'/'
 t0=time.time()
 sc=json.load(open(D+'scene.json'))
 class DD(dict):
@@ -73,6 +74,8 @@ def material(i,m):
                 k=N('ShaderNodeMath'); k.operation='MULTIPLY'; k.inputs[1].default_value=op; L(mp.outputs[1],k.inputs[0]); L(k.outputs[0],x.inputs[0])
             else: x.inputs[0].default_value=op
             L(t.outputs[0],x.inputs[1]); L(sh,x.inputs[2]); sh=x.outputs[0]
+        if m['one'] and m['t']=='MeshBasicMaterial' and m['map']:  # a sign is only there from its front
+            t=N('ShaderNodeBsdfTransparent'); x=N('ShaderNodeMixShader'); bf=N('ShaderNodeNewGeometry'); L(bf.outputs['Backfacing'],x.inputs[0]); L(sh,x.inputs[1]); L(t.outputs[0],x.inputs[2]); sh=x.outputs[0]
         L(sh,out.inputs[0])
     if m['t']=='MeshBasicMaterial':
         if m['add']: return None
@@ -130,7 +133,7 @@ def material(i,m):
     elif bump:
         n=N('ShaderNodeBump'); n.inputs['Strength'].default_value=bump[2]; n.inputs['Distance'].default_value=bump[1]; L(bump[0],n.inputs['Height']); L(n.outputs[0],b.inputs['Normal'])
     if m['em'] and max(m['em'])>0 and (m['emI'] or 0)>0:
-        night=m.get('base') is not None; k=m['base'] if night else m['emI']
+        night=m.get('base') is not None; k=m['base'] if night else m['emI']*(.22 if ROOM and m['emMap'] and 'buti' in str(m['emMap']) else 1)
         self_lit=not night and not m['emMap'] and k<=.45  # only there to warm the game's shade: real bounce does that here
         if not self_lit:
             if m['emMap'] and (t:=tex(m['emMap'])): L(mul(t.outputs[0],m['em']) if m['em']!=[1,1,1] else t.outputs[0],b.inputs['Emission Color'])
@@ -210,5 +213,5 @@ for o in sc['objs']:
     else: ob=bpy.data.objects.new(o['n'],me)
     S.collection.objects.link(ob); ob.matrix_world=W; cnt+=1
 print('objects',cnt,round(time.time()-t0),flush=True)
-bpy.ops.wm.save_as_mainfile(filepath=WORK+'city.blend')
+bpy.ops.wm.save_as_mainfile(filepath=WORK+(ROOM or 'city')+'.blend')
 print('saved',round(time.time()-t0))

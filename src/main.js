@@ -52,6 +52,8 @@ import { isTouch, stick, stickKeys, initTouch, goLandscape, resetStick } from '.
 import { createActivities } from './activities/index.js';
 import { applyLook, LOOK, PINK, InkPass } from './look.js';
 import { loadCityArt, loadCityEnv } from './cityart.js';
+import { loadRides } from './ridemodels.js';
+import { loadPeople } from './people.js';
 
 // ---------- Renderer, scene, light ----------
 
@@ -141,7 +143,7 @@ await step('Setting the type', 0.02);
 await loadFonts(); // signs and labels are painted with these fonts, so they must be here first
 await step('Raising the island', 0.05);
 let cityEnv = null;
-if (PINK && !LITE) [, cityEnv] = await Promise.all([loadCityArt(renderer), loadCityEnv(renderer)]);
+if (PINK && !LITE) [, cityEnv] = await Promise.all([loadCityArt(renderer), loadCityEnv(renderer), loadRides(renderer), loadPeople()]);
 const outdoor = new THREE.Group();
 outdoor.name = 'outdoor';
 scene.add(outdoor);

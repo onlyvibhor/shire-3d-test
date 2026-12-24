@@ -2,6 +2,7 @@
 // designs. Each one carries what the rider pose needs (userData.mount: where the hips, hands and
 // feet go) and spins its wheels with the distance travelled (userData.spin).
 import * as THREE from 'three';
+import { rideModel } from './ridemodels.js';
 
 const keep = (m) => ((m.userData.looked = true), m);
 const std = (color, extra = {}) => keep(new THREE.MeshStandardMaterial({ color, roughness: 0.55, ...extra }));
@@ -31,6 +32,8 @@ function wheel(r, w, tyre, hub, spokes = 6) {
 // A two-seat open roadster: a rounded rose-pink body with a cream belt line, gold trim, a glass
 // windscreen, round lamps and a little chhatri-shaped bonnet ornament.
 export function makeCar(color = '#e88a9a') {
+  const made = rideModel('car', color);
+  if (made) return made;
   const g = new THREE.Group();
   g.name = 'car';
   const paint = phys(color, { metalness: 0.35 });
@@ -107,6 +110,8 @@ export function makeCar(color = '#e88a9a') {
 
 // A café-racer motorcycle: teal tank with a gold stripe, cream seat, round headlamp, swept exhaust.
 export function makeMotorbike(color = '#2aa39a') {
+  const made = rideModel('moto', color);
+  if (made) return made;
   const g = new THREE.Group();
   g.name = 'motorbike';
   const paint = phys(color, { metalness: 0.4 });

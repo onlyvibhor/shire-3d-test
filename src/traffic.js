@@ -236,7 +236,7 @@ export function buildTraffic(scene, ctx) {
     const pair = kind === 'collab' ? 2 : 1;
     const off = r();
     for (let m = 0; m < pair; m++) {
-      const p = makePerson({ seed: r(), accent: (m ? b : a).color, top: m ? undefined : a.color });
+      const p = makePerson({ seed: r(), noBag: true, accent: (m ? b : a).color, top: m ? undefined : a.color });
       if (kind === 'brief') giveProp(p, 'parcel', '#f4efe2');
       else if (kind === 'approval') giveProp(p, 'phone');
       const lane = (m ? 0.7 : -0.7) + (kind === 'approval' ? 0.5 : 0);

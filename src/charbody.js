@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { repairNormals } from './normals.js';
+import { peopleReady, KEEP, modelPose, assemble } from './people.js';
 
 // People, ~1.8 units tall. Every body part and garment is a "loft": a stack of elliptical rings
 // joined into one smooth surface, so torsos, limbs, collars, lapels, skirts and shoes have real
@@ -286,7 +287,11 @@ export function makePerson(opts = {}) {
   const sex = fem ? 'f' : 'm';
   const K = sex + style; // cache key prefix for shapes that differ by build and style
   const rig = new Rig();
-  const add = (bone, key, make, color, x, y, z, o) => rig.add(bone, C(key, make), color, x, y, z, o);
+  // (with the sculpted people loaded, only the things worn on top still come from here)
+  const sculpt = peopleReady();
+  const add = (bone, key, make, color, x, y, z, o) => {
+    if (!sculpt || KEEP.has(key)) rig.add(bone, C(key, make), color, x, y, z, o);
+  };
 
   // ----- bones -----
   const root = new THREE.Group();
@@ -783,7 +788,13 @@ export function makePerson(opts = {}) {
     add(armL.elbow, 'watch', () => new THREE.TorusGeometry(0.034, 0.008, 6, 16), opts.watch ? '#1a1a1a' : '#c9a23a', 0, -0.225, 0, { r: [Math.PI / 2, 0, 0], s: [1, 1.1, 1], rough: R.metal });
     add(armL.elbow, 'watchface', () => new THREE.CylinderGeometry(0.014, 0.014, 0.006, 14), '#e5e7eb', -0.033, -0.225, 0.0, { r: [0, 0, Math.PI / 2], rough: R.eye });
   }
-  rig.build(root);
+  const bones = { hips, spine, chest, neck, head, armL, armR, legL, legR, skirtF, skirtB };
+  if (sculpt) {
+    const rest = modelPose(bones);
+    root.updateMatrixWorld(true);
+    assemble(root, bones, rig.parts, { style, sex, sleeves, seed, skin, hair, top, outer: outer || top, pants, shoes, accent, hairStyle, beard, hat: acc === 'cap' && !fem ? 'cap' : acc === 'beanie' ? 'beanie' : null });
+    rest();
+  } else rig.build(root);
 
   const scale = opts.scale ?? (fem ? 0.94 : 0.98) + ((seed * 17) % 1) * 0.08;
   root.scale.setScalar(scale);

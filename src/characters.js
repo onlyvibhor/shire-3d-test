@@ -165,6 +165,12 @@ function settle(p, action) {
   // seated, the front of a long garment gathers on the lap instead of reaching past the knees
   p.parts.skirtF.scale.y = THREE.MathUtils.clamp(1 + (fwd + 0.7) * 0.6, 0.62, 1);
   p.parts.skirtB.rotation.x = Math.min(back * p.skirtK * 0.85, p.skirtMax);
+  // on a vehicle the back of it is sat on, not left hanging
+  p.parts.skirtB.scale.y = 1;
+  if (p.mount) {
+    p.parts.skirtB.rotation.x = -1.05;
+    p.parts.skirtB.scale.y = 0.6;
+  }
   for (const leg of [legL, legR]) {
     // keep the sole parallel to the ground (a little toe-off when the leg trails behind)
     const pitch = leg.hip.rotation.x + leg.knee.rotation.x;
@@ -397,13 +403,30 @@ export function reach([L1, L2], dy, dz, bend) {
 
 // Seated on a vehicle: hips on the saddle, hands on the grips, feet on the pedals or the floorboard.
 // The vehicle hangs under the person's root at 1/scale, so its points are divided by the root's scale.
+// how far to lean so that both hands can close round the grips with the elbows still a little bent
+function leanFor(m, k, shoulderX) {
+  const hy = (m.seatY + 0.11) * k;
+  const hz = m.seatZ * k;
+  let lean = m.lean;
+  for (; lean < 0.95; lean += 0.02) {
+    const dy = m.gripY * k - hy - CHEST_Y * Math.cos(SPINE_SHARE * lean) - (SHOULDER_Y - CHEST_Y) * Math.cos(lean);
+    const dz = m.gripZ * k - hz - CHEST_Y * Math.sin(SPINE_SHARE * lean) - (SHOULDER_Y - CHEST_Y) * Math.sin(lean);
+    if (Math.hypot(m.gripX * k - shoulderX, dy, dz) < (ARM[0] + ARM[1]) * 0.95 + 0.075) break;
+  }
+  return lean;
+}
+
 function mountPose(p, ph) {
   const { hips, chest, head, armL, armR, legL, legR } = p.parts;
   const m = p.mount;
   const k = 1 / p.root.scale.x;
   hips.position.y = (m.seatY + 0.11) * k;
   hips.position.z = m.seatZ * k;
-  const lean = m.lean;
+  if (m.gripX && p.leanOn !== m) {
+    p.leanOn = m;
+    p.lean = leanFor(m, k, Math.abs(armR.shoulder.position.x));
+  }
+  const lean = m.gripX ? p.lean : m.lean;
   chest.rotation.x = lean;
   head.rotation.x = -lean * 0.8;
   // feet
@@ -422,8 +445,32 @@ function mountPose(p, ph) {
   const ry = dy * Math.cos(-lean) - dz * Math.sin(-lean);
   const rz = dy * Math.sin(-lean) + dz * Math.cos(-lean);
   for (const [arm, side] of [[armL, -1], [armR, 1]]) {
-    const [sh, el] = reach(ARM, ry, rz, -1);
-    arm.shoulder.rotation.set(sh, 0, side * -0.08);
+    if (!m.gripX) {
+      const [sh, el] = reach(ARM, ry, rz, -1);
+      arm.shoulder.rotation.set(sh, 0, side * -0.08);
+      arm.elbow.rotation.x = el;
+      continue;
+    }
+    // hands follow the bars as they turn, and reach out to where the grips are
+    const s = m.steer || 0;
+    const arc = (m.gripZ - (m.headZ ?? m.gripZ)) * k;
+    const back = -side * m.gripX * Math.sin(s) * k + arc * (Math.cos(s) - 1);
+    let x = side * m.gripX * Math.cos(s) * k + arc * Math.sin(s) - arm.shoulder.position.x;
+    let y = ry - back * Math.sin(-lean);
+    let z = rz + back * Math.cos(-lean);
+    // (it's the palm that holds the grip, a little beyond the wrist)
+    const D0 = Math.hypot(x, y, z);
+    const f = Math.min((D0 - 0.075) / D0, (ARM[0] + ARM[1] - 0.012) / D0);
+    x *= f;
+    y = y * f - 0.03;
+    z = z * f + 0.012;
+    const D = Math.hypot(x, y, z);
+    const el = -(Math.PI - Math.acos(THREE.MathUtils.clamp((ARM[0] ** 2 + ARM[1] ** 2 - D * D) / (2 * ARM[0] * ARM[1]), -1, 1)));
+    const down = ARM[0] + ARM[1] * Math.cos(el);
+    const fwd = -ARM[1] * Math.sin(el);
+    const out = Math.asin(THREE.MathUtils.clamp(x / down, -0.9, 0.9));
+    const sh = Math.atan2(z, y) - Math.atan2(fwd, -down * Math.cos(out));
+    arm.shoulder.rotation.set(sh, 0, out);
     arm.elbow.rotation.x = el;
   }
 }

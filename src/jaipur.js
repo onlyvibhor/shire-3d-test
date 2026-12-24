@@ -1,6 +1,7 @@
 // Jaipur on the island: cusped Rajput arches, chhatris, the Jantar Mantar observatory,
 // Nahargarh-style fort walls on the ridge, a pink old-city bazaar, bicycles and Sankranti kites.
 import * as THREE from 'three';
+import { rideModel } from './ridemodels.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { HAMLETS } from './data.js';
 import { groundAt, walkY, rng, coastR, JANTAR, BAZAAR, ringPath, PLAN } from './world.js';
@@ -1032,6 +1033,8 @@ function buildBazaar(scene, ctx) {
 
 // A classic Indian roadster: diamond frame, upright bars, mudguards, carrier basket, cranks that turn.
 export function makeBicycle(color = '#1f2937') {
+  const made = rideModel('cycle', color);
+  if (made) return made;
   const g = new THREE.Group();
   const frame = solid(color, { metalness: 0.5, roughness: 0.35 });
   const tyre = solid('#17191e', { roughness: 0.85 });

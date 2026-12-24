@@ -15,8 +15,9 @@ for name in sys.argv[1:]:
     sky=mi>.995; dist=20+mi*900; to=np.clip(d@np.array(m['sun']),0,1)
     if m['night']: fog=np.array([.075,.03,.10]); dens=.0016; f=(1-np.exp(-dist*dens))*.8; col=np.broadcast_to(fog,im.shape)
     else: f=(1-np.exp(-dist*.0008))*(.5+.3*to**6); col=np.array([.62,.42,.42])+to[...,None]**5*np.array([1.5,.8,.38])
+    if m.get('room'): f=np.zeros_like(f)
     f=np.where(sky,0,f)[...,None]; im=im*(1-f)+col*f
-    if not m['night']: im+=(to**60*.35+to**9*.07)[...,None]*np.array([1.5,.85,.45])
+    if not m['night'] and not m.get('room'): im+=(to**60*.35+to**9*.07)[...,None]*np.array([1.5,.85,.45])
     hi=np.maximum(im-(1.0 if m['night'] else 1.6),0); hi=np.minimum(hi,14); s=W/1920; g=0
     for sg,wt in ((3,.30),(11,.16),(38,.09),(110,.05)): g=g+wt*np.stack([gaussian_filter(hi[...,c],sg*s) for c in range(3)],-1)*(1.5 if m['night'] else .8)
     im+=g; im*=(1-.30*np.clip((x**2*.6+y**2*.5),0,1.2))[...,None]

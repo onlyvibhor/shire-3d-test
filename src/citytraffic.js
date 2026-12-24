@@ -135,7 +135,7 @@ export function buildCityTraffic(scene, { lite = false, onTake, ui, movers = nul
     g.name = 'city-traffic';
     g.userData.noFit = true;
     g.add(model);
-    const driver = makePerson({ seed: rand(), accent: color });
+    const driver = makePerson({ seed: rand(), noBag: true, accent: color });
     driver.mount = model.userData.mount;
     driver.root.position.x = model.userData.mount.seatX || 0;
     g.add(driver.root);
