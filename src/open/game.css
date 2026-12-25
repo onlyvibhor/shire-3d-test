@@ -249,3 +249,5 @@ body.is-photo :is(#hud, #labels, #gp, #gtrack, #gmark, #prompt, #speech, #gtitle
 .gm-fe { display: flex; justify-content: space-between; align-items: center; gap: 16px; margin-top: 14px; padding: 18px 20px; border-radius: 16px; box-shadow: inset 0 0 0 1px rgba(255, 241, 220, 0.18); } .gm-fe p { margin: 4px 0 0; font: 500 14px var(--sans); color: rgba(255, 241, 220, 0.8); } .gm-fe.is-on { background: linear-gradient(90deg, #8d2565, #4a1c5c); box-shadow: none; }
 .gr__v { display: flex; align-items: center; gap: 14px; margin: 20px 0 0; font: 500 15px/1.45 var(--sans); } .gr__v .emblem { width: 46px; } .gr__big > .emblem { width: 86px; } .gr__m[hidden] { display: none; }
 .grc__p { position: relative; overflow: visible; } .grc__p u { border-radius: 2px; } .grc__p em { position: absolute; top: -3px; left: -9px; width: 10px; height: 10px; margin-left: -5px; border-radius: 50%; background: #fff; display: none; } .grc__p em:first-of-type { display: block; } .grc__p em[style*="-9px"] { display: none; }
+body.is-show :is(#gtrack, #gtitle, #gmark, #toast, #labels, #btn-map, #gp) { display: none !important; }
+.gm-fe { margin: 0 0 16px; }

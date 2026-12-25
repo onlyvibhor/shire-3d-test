@@ -37,7 +37,7 @@ registerPose('dive', (p, { hips, chest, head, armL, armR, legL, legR }) => {
   legL.knee.rotation.x = legR.knee.rotation.x = 0.1;
 }, [0.6, 0.6]);
 
-export function createGame({ C, ui, map, world, camera, renderer, scene, owner, setTime, state, driver, player, projects, places, quest, getIn, getOut, putAt, travelTo, startPlay, sfx, hidden, trophies }) {
+export function createGame({ C, ui, map, world, camera, renderer, scene, owner, setTime, state, driver, player, projects, places, quest, getIn, getOut, leaveRoom, putAt, travelTo, startPlay, sfx, hidden, trophies }) {
   // ---------- what's been done ----------
   const save = { xp: 0, tasks: [], chapters: [], badges: [], work: [], spotted: [], synced: [], races: {}, ghosts: {}, duels: {}, shots: [], bank: 0, shipped: 0, track: 'arrive' };
   try {
@@ -541,7 +541,7 @@ export function createGame({ C, ui, map, world, camera, renderer, scene, owner, 
   }
 
   // ---------- the festival ----------
-  const festival = createFestival({ C, world, state, putAt, setTime, sfx, story: [
+  const festival = createFestival({ C, world, state, putAt, setTime, sfx, story: () => [ // (told afresh each time)
     { words: owner.name.toUpperCase().split(' '), color: '#ff4f9e' },
     { words: ['GROFERS'], icon: 'basket', color: '#ff9f3c' },
     { words: ['RAZORPAY'], icon: 'tower', color: '#4d8bff' },
@@ -549,17 +549,18 @@ export function createGame({ C, ui, map, world, camera, renderer, scene, owner, 
     { words: ['AI LAB'], icon: 'chip', color: '#a56bff' },
     { icon: 'cup', color: '#ffcf4a' },
     { icon: 'eagle', color: '#35f0ff' },
-    { words: ['CITY', 'LEGEND'], color: '#ff4f9e' },
+    ...(unlocked() ? [{ words: ['CITY', 'LEGEND'], color: '#ff4f9e' }] : []),
   ] });
   const unlocked = () => CHAPTERS.every((c) => save.chapters.includes(c.id));
   function festive() {
-    if (!unlocked() && !festival.on) return;
     closeCard();
     closeMenu();
     photo.close();
     if (driver.S.on) getOut();
     if (festival.on) return void festival.stop();
-    if (ui.fade(() => festival.start()) === false) festival.start();
+    races.quit(true);
+    const begin = () => (leaveRoom(true), festival.start());
+    if (ui.fade(begin) === false) begin();
   }
 
   // ---------- the work, presented ----------
@@ -798,14 +799,13 @@ export function createGame({ C, ui, map, world, camera, renderer, scene, owner, 
   }
   const btn = (attr, label, ghost = true) => `<button class="btn ${ghost ? 'btn--ghost' : ''}" ${attr}>${label}</button>`;
   const TABS = {
-    missions: ['Missions', () => `${save.chapters.length}/${CHAPTERS.length}`, () => `<ol class="gm-ch">${CHAPTERS.map((c) => {
+    missions: ['Missions', () => `${save.chapters.length}/${CHAPTERS.length}`, () => `<div class="gm-fe is-on"><div><h3>The night festival</h3><p>Drones, lanterns and fireworks over the beach. ${unlocked() ? 'The last picture is yours.' : 'Finish all ten chapters and the last picture is about you.'}</p></div>${btn('data-festival', festival.on ? 'End it' : 'Watch it', false)}</div><ol class="gm-ch">${CHAPTERS.map((c) => {
       const done = save.chapters.includes(c.id);
       const n = c.tasks.length - open(c).length;
       return `<li style="--c:${c.color}" class="${done ? 'is-done' : ''}${save.track === c.id && !done ? ' is-now' : ''}">${emblem(c.icon, c.color, done)}<div><h3>${esc(c.name)}</h3><p class="gm-when">${esc(c.when)}</p><p>${esc(story(c))}</p>
         <ul>${c.tasks.map((t) => `<li class="${doneTask(c, t) ? 'is-done' : ''}">${esc(t.text)}${t.n ? ` (${countOf(c, t)}/${t.n})` : ''}</li>`).join('')}</ul></div>
         <div class="gm-side"><i class="gm-bar"><u style="transform:scaleX(${n / c.tasks.length})"></u></i>${done ? '' : btn(`data-track="${c.id}"`, save.track === c.id ? 'On this one' : 'Play this', save.track === c.id)}${btn(`data-go="${c.at}"`, 'Go there')}</div></li>`;
     }).join('')}</ol>
-    <div class="gm-fe${unlocked() ? ' is-on' : ''}"><div><h3>The night festival</h3><p>${unlocked() ? 'Drones, lanterns and fireworks over the beach.' : `Finish all ten chapters and the city throws one. ${CHAPTERS.length - save.chapters.length} to go.`}</p></div>${unlocked() ? btn('data-festival', festival.on ? 'End it' : 'Start it', false) : ''}</div>
     <h3 class="gm-h">Real briefs</h3><p class="gm-p">Carry one to every team it went through.</p><ul class="gm-br">${quest.briefs().map((b) => `<li style="--c:${b.color}"><div><h3>${esc(b.title)}</h3><p>${esc(b.client)}, ${esc(b.year)}. ${b.stops} stops${b.done ? '. Shipped' : ''}</p></div>${btn(b.active ? 'data-drop' : `data-brief="${b.id}"`, b.active ? 'Drop it' : b.done ? 'Run it again' : 'Take it')}</li>`).join('')}</ul>`],
     races: ['Races', () => `${Object.values(save.races).filter((r) => r.medal >= 0).length}/${RACES.length}`, () => `<ul class="gm-ra">${RACES.map((r) => {
       const m = save.races[r.id];
@@ -899,7 +899,7 @@ export function createGame({ C, ui, map, world, camera, renderer, scene, owner, 
   // ---------- marks on the maps ----------
   let marks = [];
   function paintMarks() {
-    marks = [];
+    marks = [[festival.x, festival.z, '#ffcf4a', 5, 'fest', 'Night festival']];
     for (const v of views) marks.push([v.x, v.z, save.synced.includes(v.c.id) ? '#ffffff' : v.c.color, 4, 'view', v.c.name]);
     for (const r of [...RACES, ...DUELS.filter((q) => races.open(q))]) marks.push([r.sign.x, r.sign.z, r.color, 5, 'race', r.name]);
     for (const v of views) if (save.synced.includes(v.c.id)) {
@@ -1045,6 +1045,7 @@ export function createGame({ C, ui, map, world, camera, renderer, scene, owner, 
         if (r) return { kind: 'game', verb: r.duel ? 'Challenge' : 'Race', label: r.name, fn: () => go(r.id) };
       }
       if (driver.S.on) return null;
+      if (!festival.on && Math.hypot(festival.x - P.x, festival.z - P.z) < 3) return { kind: 'game', verb: 'Watch', label: 'the night festival', fn: festive };
       for (const v of views) {
         if (Math.hypot(v.x - P.x, v.z - P.z) > 3 || Math.abs(v.y - P.y) > 1.2) continue;
         if (!save.synced.includes(v.c.id)) return { kind: 'game', verb: 'Sync', label: 'the viewpoint', fn: () => sync(v) };

@@ -101,6 +101,7 @@ function draw(k) {
 function icon(c, x, y, color, kind, r) {
   c.beginPath();
   if (kind === 'view') c.moveTo(x, y - r * 1.4), c.lineTo(x + r, y), c.lineTo(x, y + r * 1.4), c.lineTo(x - r, y);
+  else if (kind === 'fest') c.arc(x, y, r * 1.1, 0, 7);
   else if (kind === 'race') c.moveTo(x - r, y + r * 1.3), c.lineTo(x - r, y - r * 1.3), c.lineTo(x + r * 1.2, y - r * 0.4), c.lineTo(x - r * 0.5, y + r * 0.4), c.lineTo(x - r * 0.5, y + r * 1.3);
   else c.rect(x - r * 0.7, y - r * 0.7, r * 1.4, r * 1.4);
   c.closePath();
@@ -122,7 +123,7 @@ export function createCityMap({ marks = () => [], places, stops, getState, onTra
   el.innerHTML = `<div class="mapview__card" style="width:min(1080px,96vw);max-width:none">
       <header class="mapview__head"><div><b>The open city</b><span>Pick a place to go there</span></div><button class="close" data-close aria-label="Close map">×</button></header>
       <div class="mapview__body" style="grid-template-columns:minmax(0,1fr) 210px"><canvas id="mv-canvas" width="${Math.round(W * 0.8)}" height="${Math.round(HH * 0.8)}" style="width:100%;height:auto;border-radius:16px;cursor:pointer"></canvas><ul id="mv-list" class="mapview__list" style="max-height:62vh;overflow:auto"></ul></div>
-      <p class="mapview__foot">Pink roads are flyovers. Flags are races, diamonds are viewpoints. Sync one and the work around it shows up.</p></div>`;
+      <p class="mapview__foot">Pink roads are flyovers. Flags are races, diamonds are viewpoints. Sync one and the work around it shows up. The gold dot on the beach is the night festival.</p></div>`;
   document.body.appendChild(el);
   const cv = el.querySelector('canvas');
   const c = cv.getContext('2d');

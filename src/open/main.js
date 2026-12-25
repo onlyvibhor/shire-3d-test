@@ -1648,7 +1648,7 @@ document.getElementById('keys').innerHTML = `<div><kbd>WASD</kbd> move <kbd>Shif
 
 C.onBank = (n) => game?.bank(n);
 game = createGame({
-  C, ui, map, world, camera, renderer, scene, owner: OWNER, state, driver, player, projects: PROJECTS, places: PLACES, quest, getIn, getOut, putAt, travelTo, startPlay, sfx: say,
+  C, ui, map, world, camera, renderer, scene, owner: OWNER, state, driver, player, projects: PROJECTS, places: PLACES, quest, getIn, getOut, leaveRoom, putAt, travelTo, startPlay, sfx: say,
   setTime(i) {
     const was = timeI;
     timeI = i;

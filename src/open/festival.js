@@ -1,4 +1,4 @@
-// The night festival: what the city does once you've played its whole story. Eight hundred drones draw
+// The night festival, for anyone who wants it: from the menu, or the big lantern on the beach. Eight hundred drones draw
 // it in the sky, lanterns go up, the beach dances, and the fireworks don't stop.
 import * as THREE from 'three';
 import { floorAt } from './phys.js';
@@ -58,10 +58,23 @@ function formation({ words = [], icon = null }) {
 
 export function createFestival({ C, world, state, putAt, setTime, sfx, story }) {
   let on = null;
+  let tale = [];
   let kit = null;
   // on the sand, looking out to sea: nothing in the way of the sky
   const X = -360;
   const Z = 322;
+  // a great paper lantern on the sand: touch it off
+  const sign = new THREE.Group();
+  sign.add(
+    new THREE.Mesh(new THREE.SphereGeometry(0.75, 10, 8).scale(1, 1.25, 1).translate(0, 1.9, 0), new THREE.MeshBasicMaterial({ color: '#ffb648', toneMapped: false })),
+    new THREE.Mesh(new THREE.CylinderGeometry(0.34, 0.34, 0.16, 10).translate(0, 2.86, 0), new THREE.MeshBasicMaterial({ color: '#7d2c4c' })),
+    new THREE.Mesh(new THREE.TorusGeometry(1.5, 0.05, 6, 40).rotateX(Math.PI / 2).translate(0, 0.12, 0), new THREE.MeshBasicMaterial({ color: '#ffcf4a', toneMapped: false })),
+    new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.5, 40, 12, 1, true).translate(0, 22, 0), new THREE.MeshBasicMaterial({ color: '#ffcf4a', transparent: true, opacity: 0.16, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, toneMapped: false, fog: false })),
+  );
+  const SX = X - 5;
+  const SZ = Z + 3;
+  sign.position.set(SX, floorAt(SX, SZ, C.ground(SX, SZ) + 1.5, 0.4), SZ);
+  world.add(sign);
   function build() {
     const dot = document.createElement('canvas');
     dot.width = dot.height = 32;
@@ -102,12 +115,15 @@ export function createFestival({ C, world, state, putAt, setTime, sfx, story }) 
       p.home = a;
       return p;
     });
-    kit = { sky, lamps, beams, crowd, at: Array.from({ length: L }, (_, i) => ({ x: (Math.random() - 0.5) * 210, z: (Math.random() - 0.5) * 210, v: 1.5 + Math.random() * 1.6, d: (i / L) * 40, a: Math.random() * 6 })), shapes: story.map(formation), cur: new Float32Array(N * 2), from: new Float32Array(N * 2), rnd: Float32Array.from({ length: N }, () => Math.random()) };
+    kit = { sky, lamps, beams, crowd, at: Array.from({ length: L }, (_, i) => ({ x: (Math.random() - 0.5) * 210, z: (Math.random() - 0.5) * 210, v: 1.5 + Math.random() * 1.6, d: (i / L) * 40, a: Math.random() * 6 })), shapes: [], cur: new Float32Array(N * 2), from: new Float32Array(N * 2), rnd: Float32Array.from({ length: N }, () => Math.random()) };
     kit.o = new THREE.Object3D();
   }
   function start() {
     if (on) return stop();
     if (!kit) build();
+    tale = story();
+    kit.shapes = tale.map(formation);
+    sign.visible = false;
     const yaw = Math.PI;
     putAt(X, Z, [X, Z + 10]);
     state.yaw = yaw;
@@ -115,6 +131,7 @@ export function createFestival({ C, world, state, putAt, setTime, sfx, story }) 
     on = { t: 0, k: -1, boom: 5, back: setTime(2), x: X, z: Z + 125, y: 55, yaw };
     kit.cur.fill(0);
     for (let i = 0; i < N; i++) (kit.cur[i * 2] = (kit.rnd[i] - 0.5) * 200), (kit.cur[i * 2 + 1] = -80);
+    document.body.classList.add('is-show');
     world.add(kit.sky, kit.lamps, kit.beams);
     for (const p of kit.crowd) C.scene.add(p.root);
     sfx('cheer');
@@ -126,13 +143,15 @@ export function createFestival({ C, world, state, putAt, setTime, sfx, story }) 
     kit.lamps.removeFromParent();
     kit.beams.removeFromParent();
     for (const p of kit.crowd) p.root.removeFromParent();
+    document.body.classList.remove('is-show');
     setTime(on.back);
+    sign.visible = true;
     on = null;
     return true;
   }
   const tint = new THREE.Color();
   function update(t, dt) {
-    if (!on) return;
+    if (!on) return void ((sign.visible = Math.hypot(state.pos.x - SX, state.pos.z - SZ) < 420), (sign.children[0].position.y = Math.sin(t * 1.6) * 0.09), (sign.children[1].position.y = sign.children[0].position.y));
     on.t += dt;
     const { sky, lamps, beams, crowd, shapes, cur, from, rnd, o, at } = kit;
     const k = Math.floor(on.t / SECS);
@@ -163,7 +182,7 @@ export function createFestival({ C, world, state, putAt, setTime, sfx, story }) 
       pos[i * 3] = on.x + x * cx + z * sz;
       pos[i * 3 + 1] = on.y + y;
       pos[i * 3 + 2] = on.z + x * sz - z * cx;
-      const c = s ? tint.set(story[k].color) : tint.set('#ffcf4a');
+      const c = s ? tint.set(tale[k].color) : tint.set('#ffcf4a');
       // a band of white runs across every so often
       const shine = Math.max(0, 1 - Math.abs(((cur[i * 2] + 130 - t * 90) % 420 + 420) % 420 - 210) / 22);
       const tw = 0.8 + 0.2 * Math.sin(t * 5 + rnd[i] * 30);
@@ -193,7 +212,7 @@ export function createFestival({ C, world, state, putAt, setTime, sfx, story }) 
     }
   }
   return {
-    start, stop, update,
+    start, stop, update, x: SX, z: SZ,
     get on() {
       return !!on;
     },
