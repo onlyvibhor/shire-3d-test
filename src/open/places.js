@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { H, G, roadGap, NODES, NODE_Y, ISLE, ground, coastZ, rng, SEA } from './plan.js';
 import { addFloor, addWall, addPost, addPit } from './phys.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { Site } from './site.js';
 import { haveli, cafe, tower, NEON, skyBridge } from './houses.js';
 import { matt, metal, stone, neon, glass, wallTile, frameAt, text, sign, keep, tint, M } from './build.js';
@@ -12,6 +13,25 @@ import { AWARDS, AWARD_LIST, CAREERS, PROJECTS, PILLARS, NPC_TALK } from '../dat
 import { CHAPTERS } from '../chapters.js';
 
 const TAU = Math.PI * 2;
+
+// a thing that moves in one piece is drawn in one piece: its parts joined, one mesh for each look
+function weld(group) {
+  const looks = new Map();
+  for (const m of [...group.children]) {
+    const { type, color: c, roughness, metalness } = m.material;
+    const k = [type, c.r, c.g, c.b, roughness, metalness, m.castShadow].join();
+    if (!looks.has(k)) looks.set(k, []);
+    m.updateMatrix();
+    looks.get(k).push(m);
+  }
+  group.clear();
+  for (const l of looks.values()) {
+    const m = new THREE.Mesh(mergeGeometries(l.map((p) => p.geometry.applyMatrix4(p.matrix))), l[0].material);
+    m.castShadow = l[0].castShadow;
+    group.add(m);
+  }
+  return group;
+}
 
 export function buildPlaces(C) {
   const { B, boards, scene } = C;
@@ -773,7 +793,7 @@ export function buildPlaces(C) {
       for (let i = 0; i < 12; i++) W.add(new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.07, R, 5).translate(0, R / 2, 0).rotateZ((i / 12) * TAU).translate(0, 0, e * 1.3), i % 2 ? wm : glowing('#ffb02e', 1.1)));
     }
     W.add(M3(new THREE.CylinderGeometry(1, 1, 3.6, 20).rotateX(Math.PI / 2), solid('#d8a54a', { metalness: 0.8, roughness: 0.3 })));
-    s.put(W, 0, cy, 0);
+    s.put(weld(W), 0, cy, 0);
     for (const e of [-1, 1]) for (const f of [-1, 1]) {
       B.bar(stone('#c67865'), [f * 7.5, 0, e * 2.6], [0, cy, e * 2.2], 0.4, s.F, 8);
       s.post(0.5, f * 7.5, 0, 3, e * 2.6);
@@ -784,7 +804,7 @@ export function buildPlaces(C) {
       const m = solid(['#ff7eb0', '#4fc4c0', '#ffd34d', '#a56bff'][i % 4]);
       c.add(M3(new THREE.CylinderGeometry(1, 0.8, 0.9, 12).translate(0, -1.9, 0), m), M3(new THREE.ConeGeometry(1.25, 0.7, 12).translate(0, -0.1, 0), m));
       for (let k = 0; k < 4; k++) c.add(new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 1.3, 5).translate(Math.cos(k * 1.57 + 0.78) * 0.9, -0.95, Math.sin(k * 1.57 + 0.78) * 0.9), wm));
-      scene.add(c);
+      scene.add(weld(c));
       cabins.push(c);
     }
     let ang = 0;

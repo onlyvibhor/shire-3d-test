@@ -51,6 +51,33 @@ const KITS = {}; // name -> { geo, mat, far, shadow }
 export function registerKit(name, geo, mat, { far = 190, shadow = true } = {}) {
   KITS[name] = { geo, mat, far, shadow };
 }
+
+// The carved pieces keep every petal close by; further off the same points make a plainer shape, with about
+// a third of the triangles. Only the list of triangles is new, so it costs next to no memory.
+const PLAIN = { bay1: 0.3, bay2: 0.3, cupola: 0.3, chhatri: 0.3, pavilion: 0.3, balcony: 0.3, lamp: 0.35, tree: 0.5 };
+export async function plainKits() {
+  const { MeshoptSimplifier: S } = await import('three/addons/libs/meshopt_simplifier.module.js');
+  if (!S.supported) return;
+  await S.ready;
+  for (const [name, share] of Object.entries(PLAIN)) {
+    const g = KITS[name]?.geo;
+    if (!g?.index || !g.attributes.position.array || g.groups.length) continue;
+    const { position: p, normal: q, uv } = g.attributes;
+    const pos = new Float32Array(p.count * 3);
+    const more = new Float32Array(p.count * 5);
+    for (let i = 0; i < p.count; i++) {
+      pos.set([p.getX(i), p.getY(i), p.getZ(i)], i * 3);
+      more.set([q.getX(i), q.getY(i), q.getZ(i), uv ? uv.getX(i) : 0, uv ? uv.getY(i) : 0], i * 5);
+    }
+    const [index] = S.simplifyWithAttributes(new Uint32Array(g.index.array), pos, 3, more, 5, [0.5, 0.5, 0.5, 1, 1], null, Math.floor((g.index.count * share) / 3) * 3, 0.06, ['Permissive']);
+    const far = new THREE.BufferGeometry();
+    for (const k in g.attributes) far.setAttribute(k, g.attributes[k]);
+    far.setIndex(new THREE.BufferAttribute(p.count < 65536 ? new Uint16Array(index) : index, 1));
+    far.boundingBox = g.boundingBox;
+    far.boundingSphere = g.boundingSphere || (g.computeBoundingSphere(), g.boundingSphere);
+    KITS[name].plain = far;
+  }
+}
 const kitOf = (name) => (KITS[name] ||= artGeo(name) ? { geo: artGeo(name), mat: artKitMat(name), far: name === 'tree' ? 330 : name === 'pavilion' ? 420 : 185, shadow: ['tree', 'pavilion', 'lamp', 'chhatri'].includes(name) } : null);
 
 // ---------- the squares ----------
@@ -230,7 +257,7 @@ export class Builder {
         im.receiveShadow = true;
         im.computeBoundingSphere();
         im.matrixAutoUpdate = false;
-        kits.push({ im, far: K.far });
+        kits.push({ im, far: K.far, K });
         root.add(im);
       }
       root.add(near);
@@ -245,7 +272,10 @@ export class Builder {
       const d = Math.max(0, Math.hypot(c.x - x, c.z - z) - CELL * 0.6);
       const slack = c.near.visible ? 14 : 0;
       c.near.visible = d < (120 + slack) * reach;
-      for (const k of c.kits) k.im.visible = d < (k.far - 60 + slack) * reach;
+      for (const k of c.kits) {
+        k.im.visible = d < (k.far - 60 + slack) * reach;
+        if (k.K.plain) k.im.geometry = d > (k.im.geometry === k.K.geo ? 48 : 42) * reach ? k.K.plain : k.K.geo;
+      }
     }
   }
 }

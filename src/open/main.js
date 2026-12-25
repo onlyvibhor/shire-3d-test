@@ -30,7 +30,7 @@ import { pixelRatio, contextLost, LOW } from '../gfxmem.js';
 import { NODES, NODE_R, NODE_Y, DISTRICTS, ground, coastZ, roadGap, districtAt, nearRoad, BOUNDS, SEA } from './plan.js';
 import { floorAt, collide, inside, slabBetween, inWater, surface } from './phys.js';
 import * as phys from './phys.js';
-import { makeMats, registerKit, M } from './build.js';
+import { makeMats, registerKit, plainKits, M } from './build.js';
 import { createCore } from './core.js';
 import { buildLand, buildSky, buildRoads, buildSigns, registerNature, plantLand } from './land.js';
 import { fillStreets } from './houses.js';
@@ -1736,6 +1736,7 @@ timeI = 2; // the title screen, over the city by night
 applyTime();
 await step('Hanging the pictures', 0.7);
 repairAllNormals(scene);
+await plainKits().catch((e) => console.warn(e)); // (without them everything is just drawn in full)
 C.B.update(camera.position.x, camera.position.z);
 tick(0.016);
 await finishLoading({ renderer, scene, camera, render: () => renderer.render(scene, camera) });
