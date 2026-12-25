@@ -38,7 +38,20 @@
       .ld__fail .ld__light { display: none; margin-left: 6px; background: transparent; color: #f4f7ff; box-shadow: inset 0 0 0 1px rgba(255,255,255,.35); }
       body.can-go-light .ld__fail .ld__light { display: inline-block; }
       body.load-failed .ld__bar { display: none; }
+      /* the open city's own loading screen: moonrise over the rooftops */
+      .city #loader { place-items: end start; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1600 900' preserveAspectRatio='xMidYMax slice'%3E%3Cdefs%3E%3ClinearGradient id='s' x2='0' y2='1'%3E%3Cstop stop-color='%23180822'/%3E%3Cstop offset='.62' stop-color='%236b1f63'/%3E%3Cstop offset='1' stop-color='%23ff7e8a'/%3E%3C/linearGradient%3E%3Cpattern id='a' width='160' height='420' patternUnits='userSpaceOnUse' y='480'%3E%3Cpath d='M0 420V170h12v-34c0-26 14-32 28-52 14 20 28 26 28 52v34h12V90h10V52c0-20 12-24 20-42 8 18 20 22 20 42v38h30v330z' fill='%2355205a'/%3E%3C/pattern%3E%3Cpattern id='b' width='210' height='300' patternUnits='userSpaceOnUse' y='600'%3E%3Cpath d='M0 300V120h20V84c0-34 20-40 40-70 20 30 40 36 40 70v36h30V70h50v50h30v180z' fill='%23240c2f'/%3E%3Cpath d='M44 190v-22c0-10 8-12 16-22 8 10 16 12 16 22v22zM140 120v-14h30v14zM140 200v-22c0-10 8-12 15-20 7 8 15 10 15 20v22z' fill='%23ff9f5a' fill-opacity='.55'/%3E%3C/pattern%3E%3C/defs%3E%3Cpath fill='url(%23s)' d='M0 0h1600v900H0z'/%3E%3Ccircle cx='1130' cy='430' r='190' fill='%23ffcf4a'/%3E%3Cpath fill='url(%23a)' d='M0 480h1600v420H0z'/%3E%3Cpath fill='url(%23b)' d='M0 600h1600v300H0z'/%3E%3C/svg%3E") center bottom / cover; }
+      .city #loader::before { content: ''; position: absolute; inset: 45% 0 0; background: linear-gradient(0deg, #180822 45%, transparent); }
+      .city .ld { position: relative; width: min(620px, 90vw); margin: 0 0 7vh 5vw; text-align: left; }
+      .city .ld__name { font: 800 clamp(48px, 9vw, 116px)/.82 'Bricolage Grotesque', system-ui, sans-serif; letter-spacing: -.055em; color: #fff; text-align: left; }
+      .city .ld__sub { display: none; }
+      .city .ld__bar { height: 8px; margin-top: 26px; border-radius: 0; background: rgba(255,241,220,.2); }
+      .city .ld__bar i { background: linear-gradient(90deg,#ff4f9e,#ffcf4a); }
+      .city .ld__meta { font: 500 13px Inter, system-ui, sans-serif; letter-spacing: 0; color: #fff1dc; }
+      .ld__tip { display: none; }
+      .city .ld__tip { display: block; margin: 16px 0 0; min-height: 3em; font: 600 17px/1.45 Inter, system-ui, sans-serif; color: #fff; text-align: left; }
+      .city .ld__fail button { background: #ffcf4a; color: #2b1533; }
     </style>
+    <script>if (/[?&]look=city/.test(location.search)) document.documentElement.classList.add('city');</script>
   </head>
   <body data-mode="intro">
     <div id="loader" role="status" aria-live="polite">
@@ -47,10 +60,17 @@
         <p class="ld__sub">A portfolio you can walk through</p>
         <div class="ld__bar"><i id="ld-fill"></i></div>
         <p class="ld__meta"><span id="ld-step">Loading</span><span id="ld-pct"></span></p>
+        <p class="ld__tip" id="ld-tip"></p>
         <div class="ld__fail" id="ld-fail"><span id="ld-why">The island couldn’t start on this device.</span><code id="ld-err"></code><button type="button" onclick="location.reload()">Try again</button> <button type="button" class="ld__light" onclick="location.search='?mini'">Open the light island</button></div>
       </div>
     </div>
     <script>
+      (function () {
+        if (!document.documentElement.classList.contains('city')) return;
+        var tips = ['Press Space facing a wall to climb to its roof.', 'Tap Space in a bend to drift. Hold R to rewind a crash.', 'Any car, bike or bicycle you see is yours to take.', 'Sync a viewpoint and the work around it shows up on the map.', 'Finish a chapter and its rival comes looking for a race.', 'Press G to lift the camera. Nine photographs make a poster.'];
+        var i = Math.floor(Math.random() * tips.length), at = document.getElementById('ld-tip');
+        (function next() { at.textContent = tips[i++ % tips.length]; if (!document.body.classList.contains('is-ready')) setTimeout(next, 5000); })();
+      })();
       // if anything stops the island from starting, say so on the loading screen instead of hanging
       window.__shireFail = function (why, detail) {
         document.body.classList.add('load-failed');

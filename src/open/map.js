@@ -122,7 +122,7 @@ export function createCityMap({ marks = () => [], places, stops, getState, onTra
   el.setAttribute('aria-label', 'Map');
   el.innerHTML = `<div class="mapview__card" style="width:min(1080px,96vw);max-width:none">
       <header class="mapview__head"><div><b>The open city</b><span>Pick a place to go there</span></div><button class="close" data-close aria-label="Close map">×</button></header>
-      <div class="mapview__body" style="grid-template-columns:minmax(0,1fr) 210px"><canvas id="mv-canvas" width="${Math.round(W * 0.8)}" height="${Math.round(HH * 0.8)}" style="width:100%;height:auto;border-radius:16px;cursor:pointer"></canvas><ul id="mv-list" class="mapview__list" style="max-height:62vh;overflow:auto"></ul></div>
+      <div class="mapview__body" style="grid-template-columns:minmax(0,1fr) 210px"><canvas id="mv-canvas" width="${Math.round(W * 0.8)}" height="${Math.round(HH * 0.8)}" style="width:100%;height:auto;border-radius:16px;cursor:pointer"></canvas><div style="overflow:auto"><ul id="mv-list" class="mapview__list" style="max-height:62vh;overflow:auto"></ul><ul class="mv-key"><li>Pink roads are flyovers</li><li>Flags are races</li><li>Diamonds are viewpoints: sync one and the work around it shows up</li><li>The gold dot is the night festival</li></ul></div></div>
       <p class="mapview__foot">Pink roads are flyovers. Flags are races, diamonds are viewpoints. Sync one and the work around it shows up. The gold dot on the beach is the night festival.</p></div>`;
   document.body.appendChild(el);
   const cv = el.querySelector('canvas');
@@ -137,6 +137,7 @@ export function createCityMap({ marks = () => [], places, stops, getState, onTra
     c.drawImage(big, 0, 0);
     const s = getState();
     c.textAlign = 'center';
+    const names = [];
     for (const p of all) {
       const [x, y] = px(p.x, p.z);
       c.fillStyle = p.color;
@@ -146,16 +147,27 @@ export function createCityMap({ marks = () => [], places, stops, getState, onTra
       c.arc(x, y, p.main ? 9 : 6, 0, 7);
       c.fill();
       c.stroke();
-      c.font = `${p.main ? 700 : 600} ${p.main ? 17 : 13}px "Inter Tight", system-ui, sans-serif`;
-      c.lineWidth = 5;
-      c.strokeStyle = 'rgba(40,20,50,.85)';
-      c.strokeText(p.name, x, y - 15);
-      c.fillStyle = '#fff';
-      c.fillText(p.name, x, y - 15);
+      c.font = `800 ${p.main ? 26 : 18}px "Bricolage Grotesque", system-ui, sans-serif`;
+      // above it, or below, or further off: wherever no other name is
+      const w = c.measureText(p.name).width / 2 + 5;
+      const tx = Math.max(w, Math.min(cv.width - w, x));
+      const hit = (q) => names.some((n) => Math.abs(n[0] - tx) < n[2] + w && Math.abs(n[1] - q) < (p.main ? 27 : 22));
+      const ty = [y - 18, y + 34, y - 46, y + 62, y - 74].find((q) => !hit(q)) ?? y - 18;
+      names.push([tx, ty, w, p.name]);
+      names.at(-1).font = c.font;
     }
     for (const [mx, mz, color, r, kind] of marks()) {
       const [a, b] = px(mx, mz);
       icon(c, a, b, color, kind, r + 3);
+    }
+    for (const n of names) {
+      c.font = n.font;
+      c.lineWidth = 7;
+      c.lineJoin = 'round';
+      c.strokeStyle = 'rgba(36,17,45,.92)';
+      c.strokeText(n[3], n[0], n[1]);
+      c.fillStyle = '#fff';
+      c.fillText(n[3], n[0], n[1]);
     }
     const [x, y] = px(s.x, s.z);
     c.save();
@@ -181,13 +193,17 @@ export function createCityMap({ marks = () => [], places, stops, getState, onTra
     onClose?.();
     return true;
   };
-  el.addEventListener('click', (e) => {
+  const body = el.querySelector('.mapview__body');
+  body.addEventListener('click', (e) => {
+    e.stopPropagation();
     const go = e.target.closest('[data-go]');
     if (go) return close(), onTravel(go.dataset.go);
     if (e.target === cv) {
+      // (the picture sits inside its box, against the left edge and halfway down)
       const b = cv.getBoundingClientRect();
-      const x = ((e.clientX - b.left) / b.width) * cv.width;
-      const y = ((e.clientY - b.top) / b.height) * cv.height;
+      const f = Math.min(b.width / cv.width, b.height / cv.height);
+      const x = (e.clientX - b.left) / f;
+      const y = (e.clientY - b.top - (b.height - cv.height * f) / 2) / f;
       let best = null;
       let bd = 34;
       for (const p of all) {
@@ -197,13 +213,18 @@ export function createCityMap({ marks = () => [], places, stops, getState, onTra
       }
       if (best) return close(), onTravel(best.id);
     }
-    if (e.target === el || e.target.closest('[data-close]')) close();
   });
+  el.addEventListener('click', (e) => (e.target === el || e.target.closest('[data-close]')) && close());
   const mini = document.getElementById('minimap');
   const m = mini.getContext('2d');
   let n = 0;
   return {
     isOpen, close,
+    // the pause menu's page
+    mount(host) {
+      host.append(body);
+      render();
+    },
     open() {
       el.classList.add('is-open');
       onOpen?.();

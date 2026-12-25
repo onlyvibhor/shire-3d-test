@@ -40,6 +40,7 @@ import { createBoards, SLOTS } from './boards.js';
 import { createGarage, createDriver, createTraffic, createPeople } from './life.js';
 import { createCityMap } from './map.js';
 import { createGame } from './game.js';
+import { createShell } from './shell.js';
 
 const NIGHT_SEA = new THREE.Color('#16406e');
 
@@ -87,6 +88,7 @@ const state = {
 };
 let ui = null;
 let game = null;
+let shell = null; // (title screen, arrival, pause menu)
 const toast = (h, ms = 3000) => ui?.toast(h, ms, { quiet: true });
 const ALIAS = { chime: 'collect', thud: 'bump', camera: 'shutter' };
 const say = (n, o) => sfx(ALIAS[n] || n, o);
@@ -208,7 +210,7 @@ ui = createUI({
   owner: OWNER, pillars: PILLARS, places: PLACES, projects: PROJECTS, awards: AWARDS, contact: CONTACT, favourites: FAVOURITES, tools: TOOLS, awardList: AWARD_LIST,
   onEnter: ({ portrait = false } = {}) => {
     if (isTouch && !portrait) goLandscape();
-    setMode('walk');
+    shell ? shell.enter() : setMode('walk');
   },
   onPromptTap: (a) => act(a),
   onBriefs: () => quest.openChooser(),
@@ -232,7 +234,11 @@ const quest = createQuest({ scene: world, places: PLACES, ui, camera, groundAt: 
 ui.addOverlay({ isOpen: quest.isOpen, close: quest.closeChooser });
 ui.attachQuest(quest);
 ui.onCampaigns(quest.shipped(), quest.total);
-const map = createCityMap({ marks: () => game?.marks() || [], places: PLACES, stops: STOPS, getState: () => ({ x: state.pos.x, z: state.pos.z, heading: driver.S.on ? driver.S.heading : state.heading }), onTravel: (id) => travelTo(id) });
+const map = createCityMap({ marks: () => game?.marks() || [], places: PLACES, stops: STOPS, getState: () => ({ x: state.pos.x, z: state.pos.z, heading: driver.S.on ? driver.S.heading : state.heading }), onTravel: (id) => {
+  game.closeMenu();
+  if (state.mode === 'intro') setMode('walk');
+  travelTo(id);
+} });
 ui.addOverlay({ isOpen: map.isOpen, close: map.close });
 
 // ---------- you ----------
@@ -722,7 +728,8 @@ addEventListener('keydown', (e) => {
   if (state.play && k === 'e' && state.play.free) return endPlay(true);
   if (game?.frozen) return;
   if (k === 'escape') {
-    if (!ui.closeOverlays()) ui.hidePlace();
+    if (document.body.classList.contains('panel-open')) ui.hidePlace();
+    else if (!ui.closeOverlays()) game.openMenu();
   } else if (k === 'e' || k === 'enter') act(near);
   else if (k === 'x' && driver.S.on) getOut();
   else if (k === 'f' && !driver.S.on) {
@@ -1489,6 +1496,7 @@ function tick(dt) {
   if (modal && !modalWas) (keys.clear(), resetStick());
   modalWas = modal;
   readPad();
+  shell?.update(dt);
   if (pad.on && state.mode === 'walk' && !modal) {
     if (pad.rx || pad.ry) turnEye(-pad.rx * dt * 2.9, pad.ry * dt * 1.7);
     if (driver.S.on) {
@@ -1501,7 +1509,6 @@ function tick(dt) {
         if (v) act(v);
       }
     }
-    if (pad.hit[9]) map.open();
     if (pad.hit[11]) cycleCam();
   }
   hud.update(t, driver.S.on && driver.car.spec.id !== 'cycle' ? driver : null, driver.S.on ? driver.car.spec : null);
@@ -1535,7 +1542,7 @@ function tick(dt) {
         if (t - looked > 2) state.yaw += Math.atan2(Math.sin(state.heading + Math.PI - state.yaw), Math.cos(state.heading + Math.PI - state.yaw)) * Math.min(1, dt * 1.2);
       }
       if (p.t >= p.dur) endPlay(true);
-    } else if (!game?.hold) walk(dt);
+    } else if (!game?.hold && !shell?.film) walk(dt);
     else state.speed = 0;
   } else if (!driver.S.on) state.speed *= 0.8;
 
@@ -1659,13 +1666,21 @@ game = createGame({
   trophies: { get size() { return cups.filter((c) => c.taken).length; }, total: cups.length },
 });
 
+shell = createShell({
+  game, ui, map, state, camera, setMode, travelTo, pad, times: TIMES, cams: CAMS,
+  getTime: () => timeI, setTime: (i) => (i === timeI ? 0 : ((timeI = i), applyTime())),
+  getCam: () => camI, setCam: (i) => ((camI = i), (state.dist = CAMS[i][1])),
+});
+game.onEnter = () => setMode('walk');
+timeI = 2; // the title screen, over the city by night
+
 applyTime();
 await step('Hanging the pictures', 0.7);
 repairAllNormals(scene);
 C.B.update(camera.position.x, camera.position.z);
 tick(0.016);
 await finishLoading({ renderer, scene, camera, render: () => renderer.render(scene, camera) });
-window.__city = { game, player, moves, phys, dressed, streets, C, state, driver, map, scene, camera, renderer, ui, act, putAt, travelTo, tick, enterRoom, leaveRoom, getIn, getOut, floorAt, collide, ground, PLACES, STOPS, keys, setMode, cycleTime, time: (i) => ((timeI = i), applyTime()), get near() { return near; } };
+window.__city = { game, shell, player, moves, phys, dressed, streets, C, state, driver, map, scene, camera, renderer, ui, act, putAt, travelTo, tick, enterRoom, leaveRoom, getIn, getOut, floorAt, collide, ground, PLACES, STOPS, keys, setMode, cycleTime, time: (i) => ((timeI = i), applyTime()), get near() { return near; } };
 renderer.setAnimationLoop(frame);
 hideLoader();
 ui.ready();

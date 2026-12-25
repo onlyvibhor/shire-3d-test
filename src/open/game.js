@@ -71,7 +71,7 @@ export function createGame({ C, ui, map, world, camera, renderer, scene, owner, 
   const seen = (s) => save.work.includes(s);
 
   // ---------- screen ----------
-  const pill = el('gp', '', '<div class="gp__lv"></div><div class="gp__in"><b></b><i class="gp__bar"><u></u></i><span></span></div>');
+  const pill = el('gp', '', '<div class="gp__lv"></div><div class="gp__in"><b></b><i class="gp__bar"><u></u></i><span></span></div><kbd>Esc</kbd>');
   const feed = el('gfeed');
   const track = el('gtrack');
   const banner = el('gbanner');
@@ -84,12 +84,20 @@ export function createGame({ C, ui, map, world, camera, renderer, scene, owner, 
   const mark = el('gmark', '', '<i></i><span></span>');
   pill.setAttribute('role', 'button');
   pill.tabIndex = 0;
-  pill.title = 'Missions, races, work and badges (J)';
+  pill.title = 'Map, missions, races and settings (Esc)';
   pill.onclick = () => openMenu();
   for (const m of [card, menu]) (m.setAttribute('role', 'dialog'), m.setAttribute('aria-modal', 'true'));
   menu.setAttribute('aria-label', 'Missions, races, work and badges');
   document.body.classList.add('has-game');
 
+  // your level steps back when nothing's happening to it
+  let quietT = 0;
+  function hush() {
+    pill.classList.remove('is-quiet');
+    clearTimeout(quietT);
+    quietT = setTimeout(() => pill.classList.add('is-quiet'), 5200);
+  }
+  hush();
   function points() {
     const n = levelOf(save.xp);
     const a = levelNeed(n);
@@ -115,6 +123,7 @@ export function createGame({ C, ui, map, world, camera, renderer, scene, owner, 
     pill.classList.remove('is-hit');
     void pill.offsetWidth;
     pill.classList.add('is-hit');
+    hush();
     const now = levelOf(save.xp);
     if (now > was) shout({ art: `<div class="gb__lv">${now}</div>`, head: `Level ${now}`, name: LEVELS[now - 1], text: now === LEVELS.length ? 'As high as it goes.' : `${num(levelNeed(now + 1) - save.xp)} points to the next.`, sound: 'trophy' });
   }
@@ -302,6 +311,7 @@ export function createGame({ C, ui, map, world, camera, renderer, scene, owner, 
       if (d <= 0) setTimeout(() => (count.className = ''), 700);
     } else if (ev === 'quit') {
       count.className = '';
+      if (d.quiet) return;
       areaTitle('Race over', `${d.r.name}. The start is where you left it.`, d.r.color);
     } else if (ev === 'done' && d.duel) {
       const p = state.pos;
@@ -770,19 +780,20 @@ export function createGame({ C, ui, map, world, camera, renderer, scene, owner, 
     const c = chapter(save.track);
     if (!c || save.chapters.includes(c.id)) return void track.classList.remove('is-on');
     const i = CHAPTERS.indexOf(c);
+    const next = c.tasks.find((t) => !doneTask(c, t));
     track.style.setProperty('--c', c.color);
-    track.innerHTML = `<button class="gt__h" title="All missions (J)">${emblem(c.icon, c.color)}<span><b>${esc(c.name)}</b><em>${i ? `Chapter ${i} · ${esc(c.when)}` : esc(c.when)}</em></span></button>
+    track.innerHTML = `<button class="gt__h" title="All missions (J)">${emblem(c.icon, c.color)}<span><b>${esc(c.name)}</b><em>${i ? `Chapter ${i} · ${esc(c.when)}` : esc(c.when)} · ${c.tasks.length - open(c).length} of ${c.tasks.length}</em></span></button>
       <ul>${c.tasks.map((t) => {
         const ok = doneTask(c, t);
         const n = t.n && !ok ? ` <em>${countOf(c, t)}/${t.n}</em>` : '';
-        return `<li class="${ok ? 'is-done' : ''}"><i></i><span>${esc(t.text)}${n}</span></li>`;
+        return `<li class="${ok ? 'is-done' : t === next ? 'is-now' : ''}"><i></i><span>${esc(t.text)}${n}${t === next && t.key ? ` <kbd>${t.key}</kbd>` : ''}</span></li>`;
       }).join('')}</ul>`;
     track.classList.add('is-on');
     track.querySelector('.gt__h').onclick = () => openMenu('missions');
   }
 
   // ---------- the menu ----------
-  let tab = 'missions';
+  let tab = 'map';
   function openMenu(which) {
     if (which) tab = which;
     if (races.run) return;
@@ -830,13 +841,26 @@ export function createGame({ C, ui, map, world, camera, renderer, scene, owner, 
     }).join('')}</ul>`],
     finds: ['Secrets', () => `${hidden().filter((h) => h.found).length + trophies.size}/${hidden().length + trophies.total}`, () => `<p class="gm-p">Things tucked away on roofs, down steps and behind walls. ${trophies.size} of ${trophies.total} golden trophies found.</p><ul class="gm-fi">${hidden().map((h) => `<li class="${h.found ? 'is-done' : ''}"><b>${h.found ? esc(h.title) : esc(h.hint || 'Still hidden')}</b></li>`).join('')}</ul>`],
   };
+  function turn(d) {
+    const names = Object.keys(TABS);
+    tab = names[(names.indexOf(tab) + d + names.length) % names.length];
+    sfx('click');
+    draw();
+  }
+  function addTab(key, def, first) {
+    const was = { ...TABS };
+    if (first) for (const k of Object.keys(TABS)) delete TABS[k];
+    TABS[key] = def;
+    if (first) Object.assign(TABS, was);
+  }
   function draw() {
     const n = levelOf(save.xp);
     const old = menu.querySelector('.gm__b')?.scrollTop || 0;
     const same = menu.dataset.tab === tab;
     menu.dataset.tab = tab;
     menu.innerHTML = `<div class="gm"><header><div class="gb__lv">${n}</div><div class="gm__me"><h2>${LEVELS[n - 1]}</h2><p>${num(save.xp)} points${n < LEVELS.length ? `, ${num(levelNeed(n + 1) - save.xp)} to ${LEVELS[n]}` : ''}</p></div>
-      <nav role="tablist">${Object.entries(TABS).map(([k, [name, c]]) => `<button role="tab" aria-selected="${k === tab}" data-tab="${k}">${name}<em>${c()}</em></button>`).join('')}</nav><button class="close" data-close aria-label="Close">×</button></header><div class="gm__b">${TABS[tab][2]()}</div></div>`;
+      <nav role="tablist">${Object.entries(TABS).map(([k, [name, c]]) => `<button role="tab" aria-selected="${k === tab}" data-tab="${k}">${name}<em>${c()}</em></button>`).join('')}</nav><button class="close" data-close aria-label="Close">×</button></header><div class="gm__b">${TABS[tab][2]()}</div><footer><span><kbd>Q</kbd><kbd>E</kbd> turn the page</span><span><kbd>Esc</kbd> back to the city</span></footer></div>`;
+    api.onTab?.(tab, menu);
     if (same) menu.querySelector('.gm__b').scrollTop = old;
   }
   menu.addEventListener('click', (e) => {
@@ -852,7 +876,8 @@ export function createGame({ C, ui, map, world, camera, renderer, scene, owner, 
       drawTrack();
       return closeMenu();
     }
-    if (d.go) return closeMenu(), travelTo(d.go);
+    if (d.shell) return api.onShell?.(d.shell, d.v);
+    if (d.go) return closeMenu(), enter(), travelTo(d.go);
     if (d.race) return go(d.race);
     if (d.festival !== undefined) return festive();
     if (d.poster !== undefined) return closeMenu(), void showPoster();
@@ -885,9 +910,8 @@ export function createGame({ C, ui, map, world, camera, renderer, scene, owner, 
       if (k === 'arrowleft' || k === 'a') return eat(), cardKeys?.side?.(-1);
     } else if (menu.classList.contains('is-open')) {
       if (k === 'j') return eat(), closeMenu();
-      const names = Object.keys(TABS);
-      const i = names.indexOf(tab);
-      if (k === 'arrowright' || k === 'arrowleft') return eat(), (tab = names[(i + (k === 'arrowright' ? 1 : -1) + names.length) % names.length]), sfx('click'), draw();
+      if (k === 'arrowright' || k === 'e') return e.target.type === 'range' ? 0 : (eat(), turn(1));
+      if (k === 'arrowleft' || k === 'q') return e.target.type === 'range' ? 0 : (eat(), turn(-1));
     } else if (photo.on) {
       if ((k === 'e' || k === 'enter' || k === ' ') && !e.repeat) return eat(), void photo.shoot();
       if (k === 'escape' || k === 'g') return eat(), photo.close();
@@ -1025,7 +1049,10 @@ export function createGame({ C, ui, map, world, camera, renderer, scene, owner, 
   points();
   drawTrack();
   paintMarks();
-  return {
+  // (a mission picked from the title screen starts the game)
+  const enter = () => state.mode === 'intro' && api.onEnter?.();
+  const api = {
+    addTab, turn, areaTitle, redraw: draw, menuOpen: () => menu.classList.contains('is-open') && !reading(),
     save, races, views, photo, festival, festive, showPoster, DUELS, update, openMenu, closeMenu, present, sync, leap, check, xp, go, chapterDone, CHAPTERS, RACES, targetOf,
     get film() {
       return !!(spotNow || pan);
@@ -1071,6 +1098,7 @@ export function createGame({ C, ui, map, world, camera, renderer, scene, owner, 
     wayColor: () => (races.run ? races.run.r.color : aimAt?.color || '#ff4f9e'),
     back: () => races.back(),
   };
+  return api;
 }
 
 function chevron() {

@@ -517,7 +517,7 @@ export function createUI({ owner, pillars, places, projects, awards, contact, fa
     if (!place) {
       indoorEl.innerHTML = '';
       $('#btn-overview span').textContent = 'Map';
-      $('#map-title').textContent = 'Vibhor’s island';
+      $('#map-title').textContent = CITY ? 'Vibhor’s city' : 'Vibhor’s island';
       $('#map-sub').textContent = 'Exploring';
     }
     if (place) {
@@ -534,10 +534,10 @@ export function createUI({ owner, pillars, places, projects, awards, contact, fa
   const passEl = $('#pass');
   // the head of a place card: its name, where it is and what it is, then the numbers, all in one block
   function placeHead(p) {
-    const kind = { hq: 'Island pass', home: 'Home pass', fun: 'Playground pass', lab: 'Night Lab pass', ai: 'Lab pass', awards: 'Hall pass' }[p.id] || 'Department pass';
+    const kind = { hq: CITY ? 'City pass' : 'Island pass', home: 'Home pass', fun: 'Playground pass', lab: 'Night Lab pass', ai: 'Lab pass', awards: 'Hall pass' }[p.id] || (CITY ? 'City pass' : 'Department pass');
     const makes = p.makes || [];
     return `<header class="place">
-      <div class="place__top"><i class="place__glyph">${GLYPH[p.id] || '📍'}</i><span class="place__kind">${kind}<em>${esc(p.place)}</em></span></div>
+      <div class="place__top"><i class="place__glyph">${GLYPH[p.id] || '📍'}</i><span class="place__kind">${kind}${CITY ? '' : `<em>${esc(p.place)}</em>`}</span></div>
       <h2>${esc(p.name)}</h2>
       <p class="place__lead">${esc(p.lead)}</p>
       <ul class="place__stats">
@@ -548,7 +548,7 @@ export function createUI({ owner, pillars, places, projects, awards, contact, fa
     </header>`;
   }
   function renderPass(p) {
-    const kind = { hq: 'Island pass', home: 'Home pass', fun: 'Playground pass', lab: 'Night Lab pass', ai: 'Lab pass', awards: 'Hall pass' }[p.id] || 'Department pass';
+    const kind = { hq: CITY ? 'City pass' : 'Island pass', home: 'Home pass', fun: 'Playground pass', lab: 'Night Lab pass', ai: 'Lab pass', awards: 'Hall pass' }[p.id] || (CITY ? 'City pass' : 'Department pass');
     const makes = p.makes || [];
     passEl.style.setProperty('--c', p.color);
     passEl.innerHTML = `
@@ -571,7 +571,7 @@ export function createUI({ owner, pillars, places, projects, awards, contact, fa
   function hidePass() {
     passEl.classList.remove('is-open');
     if (!document.body.classList.contains('is-indoor')) {
-      $('#map-title').textContent = 'Vibhor’s island';
+      $('#map-title').textContent = CITY ? 'Vibhor’s city' : 'Vibhor’s island';
       $('#map-sub').textContent = 'Exploring';
     }
   }
@@ -1247,7 +1247,7 @@ export function createUI({ owner, pillars, places, projects, awards, contact, fa
     if (m === 'overview') toast('<b>Bird’s-eye view.</b> Drag to orbit, scroll to zoom, click a label to fly in.', 4500);
     if (m === 'walk' && !setMode.welcomed) {
       setMode.welcomed = true;
-      toast(CITY ? '<b>Welcome to the open city.</b><br>Take any car. Sprint with <kbd>Shift</kbd>, and press <kbd>Space</kbd> at a wall to climb to its roof. <kbd>J</kbd> has your missions and races, <kbd>O</kbd> the map.' : '<b>Welcome to the village.</b><br>Walk up to a billboard to open a project. Your <b>Journal</b> (<kbd>J</kbd>) holds missions, campaign briefs and the island’s secrets.', 7000);
+      if (!CITY) toast('<b>Welcome to the village.</b><br>Walk up to a billboard to open a project. Your <b>Journal</b> (<kbd>J</kbd>) holds missions, campaign briefs and the island’s secrets.', 7000);
     }
   }
   // Cards that lean towards the pointer

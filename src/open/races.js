@@ -371,7 +371,7 @@ export function createRaces(C, { world, state, driver, getIn, getOut, putAt, fad
     const r = run.r;
     run = null;
     clear();
-    if (!quiet) G.onRace?.('quit', { r });
+    G.onRace?.('quit', { r, quiet });
     return true;
   }
   function finish() {
