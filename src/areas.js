@@ -36,16 +36,16 @@ export const TITLES = [
 ].map((s) => s.toUpperCase());
 // and for the six towers beside it: what it won, and what it did
 export const HONOURS = ['SHORTY AWARDS WINNER', 'KYOORIUS FIRST LIST', 'ET DISRUPTION TEAM GOLD', '81 TV FILMS, NO CAMERAS', '30 FOUNDERS, 30 FILMS', '8.1M UNIQUE VIEWERS'];
-// the tall boards on the neon towers
+// the tall banners down the high streets
 export const BOARDS = [
-  { bg: '#2a0b3a', fg: '#ff5fd2', lines: ['VIBHOR', 'MATHUR', '✦'] },
-  { bg: '#04263a', fg: '#5ff4ff', lines: ['81', 'TV FILMS', '0 SHOOTS'] },
-  { bg: '#2b1a05', fg: '#ffcf5a', lines: ['SHORTY', 'AWARDS', 'WINNER'] },
-  { bg: '#1a0b3a', fg: '#b9a4ff', lines: ['BREAK', 'TO', 'BUILD'] },
-  { bg: '#04263a', fg: '#7dffc8', lines: ['8.1M', 'UNIQUE', 'VIEWERS'] },
-  { bg: '#2b0a16', fg: '#ff8aa8', lines: ['TRIAL', 'OF THE', 'CENTURY'] },
-  { bg: '#1b1405', fg: '#ffb25a', lines: ['BACK', 'IN THE', 'RING'] },
-  { bg: '#0b1f12', fg: '#8dff9a', lines: ['WORK', 'WITH', 'VIBHOR'] },
+  { lines: ['VIBHOR', 'MATHUR', '✦'] },
+  { lines: ['81', 'TV FILMS', '0 SHOOTS'] },
+  { lines: ['SHORTY', 'AWARDS', 'WINNER'] },
+  { lines: ['BREAK', 'TO', 'BUILD'] },
+  { lines: ['8.1M', 'UNIQUE', 'VIEWERS'] },
+  { lines: ['TRIAL', 'OF THE', 'CENTURY'] },
+  { lines: ['BACK', 'IN THE', 'RING'] },
+  { lines: ['WORK', 'WITH', 'VIBHOR'] },
 ];
 
 const flat = (m) => ((m.userData.looked = true), m);

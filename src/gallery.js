@@ -5,10 +5,12 @@
 // posts set back from the roads, and every spot is checked against roads, buildings and the sea.
 import * as THREE from 'three';
 import manifest from './content/billboards.json';
+import thumbs from './content/bb-thumbs.json';
 import { PROJECTS, CENTER, DEPARTMENTS, HAMLETS, LAB, FUN, HOME, AIHUB, HALL } from './data.js';
 import { PATHS, ROAD_HALF, SEA_LEVEL, groundAt, distToSegment, ZONES, POND, JANTAR, BAZAAR, PLAN } from './world.js';
 import { WHITE_METAL, DARK, mesh, glow } from './materials.js';
 import { projectPlateTexture } from './type.js';
+import { PINK } from './lookmode.js';
 
 const LITE = new URLSearchParams(location.search).has('lite') || matchMedia('(hover: none)').matches;
 const PLACES = [CENTER, ...DEPARTMENTS, LAB, FUN, HOME, AIHUB, HALL];
@@ -23,7 +25,11 @@ function texFor(src) {
   const file = LITE ? src.replace('assets/img/bb/', 'assets/img/bb/s/') : src;
   let e = cache.get(file);
   if (!e) {
-    const tex = loader.load(file);
+    const tex = loader.load(file, () => {
+      if (!PINK) return;
+      const it = cache.get(file);
+      if (it) it.ready = true;
+    });
     tex.colorSpace = THREE.SRGBColorSpace;
     tex.anisotropy = LITE ? 2 : 6;
     e = { tex, used: clock, users: 0 };
@@ -46,6 +52,28 @@ function plateFor(slug, aspect) {
   return plates.get(key);
 }
 
+// (Pink City island) with work on every street, a full picture is only held while someone could make it
+// out; from further off each face shows its small copy, all of them cut from one sheet (tools/thumbs.py)
+const small = new Map();
+function thumb(src) {
+  if (!small.size) {
+    const sheet = loader.load('assets/img/bb/thumbs.webp', () => {
+      for (const t of small.values()) t.needsUpdate = true;
+    });
+    sheet.colorSpace = THREE.SRGBColorSpace;
+    sheet.generateMipmaps = false;
+    sheet.minFilter = THREE.LinearFilter;
+    for (const [k, [x, y, w, h]] of Object.entries(thumbs.at)) {
+      const t = sheet.clone(); // (they all share the one upload)
+      t.version = 0; // (nothing to upload till it's loaded)
+      t.repeat.set((w - 1) / thumbs.w, (h - 1) / thumbs.h);
+      t.offset.set((x + 0.5) / thumbs.w, 1 - (y + h - 0.5) / thumbs.h);
+      small.set(k, t);
+    }
+  }
+  return small.get(src);
+}
+
 // A face: an image plane, a name plate, and the playlist it cycles through.
 class Face {
   constructor(img, plate, list, plateAspect, start) {
@@ -57,7 +85,10 @@ class Face {
     this.next = 4 + Math.random() * 8;
     this.fade = 0;
     this.entry = null;
-    this.show(this.i);
+    this.wait = false;
+    this.v = 1; // how bright: it dips to change pictures
+    if (PINK) this.sleep();
+    else this.show(this.i);
   }
   show(i) {
     const item = this.list[i];
@@ -65,7 +96,8 @@ class Face {
     if (this.entry) this.entry.users--;
     e.users++;
     this.entry = e;
-    this.img.material.map = e.tex;
+    this.wait = PINK && !e.ready;
+    this.img.material.map = this.wait ? thumb(item.src) : e.tex;
     this.img.material.needsUpdate = true;
     this.img.userData.slug = item.slug;
     if (this.plate) {
@@ -74,13 +106,43 @@ class Face {
       this.plate.userData.slug = item.slug;
     }
   }
-  update(dt, near) {
+  // how far off this one can still be made out
+  reach() {
+    return (this.far ??= Math.min(330, Math.max(LITE ? 40 : 55, this.img.getWorldScale(new THREE.Vector3()).x * (this.img.geometry.parameters.width || 1) * (LITE ? 15 : 26))));
+  }
+  sleep() {
+    if (this.entry) this.entry.users--;
+    this.entry = null;
+    this.wait = false;
+    const item = this.list[this.i];
+    this.img.material.map = thumb(item.src);
+    this.v = 1;
+    this.img.material.needsUpdate = true;
+    this.img.userData.slug = item.slug;
+    if (this.plate && !this.plate.material.map) {
+      this.plate.material.map = plateFor(item.slug, this.plateAspect);
+      this.plate.material.needsUpdate = true;
+      this.plate.userData.slug = item.slug;
+    }
+  }
+  update(dt, near, d = 0) {
+    if (PINK) {
+      if (!this.entry) {
+        if (d > this.reach()) return;
+        this.show(this.i);
+      } else if (d > this.reach() * 1.15) return this.sleep();
+      if (this.wait) {
+        if (!this.entry.ready) return;
+        this.wait = false;
+        this.img.material.map = this.entry.tex;
+      }
+    }
     if (!near) return;
     this.next -= dt;
     if (this.next < 0.3 && this.next > 0) {
       // dip to black and back, swapping the picture in the dark
       const k = this.next / 0.3;
-      this.img.material.color.setScalar(k);
+      this.v = k;
     } else if (this.next <= 0) {
       this.i = (this.i + 1) % this.list.length;
       this.show(this.i);
@@ -89,7 +151,7 @@ class Face {
     }
     if (this.fade > 0) {
       this.fade = Math.max(0, this.fade - dt);
-      this.img.material.color.setScalar(1 - this.fade / 0.3);
+      this.v = 1 - this.fade / 0.3;
     }
   }
 }
@@ -558,12 +620,18 @@ export function buildGallery(scene, { colliders, lamps = [], clickables, layout 
 
   // only screens near the camera change pictures; the rest hold still and cost nothing
   const cam = new THREE.Vector3();
-  function update(t, dt, camera, visible) {
+  function update(t, dt, camera, visible, night = 0) {
+    const lit = PINK ? 1 - night * 0.34 : 1; // (after dark a white page would glare)
     clock = t;
     for (const tw of towers) tw.head.rotation.y += dt * 0.12;
     if (!visible) return;
     camera.getWorldPosition(cam);
-    for (const f of faces) f.update(dt, Math.hypot(f.pos.x - cam.x, f.pos.z - cam.z) < (LITE ? 90 : 140));
+    for (const f of faces) {
+      const d = Math.hypot(f.pos.x - cam.x, f.pos.z - cam.z);
+      f.update(dt, d < (LITE ? 90 : 140), d);
+      f.img.material.color.setScalar(f.v * lit);
+      if (f.poster) f.img.visible = d < f.reach() * 2.6;
+    }
   }
   // a framed exhibit somewhere else on the island (the Gallery courtyard): an image plane and an
   // optional name plate that cycle through a curated playlist, by project slug
@@ -573,6 +641,7 @@ export function buildGallery(scene, { colliders, lamps = [], clickables, layout 
     const list = picked.length ? picked : all;
     const f = new Face(img, plate, list, plateAspect, (seed++ * 5) % list.length);
     f.pos = new THREE.Vector3(x, 0, z);
+    f.poster = PINK && pool === 'port'; // (small: not worth drawing from across the island)
     faces.push(f);
     clickables.push(img);
     if (plate) clickables.push(plate);

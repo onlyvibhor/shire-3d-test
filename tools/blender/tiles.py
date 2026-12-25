@@ -369,7 +369,184 @@ def buti():
     bake_tile('buti', W, H, 768, ao=0.05)
 
 
-ALL = {'dado': dado, 'panel': panel, 'buti': buti, 'stone': stone, 'neon0': lambda: neon_tower(11, 0), 'neon1': lambda: neon_tower(29, 1), 'glass': glass, 'haveli': haveli, 'frieze': frieze}
+# ---------- the rose city: carved sandstone, green copper, shops (src/rose.js) ----------
+
+def bangla(m, x, y, z, w, h, d, ribs=14):
+    """the curved Bengal roof over a jharokha, half sunk in the wall"""
+    lathe(m, [(0.52 * w, 0), (0.56 * w, 0.05 * h), (0.5 * w, 0.16 * h), (0.47 * w, 0.34 * h), (0.38 * w, 0.6 * h), (0.22 * w, 0.84 * h), (0.06 * w, 0.97 * h), (0.02 * w, 1.0 * h), (0.035 * w, 1.1 * h), (0, 1.3 * h)], x, y, z, 40, d / (0.52 * w), 'Y', ribs, 0.06)
+
+
+def rose_wall(name, seed, C):
+    """10 x 14 m: four floors of a Jaipur townhouse wall, all one stone as the old city is: cusped arches,
+    star screens, arcaded balconies, little domed bays, a bracketed eave over every floor"""
+    rnd = random.Random(seed)
+    W, H, nb, nf = 10.0, 14.0, 4, 4
+    bw, fh = W / nb, H / nf
+    stone = mat('stone', C['stone'], 0.86, C.get('metal', 0), vary=0.2)
+    pale = mat('pale', C['pale'], 0.84, C.get('metal', 0), vary=0.16)
+    deep = mat('deep', C['deep'], 0.9, C.get('metal', 0), vary=0.2)
+    wood = mat('wood', C['wood'], 0.7, vary=0.2)
+    dark = mat('dark', '#3a1c1e', 0.95)
+    lit = mat('lit', '#ffd9a0', 0.8, 0, '#ffa648', 1.5)
+    dim = mat('dim', '#7a4a3a', 0.9, 0, '#ff9440', 0.35)
+    leaf = mat('leaf', '#4f8a3a', 0.9, vary=0.35)
+    pink = mat('bloom', '#d0337e', 0.9, vary=0.3)
+    box(dark, W / 2, H / 2, -1.0, W, H, 0.05, 0)
+    kinds = C['floors']
+    for f in range(nf):
+        y = f * fh
+        kind = kinds[f]
+        # the floor's own base course and the eave over it
+        box(stone, W / 2, y + 0.16, -0.3, W, 0.32, 0.36, 0.01)
+        box(pale, W / 2, y + 0.34, -0.3, W, 0.06, 0.42, 0.01)
+        for i in range(24):
+            hole = [(px, py + 0.04) for px, py in arch(0.26, 0.2, 0.08, 3)]
+            plate(stone, [rect(W / 24, 0.28), hole], (i + 0.5) * W / 24, y + 0.02, 0.05, 0.04, 0.008, 0)
+        ey = y + fh - 0.42
+        box(deep, W / 2, ey + 0.1, -0.3, W, 0.2, 0.5, 0.01)
+        for i in range(20):
+            box(stone, (i + 0.5) * W / 20, ey + 0.13, 0.1, 0.13, 0.26, 0.36, 0.03, 1)
+        o = box(pale, W / 2, ey + 0.32, -0.3, W, 0.08, 0.98, 0.012)
+        o.rotation_euler.x = 0.1
+        box(stone, W / 2, ey + 0.4, -0.3, W, 0.05, 0.5, 0)
+        for b in range(nb):
+            x = (b + 0.5) * bw
+            k = kind[b % len(kind)]
+            top = 2.68
+            room = lit if rnd.random() < C.get('lit', 0.34) else (dim if rnd.random() < 0.4 else None)
+            if k == 'j':  # a tall star screen in a cusped arch, two slim panels beside it
+                hole = [(px, py + 0.12) for px, py in arch(1.25, 2.3, 1.25, 5)]
+                sl = [rect(0.3, 1.5, sx * 0.93, 0.35) for sx in (-1, 1)]
+                plate(stone, [rect(bw, top), hole] + sl, x, y + 0.37, -0.3, 0.3, 0.02)
+                plate(pale, [[(px, py + 0.12) for px, py in arch(1.45, 2.44, 1.25, 5)], hole], x, y + 0.37, 0, 0.06, 0.015)
+                jaali(pale, 1.3, 2.3, x, y + 0.5, -0.2, 0.07, 0.21, b % 2)
+                for sx in (-1, 1):
+                    jaali(stone, 0.32, 1.52, x + sx * 0.93, y + 0.71, -0.2, 0.06, 0.16, 1)
+                box(stone, x, y + 1.2, -0.12, 0.62, 0.9, 0.08, 0.015)
+                box(wood, x, y + 1.2, -0.1, 0.48, 0.76, 0.08, 0.01)
+                box(dark if not room else room, x, y + 1.2, -0.01, 0.3, 0.6, 0.0, 0)
+                if room:
+                    box(room, x, y + 1.6, -0.5, 1.4, 2.4, 0.02, 0)
+            elif k == 'w':  # an arched window with louvred shutters, stone balcony below
+                hole = [(px, py + 0.55) for px, py in arch(1.1, 1.85, 1.1, 4)]
+                plate(stone, [rect(bw, top), hole], x, y + 0.37, -0.3, 0.3, 0.02)
+                plate(pale, [[(px, py + 0.55) for px, py in arch(1.34, 2.0, 1.1, 4)], hole], x, y + 0.37, 0, 0.09, 0.02)
+                box(room or dark, x, y + 1.9, -0.42, 1.3, 2.1, 0.02, 0)
+                for sx in (-1, 1):
+                    if rnd.random() < 0.7:
+                        box(wood, x + sx * 0.29, y + 1.5, -0.24, 0.5, 1.12, 0.05, 0.01)
+                        for q in range(7):
+                            box(wood, x + sx * 0.29, y + 1.05 + q * 0.15, -0.2, 0.4, 0.08, 0.05, 0.01, 1)
+                box(wood, x, y + 2.12, -0.24, 1.1, 0.07, 0.07, 0)
+                box(pale, x, y + 0.84, 0, 1.5, 0.1, 0.36, 0.02)
+                if rnd.random() < 0.5:
+                    for q in range(9):
+                        lathe(pink if rnd.random() < 0.4 else leaf, [(0, 0), (0.1, 0.05), (0.13, 0.15), (0.07, 0.27), (0, 0.3)], x - 0.62 + q * 0.155, y + 0.9 + rnd.random() * 0.05, 0.2, 7)
+                for sx in (-1, 1):
+                    box(deep, x + sx * 0.98, y + 1.75, -0.03, 0.3, 1.9, 0.07, 0.03)
+                    plate(stone, [[(px, py) for px, py in arch(0.22, 1.5, 1.25, 3)]], x + sx * 0.98, y + 0.95, 0.03, 0.04, 0.01)
+            elif k == 'a':  # an open gallery: three little arches on columns, a pierced rail
+                ow = bw / 3
+                hs = [[(px + (q - 1) * ow * 0.94, py + 0.02) for px, py in arch(ow * 0.8, 2.25, 1.6, 3)] for q in range(3)]
+                plate(stone, [rect(bw, top)] + hs, x, y + 0.37, -0.12, 0.16, 0.012)
+                box(deep, x, y + 1.7, -0.75, bw, 2.7, 0.04, 0)
+                if room:
+                    plate(room, [arch(0.8, 1.9, 1.2, 4)], x, y + 0.4, -0.7, 0.03, 0.005)
+                else:
+                    plate(wood, [arch(0.8, 1.9, 1.2, 4)], x, y + 0.4, -0.7, 0.03, 0.005)
+                for q in range(4):
+                    lathe(pale, [(0.1, 0), (0.1, 0.1), (0.06, 0.16), (0.075, 0.8), (0.055, 1.4), (0.11, 1.52), (0.12, 1.6), (0, 1.6)], x + (q - 1.5) * ow * 0.94, y + 0.37, 0.06, 12)
+                jaali(pale, bw - 0.1, 0.72, x, y + 0.38, 0.1, 0.07, 0.2, b % 2)
+                box(pale, x, y + 1.13, 0.05, bw, 0.08, 0.18, 0.02)
+            elif k == 'd':  # a small domed bay standing out of the wall
+                plate(stone, [rect(bw, top)], x, y + 0.37, -0.3, 0.3, 0.02)
+                lathe(deep, [(0.05, 0), (0.3, 0.12), (0.62, 0.34), (0.78, 0.42), (0, 0.42)], x, y + 0.4, 0, 24, 0.5)
+                box(pale, x, y + 0.86, 0, 1.66, 0.08, 0.5, 0.02)
+                hole = [(px, py + 0.3) for px, py in arch(0.62, 0.95, 0.5, 3)]
+                plate(stone, [rect(1.5, 1.32), hole, rect(0.24, 0.8, -0.55, 0.32), rect(0.24, 0.8, 0.55, 0.32)], x, y + 0.9, 0.3, 0.1, 0.012)
+                box(stone, x, y + 1.56, 0, 1.5, 1.32, 0.26, 0.01)
+                box(room or dark, x, y + 1.62, 0.262, 1.36, 1.1, 0.01, 0)
+                for sx in (-1, 1):
+                    jaali(pale, 0.26, 0.82, x + sx * 0.55, y + 1.21, 0.3, 0.05, 0.13, 1)
+                jaali(pale, 0.64, 0.5, x, y + 1.18, 0.3, 0.05, 0.16, 0)
+                box(pale, x, y + 2.26, 0, 1.8, 0.07, 0.6, 0.02)
+                bangla(stone, x, y + 2.28, 0, 1.6, 0.5, 0.42)
+                for sx in (-1, 1):
+                    box(deep, x + sx * 1.02, y + 1.7, -0.03, 0.26, 1.7, 0.06, 0.02)
+        for b in range(nb):  # flat pilasters between the bays
+            for xx in ((0, W) if b == 0 else (b * bw,)):
+                box(stone, xx, y + 1.7, -0.1, 0.2, 2.7, 0.22, 0.03)
+                box(pale, xx, y + 2.86, -0.1, 0.3, 0.12, 0.3, 0.02)
+    bake_tile(name, W, H, 1024, ao=0.75)
+
+
+ROSE = dict(stone='#cf7f6d', pale='#e2a08c', deep='#a9574a', wood='#6d4334', floors=['ja', 'wd', 'aajj', 'dw'], lit=0.34)
+VERDI = dict(stone='#5d8f79', pale='#7fae95', deep='#3f6b5a', wood='#8a4b32', floors=['aj', 'wj', 'jjaa', 'wd'], lit=0.4)
+
+
+def bazaar():
+    """10 x 5 m of street front: four shops under cusped arches, their goods and lamps inside, one shuttered,
+    a painted board over each (the names go on in the game), a deep eave"""
+    rnd = random.Random(21)
+    W, H, nb = 10.0, 5.0, 4
+    bw = W / nb
+    stone = mat('stone', '#cf7f6d', 0.86, vary=0.2)
+    pale = mat('pale', '#e2a08c', 0.84, vary=0.16)
+    deep = mat('deep', '#a9574a', 0.9, vary=0.2)
+    wood = mat('wood', '#6d4334', 0.75, vary=0.2)
+    dark = mat('dark', '#3a1c1e', 0.95)
+    steel = mat('steel', '#8a8f8c', 0.5, 0.4, vary=0.12)
+    warm = mat('warm', '#e8b27a', 0.9, 0, '#ff9c4a', 0.8)
+    bulb = mat('bulb', '#fff1cf', 0.5, 0, '#ffc070', 14)
+    box(dark, W / 2, H / 2, -1.5, W, H, 0.05, 0)
+    cloth = ['#c8245e', '#e8862a', '#2a8f86', '#e2b33c', '#7a3f9a', '#2f6fb0', '#d9503a', '#3f8f4a', '#f0d9c0']
+    box(deep, W / 2, 0.14, -0.3, W, 0.28, 0.6, 0.02)
+    for b in range(nb):
+        x = (b + 0.5) * bw
+        ww = 2.0
+        hole = [(px, py) for px, py in arch(ww, 3.0, 1.9, 5)]
+        plate(stone, [rect(bw, 3.62), hole], x, 0.28, -0.3, 0.3, 0.03)
+        plate(pale, [arch(ww + 0.24, 3.15, 1.9, 5), hole], x, 0.28, 0, 0.07, 0.02)
+        for sx in (-1, 1):
+            lathe(pale, [(0.17, 0), (0.17, 0.2), (0.1, 0.32), (0.125, 1.0), (0.09, 1.72), (0.18, 1.9), (0.19, 2.0), (0, 2.0)], x + sx * (ww / 2 + 0.13), 0.28, 0.04, 14)
+        if b == 2:  # shutter down
+            for q in range(26):
+                box(steel, x, 0.34 + q * 0.12, -0.24, ww + 0.1, 0.1, 0.05, 0.02, 1)
+            continue
+        box(warm, x, 1.8, -1.2, bw, 3.4, 0.03, 0)
+        for q in range(4):  # shelves of goods
+            sy = 0.9 + q * 0.6
+            box(wood, x, sy, -1.15, ww + 0.2, 0.06, 0.4, 0)
+            xx = x - ww / 2
+            while xx < x + ww / 2:
+                w = 0.1 + rnd.random() * 0.16
+                c = cloth[int(rnd.random() * len(cloth))]
+                if b == 0:
+                    box(mat('c' + c, c, 0.85), xx, sy + 0.16, -1.05, w, 0.22 + rnd.random() * 0.12, 0.24, 0.02, 1)
+                else:
+                    lathe(mat('c' + c, c, 0.6), [(0.03, 0), (w * 0.55, 0.07), (w * 0.6, 0.16), (w * 0.3, 0.26), (w * 0.34, 0.3), (0, 0.3)], xx, sy + 0.03, -0.92, 10)
+                xx += w + 0.05
+        if b in (0, 3):  # hung cloth at the front
+            for q in range(6):
+                c = cloth[(q * 3 + b) % len(cloth)]
+                o = box(mat('c' + c, c, 0.85, vary=0.12), x - 0.75 + q * 0.3, 2.05, -0.55, 0.26, 1.1 + (q % 3) * 0.16, 0.05, 0.02, 1)
+        else:  # a counter with baskets
+            for q in range(4):
+                c = ['#e8862a', '#d9503a', '#e2b33c', '#3f8f4a'][q]
+                lathe(wood, [(0.12, 0), (0.2, 0.16), (0.22, 0.18), (0, 0.18)], x - 0.7 + q * 0.46, 0.72, -0.2, 12)
+                lathe(mat('c' + c, c, 0.85, vary=0.2), [(0.2, 0), (0.12, 0.12), (0, 0.18)], x - 0.7 + q * 0.46, 0.88, -0.2, 12)
+        box(wood, x, 0.52, -0.5, ww, 0.44, 0.5, 0.02)
+        for q in (-0.5, 0.5):
+            lathe(bulb, [(0, 0), (0.07, 0.06), (0, 0.14)], x + q, 2.66, -0.45, 8)
+    box(deep, W / 2, 4.22, -0.2, W, 0.62, 0.24, 0.02)
+    for i in range(20):
+        box(stone, (i + 0.5) * W / 20, 4.52, 0, 0.13, 0.28, 0.42, 0.03, 1)
+    box(pale, W / 2, 4.74, -0.2, W, 0.1, 0.9, 0.02)
+    box(stone, W / 2, 4.9, -0.2, W, 0.2, 0.5, 0.01)
+    bake_tile('bazaar', W, H, 1024, ao=0.8)
+
+
+ALL = {'rose': lambda: rose_wall('rose', 5, ROSE), 'verdi': lambda: rose_wall('verdi', 8, VERDI), 'bazaar': bazaar, 'dado': dado, 'panel': panel, 'buti': buti, 'stone': stone, 'neon0': lambda: neon_tower(11, 0), 'neon1': lambda: neon_tower(29, 1), 'glass': glass, 'haveli': haveli, 'frieze': frieze}
 for n in (sys.argv[1:] or ALL):
     reset()
     ALL[n]()

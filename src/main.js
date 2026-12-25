@@ -380,7 +380,7 @@ const textureBudget = PINK && !LITE ? createTextureBudget(scene, { cap: TEXTURE_
 const farCull = PINK ? createFarCull(outdoor) : null;
 // (Pink City island) the career in order: nine gates round the boulevard, one per chapter
 const storyRoad = city ? named('storyroad', () => buildStoryRoad(outdoor, { colliders, interactables: village.interactables, clickables: village.clickables, streets: city.streets, sky: city.skyway?.plan })) : null;
-const cityWork = city ? named('citywork', () => buildCityWork(outdoor, { gallery, colliders, clickables: village.clickables, streets: city.streets, sky: city.skyway?.plan, road: storyRoad })) : null;
+const cityWork = city ? named('citywork', () => buildCityWork(outdoor, { gallery, colliders, clickables: village.clickables, streets: city.streets, sky: city.skyway?.plan, road: storyRoad, boards: city.boards })) : null;
 // (Pink City island) his own series, films and results on every quarter and tower
 const areas = city ? named('areas', () => buildAreas(outdoor, { gallery, colliders, clickables: village.clickables, interactables: village.interactables, city, cinema: quarters?.cinema, lite: LITE })) : null;
 let cityTraffic = null;
@@ -1415,7 +1415,7 @@ function updateCamera(dt, t) {
   }
 
   const far = state.mode === 'walk' ? 620 : 950;
-  const near = state.mode === 'walk' ? 170 : 320;
+  const near = state.mode === 'walk' ? (PINK ? 95 : 170) : 320;
   if (state.indoor) {
     if (camera.near !== 0.2) {
       camera.near = 0.2;
@@ -2001,7 +2001,7 @@ function frame() {
   story.update(t, quest.activeId());
   hidden.update(t);
   pond.update(t);
-  gallery.update(t, dt, camera, !state.indoor);
+  gallery.update(t, dt, camera, !state.indoor, dayNight.state.night);
   quest.update(t, dt, { pos: state.pos, indoorId: state.indoor?.id || null, mode: state.mode, blocked: ui.modalOpen() });
   acts?.update(t, dt);
   playerPos.copy(state.pos);

@@ -85,6 +85,38 @@ def setup(pass_, ao=0.7):
             else:
                 col.default_value = (*d['color'], 1)
             L(a.outputs['Color'], mul.inputs[7])
+            if d.get('holes'):  # a pierced screen, painted on: rows of round holes, `cell` apart
+                cell, hc = d['holes']
+                geo = nt.nodes.new('ShaderNodeNewGeometry')
+                obj_ = nt.nodes.new('ShaderNodeTexCoord')
+                sep = nt.nodes.new('ShaderNodeSeparateXYZ')
+                L(obj_.outputs['Object'], sep.inputs[0])
+
+                def m_(op, a_, b_=None):
+                    q = nt.nodes.new('ShaderNodeMath')
+                    q.operation = op
+                    for k_, v_ in enumerate((a_, b_)):
+                        if v_ is None:
+                            continue
+                        if isinstance(v_, (int, float)):
+                            q.inputs[k_].default_value = v_
+                        else:
+                            L(v_, q.inputs[k_])
+                    return q.outputs[0]
+                u = m_('PINGPONG', m_('ADD', sep.outputs[0], sep.outputs[1]), cell / 2)
+                v2 = m_('PINGPONG', sep.outputs[2], cell / 2)
+                far = m_('SQRT', m_('ADD', m_('MULTIPLY', u, u), m_('MULTIPLY', v2, v2)))
+                inside = m_('LESS_THAN', far, cell * 0.36)
+                mixh = nt.nodes.new('ShaderNodeMix')
+                mixh.data_type = 'RGBA'
+                L(inside, mixh.inputs['Factor'])
+                src = col.links[0].from_socket if col.links else None
+                if src:
+                    L(src, mixh.inputs[6])
+                else:
+                    mixh.inputs[6].default_value = (*d['color'], 1)
+                mixh.inputs[7].default_value = (*srgb(hc), 1)
+                L(mixh.outputs[2], col)
             L(mul.outputs[2], e.inputs['Color'])
         elif pass_ == 'normal':
             geo = nt.nodes.new('ShaderNodeNewGeometry')

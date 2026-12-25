@@ -354,8 +354,10 @@ function mats() {
     facade: keep(new THREE.MeshStandardMaterial({ map: windows, emissiveMap: windows, emissive: '#ffffff', emissiveIntensity: 0.8, roughness: 0.3, metalness: 0.5 })),
     gold: keep(new THREE.MeshPhysicalMaterial({ color: '#f2c24e', metalness: 1, roughness: 0.22, emissive: '#6a3d00', emissiveIntensity: 0.4, clearcoat: 0.6, side: THREE.DoubleSide })),
     lantern: neon('#ffd27a'),
-    cyan: neon('#3ff0ff'),
-    magenta: neon('#ff3fc8'),
+    // (lines of lamplight along the decks)
+    cyan: neon('#ffd9a0'),
+    magenta: neon('#ffb46a'),
+    edge: std('#4f9a80', { metalness: 0.3, roughness: 0.6 }),
     white: neon('#fff6ea'),
   };
   if (artReady()) {
@@ -367,8 +369,9 @@ function mats() {
       plinth: art('stone', { color: '#d98c78', emissive: '#d98c78', emissiveIntensity: 0.05, ...two }),
       lime: art('stone', { color: '#fbf3e4', ...two }),
       podium: art('haveli', two),
-      facade: art('neon1'),
-      facade2: art('neon0'),
+      facade: art('rose', { color: new THREE.Color(1.3, 1.34, 1.3) }),
+      facade2: art('verdi', { color: new THREE.Color(1.25, 1.25, 1.22) }),
+      edge: art('patina', { roughness: 0.62, metalness: 0.3 }),
     });
   }
   return MT;
@@ -381,7 +384,7 @@ export function signMat(word, color, k = 1) {
   const key = word + color + k;
   if (signCache.has(key)) return signCache.get(key);
   const t = canvasTexture(512 * k, 160, (c, w, h) => {
-    c.fillStyle = '#140a28';
+    c.fillStyle = '#541722';
     c.fillRect(0, 0, w, h);
     c.strokeStyle = color;
     c.lineWidth = 8;
@@ -548,7 +551,7 @@ export function buildSkyway(scene, plan, { colliders, lite = false }) {
     put(B, M.cyan, new THREE.TorusGeometry(H + RAIL / 2 + 0.38, 0.06, 4, 32, Math.PI), ca * r, cy, sa * r, -a);
     put(B, M.magenta, new THREE.TorusGeometry(H + RAIL / 2 - 0.36, 0.07, 4, 32, Math.PI), ca * r, cy, sa * r, -a);
     // facing along the road, both ways
-    sign2(B, signMat(TITLES[w++ % TITLES.length], w % 2 ? '#ff3fc8' : '#3ff0ff'), 5.8, 1.8, ca * r, cy + H - 1.9, sa * r, -a);
+    sign2(B, signMat(TITLES[w++ % TITLES.length], w % 2 ? '#ffd27a' : '#ffe9c0'), 5.8, 1.8, ca * r, cy + H - 1.9, sa * r, -a);
   }
 
   // the ramps: a road on a solid sandstone wedge, parapets rising with it, neon along the top
@@ -586,8 +589,8 @@ export function buildSkyway(scene, plan, { colliders, lite = false }) {
     const ty = groundAt(tx, tz);
     put(B, M.dark, new THREE.BoxGeometry(0.5, 6, 0.5), tx, ty + 3, tz);
     put(B, M.cyan, new THREE.BoxGeometry(0.08, 6, 0.56), tx, ty + 3, tz);
-    put(B, signMat('SKYWAY ↑', '#3ff0ff'), new THREE.PlaneGeometry(3.2, 1.0), tx - p.ux * 0.32, ty + 5.4, tz - p.uz * 0.32, Math.atan2(-p.ux, -p.uz));
-    put(B, signMat(TITLES[0], '#ff3fc8'), new THREE.PlaneGeometry(3.2, 1.0), tx + p.ux * 0.32, ty + 5.4, tz + p.uz * 0.32, Math.atan2(p.ux, p.uz));
+    put(B, signMat('SKYWAY ↑', '#ffe9c0'), new THREE.PlaneGeometry(3.2, 1.0), tx - p.ux * 0.32, ty + 5.4, tz - p.uz * 0.32, Math.atan2(-p.ux, -p.uz));
+    put(B, signMat(TITLES[0], '#ffd27a'), new THREE.PlaneGeometry(3.2, 1.0), tx + p.ux * 0.32, ty + 5.4, tz + p.uz * 0.32, Math.atan2(p.ux, p.uz));
     colliders.push({ x: tx, z: tz, r: 0.5 });
   }
 
@@ -658,10 +661,10 @@ export function buildSkyway(scene, plan, { colliders, lite = false }) {
     let ty = y;
     tiers.forEach(([r, h], ti) => {
       put(B, (ti + k) % 2 && M.facade2 ? M.facade2 : M.facade, new THREE.CylinderGeometry(r, r, h, 8, 1), x, ty + h / 2, z);
-      // octagon edges in neon
+      // a copper pipe down every corner
       for (let e = 0; e < 8; e++) {
         const th = (e / 8) * TAU;
-        put(B, accents[(e + k + ti) % 2], new THREE.BoxGeometry(0.12, h, 0.12), x + Math.sin(th) * r, ty + h / 2, z + Math.cos(th) * r, th);
+        put(B, M.edge, new THREE.CylinderGeometry(0.2, 0.2, h, 8), x + Math.sin(th) * r, ty + h / 2, z + Math.cos(th) * r, th);
       }
       // jharokhas: little balconies with gold domes, on the first tier
       if (ti === 0) {
@@ -673,8 +676,8 @@ export function buildSkyway(scene, plan, { colliders, lite = false }) {
             const bx = x + Math.sin(th) * ap;
             const bz = z + Math.cos(th) * ap;
             if (artReady()) {
-              const j = artModel('jharokha');
-              j.scale.setScalar(0.95);
+              const j = artModel('bay2');
+              j.scale.setScalar(0.82);
               j.position.set(x + Math.sin(th) * (ap - 0.45), ty + fy - 0.7, z + Math.cos(th) * (ap - 0.45));
               j.rotation.y = th;
               B.absorb(j, ID);
@@ -716,7 +719,7 @@ export function buildSkyway(scene, plan, { colliders, lite = false }) {
     const yaw = Math.atan2(Math.cos(t.a), Math.sin(t.a));
     const sy = y + tiers[0][1] + 1.4 + tiers[1][1] * 0.5;
     const sr = tiers[1][0] + 0.6;
-    put(B, signMat(HONOURS[k % HONOURS.length], k % 2 ? '#3ff0ff' : '#ff3fc8', 1.5), new THREE.PlaneGeometry(12, 2.5), x + Math.cos(t.a) * sr, sy - 5.0, z + Math.sin(t.a) * sr, yaw);
+    put(B, signMat(HONOURS[k % HONOURS.length], k % 2 ? '#ffe9c0' : '#ffd27a', 1.5), new THREE.PlaneGeometry(12, 2.5), x + Math.cos(t.a) * sr, sy - 5.0, z + Math.sin(t.a) * sr, yaw);
     // (a great screen goes above it, and one on the island side: areas.js)
     t.screen = { y: sy + 1.2, r: sr + 0.3 };
     colliders.push({ x, z, r: PODIUM + 0.4 });

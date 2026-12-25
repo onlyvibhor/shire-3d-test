@@ -6,8 +6,10 @@ import * as THREE from 'three';
 import { OWNER, CAREERS, PROJECTS, HAMLETS } from './data.js';
 import { groundAt, distToPath, QUARTERS } from './world.js';
 import { onCityRoad, BR, R2 } from './city.js';
-import { WHITE_METAL, DARK, mesh, glow } from './materials.js';
+import { DARK, mesh, glow } from './materials.js';
 import { metricTexture, signPlateTexture } from './type.js';
+import { Buckets } from './city.js';
+import { roseMats, rosePart, roseBox } from './rose.js';
 
 const TAU = Math.PI * 2;
 const B_HALF = 5.2; // the boulevard's half-width, kerb to kerb with its footways
@@ -23,7 +25,7 @@ function plane(W, H, map) {
   return new THREE.Mesh(new THREE.PlaneGeometry(W, H), new THREE.MeshBasicMaterial({ map, toneMapped: false }));
 }
 
-export function buildCityWork(scene, { gallery, colliders, clickables, streets = [], sky = null, road = null }) {
+export function buildCityWork(scene, { gallery, colliders, clickables, streets = [], sky = null, road = null, boards = [] }) {
   const out = [];
   const quarters = Object.values(QUARTERS || {});
   // free ground: off every road, clear of buildings, departments and the open quarters
@@ -41,7 +43,8 @@ export function buildCityWork(scene, { gallery, colliders, clickables, streets =
     }
     return true;
   };
-  const neonFrame = [glow('#ff4fd8', 2.4), glow('#33e6ff', 2.4), glow('#ffd84a', 2.2)];
+  const { patina, copper, lantern } = roseMats();
+  const neonFrame = [lantern, lantern, lantern]; // lines of lamplight
 
   // ---- the boulevard screens: 16:9, 11 m wide, on two dark masts, facing the traffic both ways
   {
@@ -88,10 +91,10 @@ export function buildCityWork(scene, { gallery, colliders, clickables, streets =
         const px = s * (W / 2 - 1.4);
         const low = Math.min(...posts.map(([qx, qz]) => groundAt(qx, qz))) - y0 - 1;
         const tall = lift + H / 2 - low;
-        g.add(mesh(new THREE.BoxGeometry(0.5, tall, 0.5), DARK, px, low + tall / 2, 0));
+        g.add(mesh(new THREE.BoxGeometry(0.5, tall, 0.5), patina, px, low + tall / 2, 0));
         g.add(mesh(new THREE.BoxGeometry(0.08, tall - 1, 0.52), neonFrame[n % 3], px + s * 0.22, low + tall / 2, 0, false));
       }
-      g.add(mesh(new THREE.BoxGeometry(W + 0.5, H + 0.5, 0.36), DARK, 0, lift + H / 2, 0));
+      g.add(mesh(new THREE.BoxGeometry(W + 0.5, H + 0.5, 0.36), copper, 0, lift + H / 2, 0));
       const edge = mesh(new THREE.BoxGeometry(W + 0.7, 0.14, 0.4), neonFrame[n % 3], 0, lift + H + 0.3, 0, false);
       g.add(edge);
       const faces = [];
@@ -117,6 +120,112 @@ export function buildCityWork(scene, { gallery, colliders, clickables, streets =
       n++;
     }
   }
+
+  const put = (x, y, z, yaw, w, h) => {
+    const img = blank();
+    img.scale.set(w, h, 1);
+    img.position.set(x, y, z);
+    img.rotation.y = yaw;
+    scene.add(img);
+    img.updateMatrixWorld(true);
+    return img;
+  };
+  const F = new Buckets(); // their frames, all together
+  const mats = roseMats();
+  const framed = (x, y, z, yaw) => new THREE.Matrix4().makeRotationY(yaw).setPosition(x, y, z);
+
+  // ---- hoardings on the houses: across the fronts, up on the roofs, hung out over the footways
+  for (const b of boards) {
+    const fr = framed(b.x, b.y, b.z, b.yaw);
+    if (b.kind === 'banner') {
+      gallery.exhibit(put(b.x, b.y, b.z, b.yaw, b.w, b.h), null, { pool: 'port', x: b.x, z: b.z });
+      continue;
+    }
+    roseBox(F, mats.iron, b.w + 0.5, b.h + 0.5, 0.2, 0, -b.h / 2 - 0.25, -0.12, fr);
+    for (const s of [-1, 1]) {
+      roseBox(F, mats.patina, 0.16, b.h + 0.6, 0.3, s * (b.w / 2 + 0.2), -b.h / 2 - 0.3, -0.06, fr);
+      roseBox(F, mats.copper, b.w + 0.6, 0.16, 0.3, 0, s * (b.h / 2 + 0.2) - 0.08, -0.06, fr);
+      if (b.kind === 'wall') roseBox(F, mats.iron, 0.16, 0.16, 0.8, s * b.w * 0.36, b.h * 0.3, -0.5, fr);
+    }
+    // lamps on arms over the top edge
+    for (const s of [-0.34, 0, 0.34]) {
+      roseBox(F, mats.iron, 0.08, 0.08, 0.9, s * b.w, b.h / 2 + 0.42, 0.35, fr);
+      roseBox(F, mats.lantern, 0.5, 0.1, 0.2, s * b.w, b.h / 2 + 0.3, 0.78, fr);
+    }
+    const plate = blank();
+    const pw = Math.min(4.6, b.w * 0.5);
+    const at = new THREE.Vector3(-b.w / 2 + pw / 2, -b.h / 2 - 0.35 - pw / 10, 0.06).applyMatrix4(fr);
+    plate.scale.set(pw, pw / 5, 1);
+    plate.position.copy(at);
+    plate.rotation.y = b.yaw;
+    scene.add(plate);
+    gallery.exhibit(put(b.x, b.y, b.z, b.yaw, b.w, b.h), plate, { pool: 'land', x: b.x, z: b.z });
+    out.push({ type: b.kind, x: b.x, z: b.z });
+  }
+
+  // ---- bus shelters along the boulevard and poster columns on the roads further out and in
+  {
+    const angles = streets.map((s) => s.a);
+    const RINGS = [[BR, B_HALF, 'shelter', 20], [BR, B_HALF, 'column', 20], [R2, 3.2, 'column', 26]];
+    for (const [RF, HALF, type, count] of RINGS) {
+      for (let k = 0; k < count; k++) {
+        const tries = [0, 1.6, -1.6, 3.2, -3.2, 4.8, -4.8].flatMap((o) => (k % 2 ? [[1, o], [-1, o]] : [[-1, o], [1, o]]));
+        for (const [side, o] of tries) {
+          const a = ((k + (type === 'column' ? 0.5 : 0)) / count) * TAU + deg(o);
+          if (angles.some((s) => Math.abs(angDiff(a, s)) < deg(4))) continue;
+          const rc = RF(a) + side * (HALF + (type === 'shelter' ? 1.7 : 1.6));
+          const x = Math.cos(a) * rc;
+          const z = Math.sin(a) * rc;
+          const r = type === 'shelter' ? 0.9 : 0.8;
+          // (a shelter lies along the road: check its length)
+          const ends = type === 'shelter' ? [-1.8, 1.8].map((o) => [x - Math.sin(a) * o, z + Math.cos(a) * o]) : [[x, z]];
+          if (groundAt(x, z) < 0.6 || !ends.every(([ex, ez]) => free(ex, ez, r - 0.55)) || out.some((p) => p.type !== 'wall' && p.type !== 'roof' && Math.hypot(p.x - x, p.z - z) < 9)) continue;
+          const y = groundAt(x, z);
+          if (type === 'column') {
+            // three posters round a stone drum under a little dome
+            const yaw = -a + (side > 0 ? -Math.PI / 2 : Math.PI / 2);
+            const fr = framed(x, y, z, yaw);
+            roseBox(F, mats.deep, 1.9, 1.1, 1.9, 0, -0.6, 0, fr);
+            roseBox(F, mats.stone, 1.5, 3.1, 1.5, 0, 0.5, 0, fr);
+            roseBox(F, mats.pale, 2, 0.2, 2, 0, 3.6, 0, fr);
+            rosePart(F, 'cupola', 0, 3.8, 0, 0, 0.8, fr);
+            for (let f = 0; f < 4; f++) {
+              const n = (f * Math.PI) / 2;
+              const p = new THREE.Vector3(Math.sin(n) * 0.78, 2.05, Math.cos(n) * 0.78).applyMatrix4(fr);
+              gallery.exhibit(put(p.x, p.y, p.z, yaw + n, 1.7, 2.55), null, { pool: 'port', x, z });
+            }
+            colliders.push({ x, z, r: 1 });
+          } else {
+            const yaw = -a + (side > 0 ? -Math.PI / 2 : Math.PI / 2); // its open side to the road
+            const fr = framed(x, y, z, yaw);
+            roseBox(F, mats.paving, 5, 1.1, 2, 0, -0.98, 0, fr);
+            for (const sx of [-1, 1]) for (const sz of [-1, 1]) roseBox(F, mats.patina, 0.16, 2.7, 0.16, sx * 2.2, 0.1, sz * 0.75, fr);
+            roseBox(F, mats.pale, 5.2, 0.14, 2.3, 0, 2.8, 0, fr);
+            roseBox(F, mats.stone, 4.6, 0.3, 1.8, 0, 2.94, 0, fr);
+            for (const sx of [-1, 0, 1]) rosePart(F, sx ? 'planter' : 'bougain', sx * 1.6, 3.2, 0.7, 0, 0.9, fr);
+            roseBox(F, mats.stone, 4.4, 1, 0.14, 0, 0.1, -0.8, fr);
+            roseBox(F, mats.deep, 3, 0.12, 0.5, 0, 0.55, -0.45, fr);
+            for (const sx of [-1, 1]) roseBox(F, mats.stone, 0.2, 0.45, 0.4, sx * 1.2, 0.1, -0.45, fr);
+            // the poster case at one end, seen from both ways along the road, and one on the back wall
+            roseBox(F, mats.iron, 0.14, 2.3, 1.6, 2.2, 0.35, 0, fr);
+            for (const f of [1, -1]) {
+              const p = new THREE.Vector3(2.2 + f * 0.09, 1.5, 0).applyMatrix4(fr);
+              gallery.exhibit(put(p.x, p.y, p.z, yaw + (f * Math.PI) / 2, 1.4, 2.1), null, { pool: 'port', x, z });
+            }
+            for (const f of [1, -1]) {
+              const p = new THREE.Vector3(-0.4, 1.95, -0.8 + f * 0.09).applyMatrix4(fr);
+              gallery.exhibit(put(p.x, p.y, p.z, yaw + (f > 0 ? 0 : Math.PI), 2.6, 1.4625), null, { pool: 'land', x, z });
+            }
+            roseBox(F, mats.iron, 2.8, 1.64, 0.14, -0.4, 1.13, -0.8, fr);
+            for (const [ex, ez] of ends) colliders.push({ x: ex, z: ez, r: 0.7 });
+          }
+          out.push({ type, x, z });
+          break;
+        }
+      }
+    }
+  }
+  F.build(scene, 'city-hoardings');
 
   // ---- result totems on the avenues: the number up top, that project's pictures below
   {
@@ -150,8 +259,8 @@ export function buildCityWork(scene, { gallery, colliders, clickables, streets =
         g.position.set(x, groundAt(x, z), z);
         g.rotation.y = -s.a; // faces along the avenue, both ways
         g.add(mesh(new THREE.CylinderGeometry(1.6, 1.9, 0.6, 24), DARK, 0, 0.3, 0));
-        g.add(mesh(new THREE.BoxGeometry(0.7, 11, 0.7), WHITE_METAL, 0, 5.5, 0));
-        g.add(mesh(new THREE.BoxGeometry(0.1, 10, 0.74), glow('#ff4fd8', 2.4), 0, 5.6, 0, false));
+        g.add(mesh(new THREE.BoxGeometry(0.7, 11, 0.7), patina, 0, 5.5, 0));
+        g.add(mesh(new THREE.BoxGeometry(0.1, 10, 0.74), lantern, 0, 5.6, 0, false));
         const tex = metricTexture(res.value, res.label, '#d6246e');
         const action = { kind: 'project', slug: res.slug, label: PROJECTS[res.slug].title, verb: 'View project' };
         for (const [zz, ry] of [[0.42, 0], [-0.42, Math.PI]]) {
@@ -216,12 +325,12 @@ export function buildCityWork(scene, { gallery, colliders, clickables, streets =
       const W = 12;
       const H = 4;
       for (const px of [-4.5, 4.5]) {
-        g.add(mesh(new THREE.BoxGeometry(0.6, 9.5, 0.6), DARK, px, 4.75, -0.2));
+        g.add(mesh(new THREE.BoxGeometry(0.6, 9.5, 0.6), patina, px, 4.75, -0.2));
         g.add(mesh(new THREE.BoxGeometry(0.1, 9, 0.64), glow(b.color, 2.4), px, 4.75, -0.2, false));
       }
       g.add(mesh(new THREE.BoxGeometry(W + 0.5, H + 0.5, 0.3), DARK, 0, 7.4, -0.2));
       const face = plane(W, H, signPlateTexture(b.title, b.sub, b.color, { aspect: W / H }));
-      face.position.set(0, 7.4, 0);
+      face.position.set(0, 7.4, 0.2); // (in front of its posts)
       face.userData.action = b.action;
       g.add(face);
       clickables.push(face);

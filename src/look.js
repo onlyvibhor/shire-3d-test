@@ -287,14 +287,14 @@ export function restyleSky(keys) {
     if (day) {
       mix('top', '#3f8be8', 0.55);
       mix('mid', '#9fd0f5', 0.4);
-      mix('hor', '#ffd2b8', 0.6);
-      mix('fog', '#f8d6c6', 0.5);
+      mix('hor', '#ffd3a6', 0.7);
+      mix('fog', '#f9d2ab', 0.65); // a golden haze
       mix('sun', '#ffd6a8', 0.45);
     } else {
       mix('top', '#24164a', 0.45);
       mix('mid', '#3c2462', 0.45);
       mix('fog', '#4a2358', 0.5);
-      mix('hor', '#a03a86', 0.55); // the neon's glow along the horizon
+      mix('hor', '#b8566a', 0.55); // the city's glow along the horizon
     }
   }
 }

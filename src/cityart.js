@@ -11,8 +11,11 @@ import { nightGlow } from './materials.js';
 const DIR = '/assets/city/';
 // size in metres of one tile; bay and floor: what a facade must be cut to so no window is sliced
 const TILES = {
-  neon0: { w: 10, h: 20, bay: 2.5, floor: 20 / 6, light: 1.5 },
-  neon1: { w: 10, h: 20, bay: 2.5, floor: 20 / 6, light: 1.5 },
+  // the rose city's walls (src/rose.js)
+  rose: { w: 10, h: 14, bay: 2.5, floor: 3.5, light: 1.35, glow: '#ffbe85' },
+  verdi: { w: 10, h: 14, bay: 2.5, floor: 3.5, light: 1.35, glow: '#ffbe85' },
+  bazaar: { w: 10, h: 5, bay: 2.5, floor: 5, light: 1.3 },
+  patina: { w: 2, h: 2, only: ['color', 'normal'] },
   glass: { w: 10, h: 9, bay: 2, floor: 3, light: 0.9 },
   haveli: { w: 10, h: 5, bay: 2.5, floor: 5, light: 0.9 },
   frieze: { w: 6, h: 1, light: 0.9, own: true }, // laid with its own UVs
@@ -23,9 +26,12 @@ const TILES = {
   panel: { w: 4, h: 4, light: 0.5 },
   buti: { w: 1.6, h: 1.6, light: 0.3 },
 };
-const MODELS = ['chhatri', 'jharokha', 'crown'];
+const KITS = {
+  kit: ['chhatri', 'jharokha', 'crown'],
+  'rose-kit': ['bay1', 'bay2', 'balcony', 'pavilion', 'cupola', 'sunwheel', 'dial', 'lamp', 'tree', 'planter', 'bougain', 'pot'],
+};
 let sets = null;
-let kit = null;
+let kit = null; // model name -> { geo, mat }
 
 export async function loadCityArt(renderer) {
   const tl = new THREE.TextureLoader();
@@ -44,16 +50,19 @@ export async function loadCityArt(renderer) {
       const got = await Promise.all(want.map((p) => (p === 'light' && !d.light ? null : tex(`${n}-${p}.webp`, p === 'color' || p === 'light'))));
       out[n] = Object.fromEntries(want.map((p, i) => [p, got[i]]));
     });
-    const model = Promise.all([new GLTFLoader().loadAsync(DIR + 'kit.glb'), ...['color', 'orm', 'light'].map((p) => tex(`kit-${p}.webp`, p !== 'orm', false))]);
-    const [[glb, color, orm, light]] = await Promise.all([model, ...jobs]);
-    for (const t of [color, orm, light]) t.flipY = false; // (glTF's UVs run down)
-    const mat = nightGlow(new THREE.MeshStandardMaterial({ map: color, roughnessMap: orm, metalnessMap: orm, roughness: 1, metalness: 1, emissiveMap: light, emissive: '#ffffff', emissiveIntensity: 1.6, envMapIntensity: 1.2 }));
-    mat.userData.looked = true;
-    kit = { mat, geo: {} };
-    glb.scene.traverse((o) => {
-      if (o.isMesh && MODELS.includes(o.name)) kit.geo[o.name] = o.geometry;
+    const models = {};
+    const kits = Object.entries(KITS).map(async ([file, names]) => {
+      const [glb, color, orm, light] = await Promise.all([new GLTFLoader().loadAsync(`${DIR}${file}.glb`), ...['color', 'orm', 'light'].map((p) => tex(`${file}-${p}.webp`, p !== 'orm', false))]);
+      for (const t of [color, orm, light]) t.flipY = false; // (glTF's UVs run down)
+      const mat = nightGlow(new THREE.MeshStandardMaterial({ map: color, roughnessMap: orm, metalnessMap: orm, roughness: 1, metalness: 1, emissiveMap: light, emissive: '#ffffff', emissiveIntensity: 1.6, envMapIntensity: 1.2 }));
+      mat.userData.looked = true;
+      glb.scene.traverse((o) => {
+        if (o.isMesh && names.includes(o.name)) models[o.name] = { geo: o.geometry, mat };
+      });
+      if (names.some((m) => !models[m])) throw new Error(`${file}.glb is missing a model`);
     });
-    if (MODELS.some((m) => !kit.geo[m])) throw new Error('kit.glb is missing a model');
+    await Promise.all([...jobs, ...kits]);
+    kit = models;
     sets = out;
   } catch (e) {
     sets = kit = null;
@@ -92,7 +101,7 @@ export function art(name, props = {}, Mat = THREE.MeshStandardMaterial) {
   const m = new Mat({ map: s.color, normalMap: s.normal, roughness: 1, metalness: 0, ...(s.orm ? { roughnessMap: s.orm, metalnessMap: s.orm, metalness: 1 } : { roughness: 0.85 }), ...props });
   if (s.light) {
     m.emissiveMap = s.light;
-    m.emissive.set('#ffffff');
+    m.emissive.set(d.glow || '#ffffff');
     m.emissiveIntensity = d.light;
     nightGlow(m);
   }
@@ -104,13 +113,13 @@ export function art(name, props = {}, Mat = THREE.MeshStandardMaterial) {
 // one of the models as a mesh (shared geometry and material), or null. Buckets draw these instanced.
 export function artModel(name) {
   if (!kit) return null;
-  const m = new THREE.Mesh(kit.geo[name], kit.mat);
+  const m = new THREE.Mesh(kit[name].geo, kit[name].mat);
   m.castShadow = m.receiveShadow = true;
   m.userData.art = name;
   return m;
 }
-export const artGeo = (name) => kit?.geo[name];
-export const artKitMat = () => kit?.mat;
+export const artGeo = (name) => kit?.[name]?.geo;
+export const artKitMat = (name = 'chhatri') => kit?.[name]?.mat;
 
 // UVs in metres for a tiled material. `g` is the unindexed copy of `geo`, still in its own space.
 let turn = 0;

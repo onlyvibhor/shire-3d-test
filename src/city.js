@@ -14,7 +14,8 @@ import { makeDome } from './props.js';
 import { hiddenSites } from './hidden.js';
 import { PIERS } from './landmarks.js';
 import { makeTower } from './utopia.js';
-import { buildNeon } from './neon.js';
+import { buildAvenues } from './avenues.js';
+import { roseBlock, buildWheels } from './rose.js';
 import { planSkyway, buildSkyway } from './skyway.js';
 import { nightGlow, glow, canvasTexture } from './materials.js';
 import { art, artModel, artGeo, artKitMat, artReady, tileUV } from './cityart.js';
@@ -185,7 +186,7 @@ export class Buckets {
       for (const m of list) slices[Math.floor(((Math.atan2(m.elements[14], m.elements[12]) + Math.PI) / TAU) * 7.999)].push(m);
       for (const s of slices) {
         if (!s.length) continue;
-        const im = new THREE.InstancedMesh(artGeo(kind), artKitMat(), s.length);
+        const im = new THREE.InstancedMesh(artGeo(kind), artKitMat(kind), s.length);
         im.name = 'art-' + kind;
         s.forEach((m, i) => im.setMatrixAt(i, m));
         im.castShadow = im.receiveShadow = true;
@@ -324,76 +325,6 @@ export function box(B, mat, w, h, d, x, y, z, frame, rotY = 0) {
   B.put(mat, g, frame);
 }
 
-function glassFloors(B, m, w, d, y0, h, frame, glassMat) {
-  box(B, glassMat, w, h, d, 0, y0, 0, frame);
-  if (!artReady()) for (let y = y0 + 3; y < y0 + h - 0.5; y += 3) box(B, m.windows, w + 0.06, 0.22, d + 0.06, 0, y, 0, frame);
-  for (const [x, z] of [[-w / 2, -d / 2], [w / 2, -d / 2], [-w / 2, d / 2], [w / 2, d / 2]]) box(B, m.gold, 0.22, h, 0.22, x, y0, z, frame);
-  box(B, m.gold, w + 0.3, 0.2, d + 0.3, 0, y0 + h, 0, frame);
-}
-
-function roofGarden(B, m, w, d, y, frame, rand) {
-  box(B, m.lawn, w - 0.6, 0.3, d - 0.6, 0, y, 0, frame);
-  const n = 3 + Math.floor(rand() * 4);
-  for (let i = 0; i < n; i++) {
-    const g = new THREE.ConeGeometry(0.45, 1.6 + rand(), 7);
-    g.translate((rand() - 0.5) * (w - 2), y + 1.1, (rand() - 0.5) * (d - 2));
-    B.put(m.leaf, g, frame);
-  }
-}
-
-// the sandstone-and-glass haveli: an arcaded stone base with a lime cornice, glass floors set back
-// above with gold corners and lit floor lines, and a chhatri and garden on the roof
-function haveli(B, frame, w, d, rand) {
-  const m = mats();
-  const stone = rand() < 0.5 ? m.jaliPink : m.jaliSand;
-  const h0 = 5;
-  box(B, stone, w, h0, d, 0, -1.5, 0, frame);
-  box(B, m.lime, w + 0.5, 0.35, d + 0.5, 0, h0 - 1.5, 0, frame);
-  // jharokha balconies on the street face
-  for (let x = -w / 2 + 1.6; x < w / 2 - 1; x += 2.6) {
-    const j = artModel('jharokha');
-    if (j) {
-      j.scale.setScalar(0.72);
-      j.position.set(x, 1.15, d / 2);
-      B.absorb(j, frame);
-      continue;
-    }
-    box(B, m.lime, 1.3, 0.2, 0.7, x, 1.4, d / 2 + 0.35, frame);
-    box(B, m.sand, 1.1, 1.2, 0.5, x, 1.6, d / 2 + 0.3, frame);
-    const dome = new THREE.SphereGeometry(0.6, 10, 5, 0, TAU, 0, Math.PI / 2);
-    dome.scale(1, 0.7, 0.55);
-    dome.translate(x, 2.8, d / 2 + 0.3);
-    B.put(m.gold, dome, frame);
-  }
-  const floors = 2 + Math.floor(rand() * 4);
-  const top = h0 - 1.15 + floors * 3;
-  glassFloors(B, m, w - 1.6, d - 1.6, h0 - 1.15, floors * 3, frame, rand() < 0.3 ? m.glassRose : m.glass);
-  roofGarden(B, m, w - 1.6, d - 1.6, top + 0.2, frame, rand);
-  const c = makeChhatri(1.3, '#fbf3e4');
-  c.position.set(w / 2 - 2.2, top + 0.5, -d / 2 + 2.2);
-  B.absorb(c, frame);
-  return top + 3;
-}
-
-// a tower of slabs, each turned a little further than the one below, sandstone and glass in turn
-function twister(B, frame, w, d, rand) {
-  const m = mats();
-  const n = 6 + Math.floor(rand() * 6);
-  const s = Math.min(w, d) * 0.8;
-  box(B, m.lime, w, 1.2, d, 0, -1, 0, frame);
-  for (let k = 0; k < n; k++) {
-    const rot = (k * 9 * Math.PI) / 180;
-    box(B, k % 2 ? m.glass : m.pink, s, 2.8, s, 0, 0.2 + k * 3, 0, frame, rot);
-    box(B, k % 2 ? m.windows : m.gold, s + 0.3, 0.18, s + 0.3, 0, 0.2 + k * 3 + 2.8, 0, frame, rot);
-  }
-  const top = 0.2 + n * 3;
-  const crown = new THREE.OctahedronGeometry(1.2, 0);
-  crown.scale(1, 2, 1);
-  crown.translate(0, top + 2, 0);
-  B.put(m.gold, crown, frame);
-  return top + 4;
-}
-
 // hanging gardens: stepped terraces with planting spilling over every edge
 function terraces(B, frame, w, d, rand) {
   const m = mats();
@@ -448,129 +379,6 @@ function archHall(B, frame, w, d, rand) {
   }
   return h;
 }
-
-// a drum of glass behind a sandstone screen, with a gold-ribbed glass dome on top
-function rotunda(B, frame, w, d, rand) {
-  const m = mats();
-  const r = Math.min(w, d) * 0.46;
-  const h = 7 + rand() * 6;
-  const drum = new THREE.CylinderGeometry(r, r, h, 24);
-  drum.translate(0, -1.5 + h / 2, 0);
-  B.put(m.glassRose, drum, frame);
-  const screen = new THREE.CylinderGeometry(r + 0.35, r + 0.35, 4.5, 12, 1, true);
-  screen.translate(0, -1.5 + 2.25, 0);
-  B.put(rand() < 0.5 ? m.jaliPink : m.jaliSand, screen, frame);
-  for (let y = 4; y < h - 1; y += 3) {
-    const ring = new THREE.TorusGeometry(r + 0.03, 0.1, 4, 32);
-    ring.rotateX(Math.PI / 2);
-    ring.translate(0, -1.5 + y, 0);
-    B.put(m.windows, ring, frame);
-  }
-  const dome = makeDome(r * 0.98, '#ffd27a');
-  dome.position.y = -1.5 + h;
-  B.absorb(dome, frame);
-  return h + r;
-}
-
-// Rotterdam's cube houses, Jaipur-coloured: cubes tipped onto a corner, each on a hexagonal stem
-function cubeHouses(B, frame, w, d, rand) {
-  const m = mats();
-  const n = w > 12 ? 3 : 2;
-  const sz = Math.min(w / n, d) * 0.92;
-  const tilt = new THREE.Matrix4().makeRotationZ(Math.PI / 4).premultiply(new THREE.Matrix4().makeRotationX(Math.atan(Math.SQRT1_2)));
-  for (let i = 0; i < n; i++) {
-    const x = (i - (n - 1) / 2) * (w / n);
-    const stem = new THREE.CylinderGeometry(0.9, 1.1, 4.2, 6);
-    stem.translate(x, 2.1, 0);
-    B.put(m.lime, stem, frame);
-    const cube = new THREE.BoxGeometry(sz, sz, sz);
-    cube.applyMatrix4(tilt);
-    cube.translate(x, 4.2 + sz * 0.866, 0);
-    B.put([m.sand, m.pink, m.ochre][(i + Math.floor(rand() * 3)) % 3], cube, frame);
-    // a glass window band round the cube's waist
-    const win = new THREE.BoxGeometry(sz * 1.02, sz * 0.18, sz * 1.02);
-    win.applyMatrix4(tilt);
-    win.translate(x, 4.2 + sz * 0.866, 0);
-    B.put(m.windows, win, frame);
-  }
-}
-
-// a market hall under a great horseshoe arch (Rotterdam's Markthal), its vault painted like a
-// Jaipur ceiling of flowers, kites and fruit
-let MURAL = null;
-function mural() {
-  if (MURAL) return MURAL;
-  const c = document.createElement('canvas');
-  c.width = 512;
-  c.height = 256;
-  const g = c.getContext('2d');
-  g.fillStyle = '#2b5fa8';
-  g.fillRect(0, 0, 512, 256);
-  const r = rng(99);
-  const cols = ['#f2c24e', '#e8577a', '#f08a3c', '#7fd16a', '#ffffff', '#b98cff'];
-  for (let i = 0; i < 160; i++) {
-    g.fillStyle = cols[Math.floor(r() * cols.length)];
-    const x = r() * 512;
-    const y = r() * 256;
-    const k = r();
-    if (k < 0.5) {
-      // a flower
-      for (let p = 0; p < 6; p++) {
-        g.beginPath();
-        g.ellipse(x + Math.cos(p) * 7, y + Math.sin(p) * 7, 6, 3, p, 0, Math.PI * 2);
-        g.fill();
-      }
-    } else if (k < 0.75) {
-      // a kite
-      g.beginPath();
-      g.moveTo(x, y - 10);
-      g.lineTo(x + 8, y);
-      g.lineTo(x, y + 10);
-      g.lineTo(x - 8, y);
-      g.fill();
-    } else {
-      g.beginPath();
-      g.arc(x, y, 6 + r() * 6, 0, Math.PI * 2);
-      g.fill();
-    }
-  }
-  const t = new THREE.CanvasTexture(c);
-  t.colorSpace = THREE.SRGBColorSpace;
-  t.wrapS = t.wrapT = THREE.RepeatWrapping;
-  t.repeat.set(2, 1);
-  MURAL = keep(new THREE.MeshStandardMaterial({ map: t, side: THREE.BackSide, emissive: '#ffffff', emissiveMap: t, emissiveIntensity: 0.35, roughness: 0.8 }));
-  return MURAL;
-}
-function marketHall(B, frame, w, d, rand) {
-  const m = mats();
-  const R = Math.min(d / 2, 6.5);
-  const L = w;
-  const shell = new THREE.CylinderGeometry(R, R, L, 28, 1, true, -Math.PI / 2, Math.PI);
-  shell.rotateZ(Math.PI / 2);
-  shell.translate(0, 0, 0);
-  B.put(m.pink, shell, frame);
-  const inner = new THREE.CylinderGeometry(R - 0.4, R - 0.4, L - 0.2, 28, 1, true, -Math.PI / 2, Math.PI);
-  inner.rotateZ(Math.PI / 2);
-  B.put(mural(), inner, frame);
-  // glass ends, gold ribs, market stalls inside
-  for (const sx of [-1, 1]) {
-    const end = new THREE.CircleGeometry(R - 0.2, 24, 0, Math.PI);
-    end.rotateY(Math.PI / 2);
-    end.translate((sx * L) / 2, 0, 0);
-    B.put(m.glass, end, frame);
-    const rib = new THREE.TorusGeometry(R, 0.18, 6, 24, Math.PI);
-    rib.rotateY(Math.PI / 2);
-    rib.translate((sx * L) / 2, 0, 0);
-    B.put(m.gold, rib, frame);
-  }
-  for (let i = 0; i < 4; i++) {
-    const x = (i - 1.5) * (L / 4.5);
-    box(B, [m.ochre, m.sand, m.lime][i % 3], 1.8, 1.1, 1.4, x, 0, 0, frame);
-    box(B, m.windows, 2, 0.15, 1.6, x, 2.2, 0, frame);
-  }
-}
-
-const STYLES = [haveli, haveli, twister, terraces, archHall, rotunda, cubeHouses, marketHall];
 
 // ---------- farmland ----------
 
@@ -1046,8 +854,8 @@ export function buildCity(scene, colliders, trees, opts = {}) {
   const buckets = new Buckets();
   buildRoads(buckets, STREETS);
 
-  // the neon districts go in first; the city's lots keep clear of their towers
-  const neon = buildNeon(scene, { streets: STREETS, colliders, lite: !!opts.lite, ok: (x, z, R) => solidOK(x, z, R) && !onCityRoad(x, z, R * 0.6) && distToPath(x, z) > R + 3 });
+  // the high streets go in first; the city's lots keep clear of their houses
+  const neon = buildAvenues(scene, { streets: STREETS, colliders, lite: !!opts.lite, ok: (x, z, R) => solidOK(x, z, R) && !onCityRoad(x, z, R * 0.6) && distToPath(x, z) > R + 3 });
   // city blocks: lots along both sides of the boulevard, and a second row out towards the sea
   const lots = neon.footprints.map((f) => ({ ...f, neon: true }));
   const tryLot = (a, rC, w, d, facing) => {
@@ -1085,7 +893,7 @@ export function buildCity(scene, colliders, trees, opts = {}) {
   const frame = new THREE.Matrix4();
   const q = new THREE.Quaternion();
   const up = new THREE.Vector3(0, 1, 0);
-  const crystals = [];
+  const boards = [...neon.boards];
   lots.forEach((l, i) => {
     if (l.neon) return;
     // local +z faces the boulevard
@@ -1094,26 +902,16 @@ export function buildCity(scene, colliders, trees, opts = {}) {
     frame.compose(new THREE.Vector3(l.x, l.lo, l.z), q, new THREE.Vector3(1, 1, 1));
     // a plinth that takes up any slope under the building
     box(buckets, m.plinth, l.w + 0.8, l.hi - l.lo + 1.6, l.d + 0.8, 0, -1.5, 0, frame);
-    if (i % 7 === 3) {
-      const t = makeTower(rand, 12 + rand() * 12);
-      const cr = t.userData.crystal;
-      t.remove(cr);
-      t.scale.setScalar(0.78);
-      t.position.y = l.hi - l.lo;
-      cr.position.multiplyScalar(0.78);
-      cr.scale.multiplyScalar(0.78);
-      buckets.absorb(t, frame);
-      cr.position.applyMatrix4(new THREE.Matrix4().compose(new THREE.Vector3(l.x, l.hi - 0.6, l.z), q, new THREE.Vector3(1, 1, 1)));
-      cr.userData.top = cr.position.y;
-      cr.name = 'tower-crystal';
-      scene.add(cr);
-      crystals.push(cr);
-      colliders.push({ x: l.x, z: l.z, r: 5.5 });
-      return;
-    }
     const lift = new THREE.Matrix4().makeTranslation(0, l.hi - l.lo, 0);
     const f2 = frame.clone().multiply(lift);
-    STYLES[Math.floor(rand() * STYLES.length)](buckets, f2, l.w, l.d, rand);
+    // rose-stone houses along the boulevard, a taller one now and then under a great sun-wheel, and here
+    // and there a hanging garden or a gateway hall between them
+    const pick = rand();
+    if (i % 9 === 3 || pick < 0.9) {
+      const H = i % 9 === 3 ? 34 + rand() * 14 : 14 + rand() * 13;
+      const b = roseBlock(buckets, f2, l.w, l.d, H, rand, { near: opts.lite ? 1 : 2, back: false, skirt: 0.4, landmark: i % 9 === 3 });
+      boards.push(...b.boards);
+    } else (pick < 0.94 ? terraces : archHall)(buckets, f2, l.w, l.d, rand);
     // two circles cover the footprint
     const tx = -Math.sin(l.a);
     const tz = Math.cos(l.a);
@@ -1146,6 +944,7 @@ export function buildCity(scene, colliders, trees, opts = {}) {
   }
   const city = buckets.build(scene, 'city');
   const skyway = buildSkyway(scene, sky, { colliders, lite: !!opts.lite });
+  const wheels = buildWheels(scene);
 
   S = solids();
   const lotOK = (x, z, R) => solidOK(x, z, R) && !onCityRoad(x, z, R * 0.3 + 1) && !lots.some((l) => Math.hypot(l.x - x, l.z - z) < l.rad + R + 2);
@@ -1200,6 +999,7 @@ export function buildCity(scene, colliders, trees, opts = {}) {
   const tmp = new THREE.Vector3();
   return {
     lots,
+    boards, // places on the buildings for his work (citywork.js)
     fields,
     meadows,
     ramps,
@@ -1209,10 +1009,7 @@ export function buildCity(scene, colliders, trees, opts = {}) {
     plan: { rings: [[BR, B_HALF], [R2, R2_HALF], [MR, M_HALF]], streets: STREETS, districts: neon.districts },
     update(t) {
       neon.update(t);
-      for (const c of crystals) {
-        c.rotation.y = t * 0.5;
-        c.position.y = c.userData.top + Math.sin(t * 0.9 + c.position.x) * 0.35;
-      }
+      wheels(t);
       for (const g of sculptures) {
         g.position.y = g.userData.base + Math.sin(t * 0.5 + g.userData.phase) * 0.6;
         if (g.userData.slow) g.rotation.y = t * 0.1;

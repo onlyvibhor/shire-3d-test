@@ -6,6 +6,7 @@ import { FONT, fit, fillFit } from './type.js';
 import { HAMLETS } from './data.js';
 import { groundAt, walkY, rng, distToPath, ROAD_HALF, PATHS, ZONES, coastR, SEA_LEVEL, SURFACE, PLAN, onDrive } from './world.js';
 import { hiddenSites } from './hidden.js';
+import { PINK } from './lookmode.js';
 import { WHITE_METAL, BRUSHED, CHROME, GLASS, DARK as DARK_RAIL, mesh, canvasTexture, glow, mergeStatic, lightPool, solid, nightGlow } from './materials.js';
 
 // White-metal monoliths, fluted columns and arches lining the roads.
@@ -357,6 +358,8 @@ function waveLit(m, how) {
 }
 
 // Street lamps along every road; their heads glow and pool light on the road at night.
+// (green copper on the Pink City island)
+const LAMP = PINK ? new THREE.MeshStandardMaterial({ color: '#3f8570', metalness: 0.35, roughness: 0.55 }) : WHITE_METAL;
 export function buildStreetLamps(world, colliders) {
   const spots = [];
   const group = new THREE.Group();
@@ -392,8 +395,8 @@ export function buildStreetLamps(world, colliders) {
       const lamp = new THREE.Group();
       lamp.position.set(x, y, z);
       lamp.rotation.y = Math.atan2(-nx * side, -nz * side);
-      lamp.add(mesh(new THREE.CylinderGeometry(0.07, 0.11, 4.6, 8), WHITE_METAL, 0, 2.3, 0));
-      lamp.add(mesh(new THREE.BoxGeometry(0.1, 0.1, 1.3), WHITE_METAL, 0, 4.55, 0.6));
+      lamp.add(mesh(new THREE.CylinderGeometry(0.07, 0.11, 4.6, 8), LAMP, 0, 2.3, 0));
+      lamp.add(mesh(new THREE.BoxGeometry(0.1, 0.1, 1.3), LAMP, 0, 4.55, 0.6));
       const h = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.1, 0.6), head);
       h.position.set(0, 4.47, 1.15);
       lamp.add(h);
