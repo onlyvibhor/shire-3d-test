@@ -260,7 +260,7 @@ export function makeRex() {
   return { root, body, head, jaw, arms, tail, legs };
 }
 
-function poseRex(rex, t, speed, mood) {
+export function poseRex(rex, t, speed, mood) {
   const { body, head, jaw, arms, tail, legs } = rex;
   const gait = t * (1.4 + speed * 0.55);
   const stride = Math.min(1, speed / 3);

@@ -1,3 +1,4 @@
+import { CITY } from './lookmode.js';
 import { socialRow } from './icons.js';
 import { createCaseStudy } from './casestudy.js';
 import { sfx, audioSettings, setLevel, toggleMute, onAudioChange, startAudio } from './audio.js';
@@ -524,8 +525,8 @@ export function createUI({ owner, pillars, places, projects, awards, contact, fa
       indoorEl.innerHTML = `<button class="ri ri--exit" data-exit title="Leave ${esc(place.name)} by the front door (Esc)"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M13 4.5H6.5v15H13"/><path d="M10.5 12h9m-3-3 3 3-3 3"/></svg><span>Exit</span></button>`;
       $('#btn-overview span').textContent = 'Plan';
       $('#map-title').textContent = place.name;
-      $('#map-sub').textContent = 'Inside · floor plan';
-      toast(`<b>Welcome to ${esc(place.name)}.</b> Walk through the rooms, tap anything to walk up to it, or open the floor plan.`, 4500);
+      $('#map-sub').textContent = CITY ? 'Inside' : 'Inside · floor plan';
+      toast(`<b>Welcome to ${esc(place.name)}.</b> Walk through the rooms, ${CITY ? 'and follow the numbered marks on the floor' : 'tap anything to walk up to it, or open the floor plan'}.`, 4500);
     }
   }
 
@@ -1245,7 +1246,7 @@ export function createUI({ owner, pillars, places, projects, awards, contact, fa
     if (m === 'overview') toast('<b>Bird’s-eye view.</b> Drag to orbit, scroll to zoom, click a label to fly in.', 4500);
     if (m === 'walk' && !setMode.welcomed) {
       setMode.welcomed = true;
-      toast('<b>Welcome to the village.</b><br>Walk up to a billboard to open a project. Your <b>Journal</b> (<kbd>J</kbd>) holds missions, campaign briefs and the island’s secrets.', 7000);
+      toast(CITY ? '<b>Welcome to the open city.</b><br>Take any car, walk down the baori, ride the lift to the Sky Deck. <kbd>O</kbd> opens the map, <kbd>L</kbd> changes the light, <kbd>J</kbd> is your journal.' : '<b>Welcome to the village.</b><br>Walk up to a billboard to open a project. Your <b>Journal</b> (<kbd>J</kbd>) holds missions, campaign briefs and the island’s secrets.', 7000);
     }
   }
   // Cards that lean towards the pointer

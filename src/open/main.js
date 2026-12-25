@@ -1,0 +1,1420 @@
+// The open city (?look=city): a land of its own, about 1.6 km across, with a district for each part of the
+// work, highways over it and open country round it. It shares the case studies, the interface, the people
+// and the vehicles with the island; everything else lives in this folder.
+import { capRenderer } from '../compat.js';
+import { repairAllNormals } from '../normals.js';
+import * as THREE from 'three';
+import { step, finishLoading, hideLoader } from '../loading.js';
+import { loadFonts } from '../type.js';
+import { startAudio, sfx, updateAudio } from '../audio.js';
+import '../style.css';
+import '../theme.css';
+import '../mobile.css';
+import { OWNER, PILLARS, PROJECTS, AWARDS, CONTACT, FAVOURITES, TOOLS, AWARD_LIST, CAREERS, NPC_TALK } from '../data.js';
+import { CHAPTERS } from '../chapters.js';
+import { PLACES as BASE } from '../mini/layout.js';
+import { loadCityArt, loadCityEnv } from '../cityart.js';
+import { loadPeople } from '../people.js';
+import { loadRides } from '../ridemodels.js';
+import { NIGHT_GLOWS } from '../materials.js';
+import { makePerson, animate, registerPose, giveProp } from '../characters.js';
+import { createDriveFX } from '../drivefx.js';
+import { createUI } from '../ui.js';
+import { createQuest } from '../quest.js';
+import { INDOOR_PINK } from '../rooms/finish.js';
+import { isTouch, stick, initTouch, goLandscape, resetStick } from '../touch.js';
+import { pixelRatio, contextLost, LOW } from '../gfxmem.js';
+import { NODES, NODE_R, NODE_Y, DISTRICTS, ground, coastZ, roadGap, districtAt, nearRoad, BOUNDS, SEA } from './plan.js';
+import { floorAt, collide, inside, slabBetween, inWater, surface } from './phys.js';
+import * as phys from './phys.js';
+import { makeMats, registerKit, M } from './build.js';
+import { createCore } from './core.js';
+import { buildLand, buildSky, buildRoads, buildSigns, registerNature, plantLand } from './land.js';
+import { fillStreets } from './houses.js';
+import { dressCity, buildGates } from './dress.js';
+import { buildPlaces } from './places.js';
+import { createBoards, SLOTS } from './boards.js';
+import { createGarage, createDriver, createTraffic, createPeople } from './life.js';
+import { createCityMap } from './map.js';
+
+document.title = 'Vibhor Mathur · The open city';
+document.body.classList.add('is-city');
+document.getElementById('map-title').textContent = 'Vibhor’s city';
+
+// ---------- renderer, scene, light ----------
+const canvas = document.getElementById('scene');
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+renderer.setPixelRatio(pixelRatio(innerWidth, innerHeight));
+renderer.setSize(innerWidth, innerHeight);
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.shadowMap.enabled = !LOW;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.shadowMap.autoUpdate = false;
+capRenderer(renderer);
+canvas.addEventListener('webglcontextlost', (e) => (e.preventDefault(), contextLost()));
+const scene = new THREE.Scene();
+const world = new THREE.Group();
+scene.add(world);
+scene.fog = new THREE.Fog('#ffd9d6', 240, 1250);
+const camera = new THREE.PerspectiveCamera(58, innerWidth / innerHeight, 0.35, 2600);
+const hemi = new THREE.HemisphereLight('#ffeef2', '#c98f7a', 1);
+const sun = new THREE.DirectionalLight('#fff0d8', 2.6);
+sun.castShadow = !LOW;
+sun.shadow.mapSize.set(2048, 2048);
+Object.assign(sun.shadow.camera, { left: -62, right: 62, top: 62, bottom: -62, near: 1, far: 320 });
+sun.shadow.bias = -0.0006;
+sun.shadow.normalBias = 0.09;
+scene.add(hemi, sun, sun.target);
+
+await step('Laying the roads', 0.06);
+await Promise.all([loadFonts(), loadCityArt(renderer), loadPeople(), loadRides(renderer)]);
+const env = await loadCityEnv(renderer);
+await step('Raising the city', 0.3);
+makeMats();
+registerNature();
+
+// ---------- the city ----------
+const state = {
+  mode: 'intro', pos: new THREE.Vector3(NODES.plaza[0] + 4, 0.4, NODES.plaza[1] + 15), heading: Math.PI, yaw: 0, pitch: 0.24, dist: 6.4,
+  speed: 0, vy: 0, air: 0, seat: null, pose: null, poseUntil: 0, night: 0, indoor: null, play: null, scope: null, fast: 1, fastUntil: 0, tourIndex: 0,
+};
+let ui = null;
+const toast = (h, ms = 3000) => ui?.toast(h, ms, { quiet: true });
+const ALIAS = { chime: 'collect', thud: 'bump', camera: 'shutter' };
+const say = (n, o) => sfx(ALIAS[n] || n, o);
+const C = createCore(world, {
+  toast, sfx: say, time: 0,
+  pose: (p, s) => ((state.pose = p), (state.poseUntil = C.time + s)),
+  play: (p) => startPlay(p),
+  find: (id) => found(id),
+  shove: (x, z) => ((state.vx = x * 11), (state.vz = z * 11), (state.vy = 4)),
+  leap: () => ((state.vy = 7), (state.vz = 11), (state.vx = 0)),
+});
+C.boards = createBoards(world, C);
+C.claims.push({ x: -227, z: 190, r: 23 }, { x: -647, z: -105, r: 17 }, { x: 690, z: -285, r: 70 }, { x: -722, z: -335, r: 12 });
+const effects = createEffects();
+Object.assign(C, effects.api);
+buildPlaces(C);
+C.carparks();
+await step('Building the streets', 0.42);
+const gates = buildGates(C);
+const streets = fillStreets(C);
+placePictures();
+const dressed = { ...dressCity(C), gates };
+buildRoads(C);
+buildSigns(C);
+plantLand(C);
+await step('Pouring the sea', 0.5);
+const land = buildLand(world);
+const sky = buildSky(scene);
+C.B.build(world);
+C.garage = createGarage(C);
+C.traffic = createTraffic(C, LOW || isTouch ? 14 : 32);
+C.people = createPeople(C, LOW || isTouch ? 14 : 30);
+await step('Opening the shops', 0.56);
+
+// every picture that isn't up yet, on the houses, along the streets and over the roads; the numbered
+// boards for pictures still to come go between them
+function placePictures() {
+  const bd = C.boards;
+  const any = Object.keys(C.pool);
+  const take = (key, tall = null) => bd.next(C.pool[key], tall) || any.reduce((a, k) => a || bd.next(C.pool[k], tall), null) || bd.next([...new Set(bd.unused().map((u) => u.slug))], tall);
+  let n = 0;
+  const cols = ['#22e0ee', '#ff4f9e', '#ffb02e', '#a56bff', '#4dffb0'];
+  const v = new THREE.Vector3();
+  for (const q of streets.boards) {
+    v.set(q.x, q.y, q.z).applyMatrix4(q.F);
+    n++;
+    bd.hang({ x: v.x, y: v.y, z: v.z, yaw: q.yaw0 + q.yaw, w: q.w, h: q.h, ground: q.y0 }, n % 6 === 0 ? null : take(q.key, false), { color: cols[n % 5] });
+  }
+  // along every road, facing whoever is coming
+  let k = 0;
+  const spots = [];
+  for (const r of C.roads) {
+    if (r.raised) continue;
+    for (let i = 14; i < r.s.length - 14; i += 13) {
+      const p = r.s[i];
+      if (p.up) continue;
+      const e = (i / 13) % 2 < 1 ? -1 : 1;
+      const o = (r.half + r.walk + 5.6) * e;
+      const x = p.x - p.tz * o;
+      const z = p.z + p.tx * o;
+      spots.push([x, z, p, e, r]);
+    }
+  }
+  for (const [x, z, p, e] of spots) {
+    const dir = e < 0 ? -1 : 1; // (you drive on the left: boards on your left face you)
+    const yaw = Math.atan2(p.tx * dir, p.tz * dir) + dir * e * 0.25;
+    if (!C.clear(x, z, 8, 2, yaw, 0.8)) continue;
+    const left = bd.unused().length;
+    if (!left && k > 400) break;
+    const D = districtAt(x, z);
+    k++;
+    const it = left && k % 6 ? take(D?.key || any[k % any.length], k % 4 === 0 ? true : null) : null;
+    if (!it && bd.boards.filter((b) => b.slot).length >= SLOTS) continue;
+    const tall = it && it.aspect < 1;
+    bd.stand(x, z, yaw, tall ? 5 : 8.4, tall ? 6.6 : 4.8, it, { leg: 2.1, color: cols[k % 5] });
+    C.claims.push({ x, z, r: 4.6 });
+  }
+  // anything still waiting stands in open ground by the promenade
+  let gx = -720;
+  for (let t = 0; bd.unused().length && t < 600; t++) {
+    gx += 13;
+    const z = coastZ(gx) - 26 - (t > 110 ? 16 : 0) - (t > 220 ? 190 : 0);
+    if (gx > 760) gx = -730;
+    if (!C.clear(gx, z, 8, 2, 0, 1)) continue;
+    const it = bd.next([...new Set(bd.unused().map((u) => u.slug))]);
+    if (it) (bd.stand(gx, z, 0, it.aspect < 1 ? 4.6 : 7, it.aspect < 1 ? 6 : 4.2, it, {}), C.claims.push({ x: gx, z, r: 4.6 }));
+  }
+  if (bd.unused().length) console.warn('pictures without a place:', bd.unused().length);
+}
+
+// ---------- places, for the panels, the tour, the map and the campaigns ----------
+const at = (key, a = 0, d = NODE_R + 5) => [NODES[key][0] + Math.sin(a) * d, NODES[key][1] + Math.cos(a) * d];
+const door = (label) => {
+  const a = C.acts.find((q) => q.kind === 'enter' && q.room === label);
+  return a ? [a.x, a.z] : null;
+};
+const WHERE = { hq: NODES.plaza, home: door('home'), pmm: NODES.razorpay, brand: null, social: NODES.social, mentorship: NODES.mentorship, lab: NODES.art, ai: NODES.ai, fun: NODES.films, awards: NODES.awards };
+// (the brand campaign's own hoarding, one you can walk up to)
+const brandBoard = () => C.boards.boards.find((q) => ['btb', 'ring', 't20', 'ace'].includes(q.slug) && Math.hypot(q.x - 215, q.z + 40) < 190 && floorAt(q.x, q.z, 60, 0) < 1.5 && q.y < 9) || { x: 260, z: 40, yaw: 0 };
+WHERE.brand = (() => {
+  const b = brandBoard();
+  return [b.x, b.z];
+})();
+const PLACES = BASE.filter((p) => WHERE[p.id]).map((p) => ({ ...p, x: WHERE[p.id][0], z: WHERE[p.id][1], reach: p.id === 'home' || p.id === 'brand' ? 14 : 30 }));
+{
+  const g = CAREERS.grofers;
+  PLACES.push({ id: 'grofers', name: 'Grofers years', place: g.place, color: g.color, lead: g.headline, how: g.did, makes: [], projects: g.projects, quotes: [], x: NODES.grofers[0], z: NODES.grofers[1], reach: 30 });
+}
+const placeName = { fun: 'Films & Play', pmm: 'Razorpay years', lab: 'Art' };
+for (const p of PLACES) if (placeName[p.id]) p.name = placeName[p.id];
+const STOPS = [
+  { id: 's-baori', name: 'Vibhor ki Baori', color: '#22b8d0', x: C.big.x, z: C.big.z, to: [C.big.x + 17.5, C.big.z + 12, -2.2] },
+  { id: 's-hill', name: 'Hilltop view', color: '#7ab35a', x: NODES.hilltop[0], z: NODES.hilltop[1] },
+  { id: 's-dunes', name: 'Stunt park', color: '#ff9f3c', x: NODES.dunes[0], z: NODES.dunes[1] },
+  { id: 's-isle', name: 'Night Island', color: '#a56bff', x: NODES.hs[0], z: NODES.hs[1] },
+  { id: 's-pier', name: 'Pier', color: '#4fc4c0', x: 205, z: coastZ(205) - 8, to: [205, coastZ(205) - 12, 0] },
+  { id: 's-forest', name: 'Forest', color: '#4f8b4a', x: NODES.forest[0], z: NODES.forest[1] },
+];
+
+ui = createUI({
+  owner: OWNER, pillars: PILLARS, places: PLACES, projects: PROJECTS, awards: AWARDS, contact: CONTACT, favourites: FAVOURITES, tools: TOOLS, awardList: AWARD_LIST,
+  onEnter: ({ portrait = false } = {}) => {
+    if (isTouch && !portrait) goLandscape();
+    setMode('walk');
+  },
+  onPromptTap: (a) => act(a),
+  onBriefs: () => quest.openChooser(),
+  onHomeVisit: () => travelTo('home'),
+  onTour: () => setMode('tour'),
+  onWalk: () => setMode('walk'),
+  onRide: () => bringRide(),
+  onOverview: () => map.open(),
+  onExitRoom: () => leaveRoom(),
+  onPlan: () => map.open(),
+  onTravel: (id) => travelTo(id),
+  onTourStep: (d) => tourStep(d),
+  onExitTour: () => {
+    setMode('walk');
+    travelTo(PLACES[state.tourIndex].id);
+  },
+  onTime: () => cycleTime(),
+});
+const quest = createQuest({ scene: world, places: PLACES, ui, camera, groundAt: (x, z) => floorAt(x, z, 60, 0), travelTo: (id) => travelTo(id), openProject: (s) => ui.openProject(s), openWeb: (u, t) => ui.openWeb(u, t) });
+ui.addOverlay({ isOpen: quest.isOpen, close: quest.closeChooser });
+ui.attachQuest(quest);
+ui.onCampaigns(quest.shipped(), quest.total);
+const map = createCityMap({ places: PLACES, stops: STOPS, getState: () => ({ x: state.pos.x, z: state.pos.z, heading: driver.S.on ? driver.S.heading : state.heading }), onTravel: (id) => travelTo(id) });
+ui.addOverlay({ isOpen: map.isOpen, close: map.close });
+
+// ---------- you ----------
+registerPose('zip', (p, { chest, head, armL, armR, legL, legR }) => {
+  armL.shoulder.rotation.set(-3.0, 0, 0.12);
+  armR.shoulder.rotation.set(-3.0, 0, -0.12);
+  legL.hip.rotation.x = -0.5;
+  legR.hip.rotation.x = -0.3;
+  legL.knee.rotation.x = legR.knee.rotation.x = 0.7;
+  chest.rotation.x = 0.06;
+  head.rotation.x = 0.15;
+}, [1.4, 1.4]);
+registerPose('swim', (p, { chest, head, armL, armR, legL, legR }, ph) => {
+  const s = Math.sin(ph * 4);
+  armL.shoulder.rotation.set(-1.4 + s * 0.5, 0, 0.5 + s * 0.5);
+  armR.shoulder.rotation.set(-1.4 + s * 0.5, 0, -0.5 - s * 0.5);
+  armL.elbow.rotation.x = armR.elbow.rotation.x = -0.4;
+  legL.hip.rotation.x = Math.sin(ph * 7) * 0.4;
+  legR.hip.rotation.x = -Math.sin(ph * 7) * 0.4;
+  chest.rotation.x = 0.35;
+  head.rotation.x = -0.35;
+}, [0.2, 0.2]);
+const player = makePerson({ seed: 0.31, style: 'linen', fem: false, skin: '#a8754f', hair: '#141010', hairStyle: 'quiff', beard: true, top: '#efe7d6', outer: null, pants: '#363b46', shoes: '#f4f4f2', sleeves: 'rolled', watch: true, accessory: 'none', noBag: true, scale: 1.02 });
+world.add(player.root);
+state.pos.y = floorAt(state.pos.x, state.pos.z, 20, 0);
+const fx = createDriveFX(world, camera);
+const driver = createDriver(C, fx, say);
+C.driver = driver;
+
+// ---------- going places ----------
+let snap = true;
+let lastPlace = null;
+function putAt(x, z, look = null, y = 60) {
+  endPlay();
+  if (state.indoor) leaveRoom(true);
+  if (driver.S.on) getOut(true);
+  state.seat = null;
+  state.scope = null;
+  state.pos.set(x, y, z);
+  state.pos.y = floorAt(x, z, y, 0);
+  const o = collide(x, z, 0.4, state.pos.y);
+  state.pos.x = o.x;
+  state.pos.z = o.z;
+  if (look) state.heading = Math.atan2(look[0] - x, look[1] - z);
+  state.yaw = state.heading + Math.PI;
+  state.pitch = 0.22;
+  state.vx = state.vz = state.vy = state.air = 0;
+  snap = true;
+  lastPlace = null;
+}
+function spotFor(id) {
+  const s = STOPS.find((q) => q.id === id);
+  if (s) {
+    if (s.to) return [s.to[0], s.to[1], [s.x, s.z]];
+    return [s.x + 13, s.z + 13, [s.x, s.z]];
+  }
+  const p = PLACES.find((q) => q.id === id);
+  if (id === 'home') {
+    const a = C.acts.find((q) => q.room === 'home');
+    const r = nearRoad(a.x, a.z);
+    const L = Math.hypot(r.x - a.x, r.z - a.z);
+    return [a.x + ((r.x - a.x) / L) * 13, a.z + ((r.z - a.z) / L) * 13, [a.x, a.z]];
+  }
+  if (id === 'brand') {
+    const b = brandBoard();
+    return [b.x + Math.sin(b.yaw) * 8, b.z + Math.cos(b.yaw) * 8, [b.x, b.z]];
+  }
+  // just inside the roundabout's outer lane, looking at what stands in the middle
+  const [x, z] = [p.x, p.z];
+  let best = null;
+  let bd = -1;
+  for (let i = 0; i < 16; i++) {
+    const a = (i / 16) * 6.283;
+    const g = roadGap(x + Math.sin(a) * (NODE_R + 1.3), z + Math.cos(a) * (NODE_R + 1.3), 30);
+    let far = 99;
+    for (const r of C.roads) if (!r.raised) for (let k = 0; k < r.s.length; k += 3) far = Math.min(far, Math.hypot(r.s[k].x - x - Math.sin(a) * NODE_R, r.s[k].z - z - Math.cos(a) * NODE_R));
+    if (far > bd) (bd = far), (best = a);
+    void g;
+  }
+  return [x + Math.sin(best) * (NODE_R + 1.3), z + Math.cos(best) * (NODE_R + 1.3), [x, z]];
+}
+function travelTo(id) {
+  const [x, z, look] = spotFor(id);
+  const go = () => {
+    if (state.mode !== 'walk') setMode('walk');
+    const keep = driver.S.on && !STOPS.find((s) => s.id === id)?.to ? driver.car : null;
+    putAt(x, z, look);
+    if (keep) void keep;
+  };
+  if (ui.fade(go) === false) go();
+}
+function setMode(m) {
+  const was = state.mode;
+  state.mode = m;
+  document.body.dataset.mode = m;
+  ui.setMode?.(m);
+  if (m === 'tour') goTour();
+  if (was === 'intro' && m === 'walk') snap = false;
+}
+function goTour() {
+  const p = PLACES[state.tourIndex];
+  const [x, z, look] = spotFor(p.id);
+  putAt(x, z, look);
+  ui.showPlace(p, { tour: true, index: state.tourIndex, total: PLACES.length });
+  ui.setTourProgress((state.tourIndex + 1) / PLACES.length);
+}
+function tourStep(d) {
+  state.tourIndex = (state.tourIndex + d + PLACES.length) % PLACES.length;
+  ui.fade(goTour);
+}
+
+// ---------- scripted rides: the wheel, the zip line, the drone ----------
+function startPlay(p) {
+  if (state.play) return;
+  state.play = { ...p, t: 0 };
+  state.seat = null;
+  sfx('whoosh');
+}
+function endPlay(done = false) {
+  const p = state.play;
+  if (!p) return;
+  state.play = null;
+  p.end?.();
+  if (p.out) state.pos.set(p.out[0], state.pos.y, p.out[1]);
+  if (done || p.out) state.pos.y = floorAt(state.pos.x, state.pos.z, state.pos.y + 3, 3);
+  state.vy = 0;
+  state.air = 0;
+}
+
+// ---------- vehicles ----------
+const KEYS_CAR = '<kbd>W</kbd><kbd>S</kbd> go, brake <kbd>A</kbd><kbd>D</kbd> steer <kbd>Space</kbd> handbrake <kbd>Shift</kbd> boost <kbd>R</kbd> reset <kbd>E</kbd> get out';
+const bar = document.getElementById('ridebar');
+const barKeys = bar.querySelector('.ridebar__keys');
+const speedEl = document.getElementById('ride-speed');
+function getIn(v) {
+  state.seat = null;
+  state.scope = null;
+  driver.take(v, player);
+  C.mine = v;
+  sfx('door');
+  document.body.classList.add('is-riding');
+  barKeys.innerHTML = v.spec.id === 'cycle' || v.spec.id === 'moto' ? KEYS_CAR.replace('handbrake', 'hop').replace('get out', 'get off') : KEYS_CAR;
+  toast(v.spec.toast || `<b>${v.spec.icon} ${v.spec.name}.</b> Pedal with <kbd>W</kbd>, <kbd>E</kbd> to get off.`, 4200);
+  state.yaw = v.heading + Math.PI;
+  state.pitch = 0.2;
+}
+function getOut(quiet = false) {
+  const v = driver.leave(player, world);
+  if (!v) return;
+  document.body.classList.remove('is-riding');
+  const c = Math.cos(v.heading);
+  const s = Math.sin(v.heading);
+  let spot = null;
+  for (const [a, b] of [[1.7, 0], [-1.7, 0], [0, -2.9], [0, 2.9], [2.4, 1.5], [-2.4, 1.5]]) {
+    const x = v.x + c * a + s * b;
+    const z = v.z - s * a + c * b;
+    const o = collide(x, z, 0.4, v.y);
+    if (Math.hypot(o.x - x, o.z - z) < 0.2 && Math.abs(floorAt(x, z, v.y, 1) - v.y) < 1.2) {
+      spot = [x, z];
+      break;
+    }
+  }
+  spot ||= [v.x, v.z];
+  state.pos.set(spot[0], floorAt(spot[0], spot[1], v.y + 0.5, 1), spot[1]);
+  state.heading = v.heading;
+  state.speed = state.vy = state.air = 0;
+  if (!quiet) sfx('close');
+}
+function bringRide() {
+  if (state.mode !== 'walk' || state.indoor || driver.S.on) return;
+  let v = C.mine;
+  if (!v || Math.hypot(v.x - state.pos.x, v.z - state.pos.z) > 25) {
+    v = C.garage.all.filter((q) => !q.driven).sort((a, b) => Math.hypot(b.x - state.pos.x, b.z - state.pos.z) - Math.hypot(a.x - state.pos.x, a.z - state.pos.z))[0];
+    const p = nearRoad(state.pos.x, state.pos.z);
+    Object.assign(v, { x: p.x + p.tz * 3.2, z: p.z - p.tx * 3.2, y: p.y + 0.06, heading: Math.atan2(p.tx, p.tz) });
+    v.obj.position.set(v.x, v.y, v.z);
+    v.obj.rotation.set(0, v.heading, 0);
+    putAt(v.x + p.tz * 2, v.z - p.tx * 2, [v.x, v.z], p.y + 3);
+  }
+  getIn(v);
+}
+
+// ---------- indoors ----------
+const rooms = {};
+const MAKE = {
+  ai: () => import('../rooms/aihub.js').then((m) => m.buildAIHub),
+  home: () => import('../rooms/home.js').then((m) => m.buildHome),
+  fun: () => import('../rooms/playhouse.js').then((m) => m.buildPlayhouse),
+  awards: () => import('../rooms/hall.js').then((m) => m.buildHall),
+};
+let entering = false;
+async function enterRoom(id) {
+  if (entering) return;
+  entering = true;
+  sfx('enter');
+  toast('<b>Opening the door…</b>', 1500);
+  try {
+    if (!rooms[id]) {
+      const [make, { dressRoom }] = await Promise.all([MAKE[id](), import('../interiors.js')]);
+      const room = make(new THREE.Vector3(3000, 0, { ai: 0, home: 400, fun: 800, awards: 1200 }[id]));
+      dressRoom(id, room, scene);
+      room.id = id;
+      repairAllNormals(room.group);
+      room.interactables.push({ kind: 'exit', label: 'Back to the city', verb: 'Exit', x: room.origin.x + room.exit.x, z: room.origin.z + room.exit.z });
+      rooms[id] = room;
+    }
+  } catch (e) {
+    console.error(e);
+    entering = false;
+    return toast('<b>That door is stuck.</b> Try again in a moment.');
+  }
+  const room = rooms[id];
+  const go = () => {
+    entering = false;
+    state.back = [state.pos.x, state.pos.y, state.pos.z, state.heading];
+    state.indoor = room;
+    world.visible = false;
+    room.group.visible = true;
+    scene.add(player.root);
+    state.pos.set(room.origin.x + room.spawn.x, room.origin.y, room.origin.z + room.spawn.z);
+    state.heading = room.spawn.heading;
+    state.yaw = state.heading + Math.PI;
+    state.pitch = 0.3;
+    const L = INDOOR_PINK[id];
+    skyMesh(false);
+    scene.fog = null;
+    scene.background = new THREE.Color(L.bg);
+    hemi.color.set(L.hemi[0]);
+    hemi.groundColor.set(L.hemi[1]);
+    hemi.intensity = L.hemi[2];
+    sun.color.set(L.sun[0]);
+    sun.intensity = L.sun[1];
+    sun.target.position.set(room.origin.x, 0, room.origin.z);
+    sun.position.set(room.origin.x + 6, 40, room.origin.z + 10);
+    renderer.toneMappingExposure = L.exp;
+    scene.environmentIntensity = L.env ?? 0.6;
+    ui.setIndoor(PLACES.find((p) => p.id === id));
+    ui.hidePlace();
+    snap = true;
+  };
+  if (ui.fade(go) === false) go();
+}
+function leaveRoom(now = false) {
+  const room = state.indoor;
+  if (!room) return;
+  const go = () => {
+    if (!state.indoor) return;
+    room.onLeave?.();
+    room.group.visible = false;
+    state.indoor = null;
+    state.seat = null;
+    world.visible = true;
+    world.add(player.root);
+    skyMesh(true);
+    scene.background = null;
+    scene.fog = fog;
+    const [x, y, z, h] = state.back;
+    state.pos.set(x, y, z);
+    state.heading = h + Math.PI;
+    state.yaw = h;
+    ui.setIndoor(null);
+    document.getElementById('map-title').textContent = 'Vibhor’s city';
+    applyTime(true);
+    snap = true;
+  };
+  if (now === true) go();
+  else {
+    sfx('exit');
+    if (ui.fade(go) === false) go();
+  }
+}
+const fog = scene.fog;
+const skyObj = scene.children.find((o) => o.material?.uniforms?.disc);
+const skyMesh = (on) => (skyObj.visible = on);
+
+// ---------- time of day ----------
+const TIMES = [
+  { id: 'day', label: 'Morning', icon: '☀️', hour: 10.5, top: '#4f9fdc', mid: '#a9d6ee', low: '#ffe0d2', fog: '#f7dcd6', sun: '#fff0d6', si: 2.7, hi: 0.85, sky: '#e8f2ff', gr: '#d59a86', el: 0.95, az: 0.7, ex: 0.86, night: 0, env: 0.55, disc: '#fff3cf' },
+  { id: 'sunset', label: 'Golden hour', icon: '🌅', hour: 18.1, top: '#5a5fb0', mid: '#f49a9c', low: '#ffc27a', fog: '#f7b093', sun: '#ffb878', si: 2.6, hi: 0.72, sky: '#ffd2d8', gr: '#b8776f', el: 0.3, az: -1.1, ex: 0.92, night: 0.45, env: 0.55, disc: '#ffd08a' },
+  { id: 'night', label: 'Neon night', icon: '🌙', hour: 22, top: '#0b0f2e', mid: '#2a2560', low: '#8a3f7e', fog: '#4a2f66', sun: '#a9b8ff', si: 0.75, hi: 0.72, sky: '#8f8fe0', gr: '#7a3f66', el: 0.8, az: -0.5, ex: 1.05, night: 1, env: 0.7, disc: '#cfd6ff' },
+];
+let timeI = 0;
+const sunDir = new THREE.Vector3();
+let envNow = null;
+function applyTime() {
+  const T = TIMES[timeI];
+  state.night = T.night;
+  sky.top.value.set(T.top);
+  sky.mid.value.set(T.mid);
+  sky.low.value.set(T.low);
+  sky.disc.value.set(T.disc);
+  sky.night.value = T.night > 0.9 ? 1 : 0;
+  const ce = Math.cos(T.el);
+  sunDir.set(Math.sin(T.az) * ce, Math.sin(T.el), Math.cos(T.az) * ce);
+  sky.sun.value.copy(sunDir);
+  fog.color.set(T.fog);
+  hemi.color.set(T.sky);
+  hemi.groundColor.set(T.gr);
+  hemi.intensity = T.hi;
+  sun.color.set(T.sun);
+  sun.intensity = T.si;
+  renderer.toneMappingExposure = T.ex;
+  envNow = env ? (T.night > 0.9 ? env.night : env.day) : null;
+  scene.environment = envNow;
+  scene.environmentIntensity = T.env;
+  for (const m of NIGHT_GLOWS) if (m.userData?.base !== undefined || m.userData?.glowBase !== undefined) m.emissiveIntensity = (m.userData.glowBase ?? m.userData.base) * (0.25 + T.night * 0.75);
+  M.road.envMapIntensity = 0.6 - T.night * 0.45;
+  C.boards.night(T.night);
+  effects.night(T.night);
+  const h = Math.floor(T.hour);
+  ui.setClock(`${String(h).padStart(2, '0')}:${String(Math.round((T.hour - h) * 60)).padStart(2, '0')}`, T.hour);
+  shadowAt.x = 1e9;
+}
+function cycleTime() {
+  if (state.indoor) return;
+  timeI = (timeI + 1) % TIMES.length;
+  applyTime();
+  ui.toast(`<b>${TIMES[timeI].icon} ${TIMES[timeI].label}</b> <kbd>L</kbd> to change it.`, 2200, { quiet: true });
+  sfx('time');
+}
+const shadowAt = { x: 1e9, z: 0 };
+
+// ---------- hidden finds ----------
+const FOUND = 'shire-city-found';
+const have = new Set((() => {
+  try {
+    return JSON.parse(localStorage.getItem(FOUND) || '[]');
+  } catch {
+    return [];
+  }
+})());
+const REX = { id: 'rex', slug: null, title: 'Outran the T-rex', hint: 'Something sleeps in the woods' };
+const NEST = { id: 'nest', slug: null, title: 'The nest', hint: 'Three of them, one wobbling' };
+const LISTED = [...C.eggs.map((e) => ({ ...e, title: `${e.icon} ${PROJECTS[e.slug].title}` })), REX, NEST];
+const report = () => ui.onHidden(LISTED.filter((e) => have.has(e.id)).length, LISTED.length, LISTED.map((e) => ({ found: have.has(e.id), org: e.title, years: e.slug ? PROJECTS[e.slug].client : 'An old island secret' })));
+function found(id) {
+  if (have.has(id)) return false;
+  have.add(id);
+  try {
+    localStorage.setItem(FOUND, JSON.stringify([...have]));
+  } catch {
+    /* private mode */
+  }
+  const e = LISTED.find((q) => q.id === id);
+  sfx('trophy');
+  const n = LISTED.filter((q) => have.has(q.id)).length;
+  ui.toast(`<b>✨ You found: ${e.title}</b> (${n}/${LISTED.length})${e.line ? `<br>${e.line}` : ''}`, 6500, { priority: 2, kind: 'reward' });
+  report();
+  if (n === LISTED.length) C.fireworks(state.pos.x, state.pos.y + 25, state.pos.z);
+  return true;
+}
+report();
+const gems = [];
+{
+  const icon = new Map();
+  for (const e of C.eggs) {
+    const cv = document.createElement('canvas');
+    cv.width = cv.height = 128;
+    const c = cv.getContext('2d');
+    c.font = '92px serif';
+    c.textAlign = 'center';
+    c.textBaseline = 'middle';
+    c.fillText(e.icon, 64, 72);
+    const t = new THREE.CanvasTexture(cv);
+    t.colorSpace = THREE.SRGBColorSpace;
+    icon.set(e.id, t);
+    const g = new THREE.Group();
+    const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, toneMapped: false }));
+    s.scale.setScalar(0.9);
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.62, 0.035, 6, 36), new THREE.MeshBasicMaterial({ color: '#ffd45e', toneMapped: false }));
+    g.add(s, ring);
+    g.position.set(e.x, e.y + 1.1, e.z);
+    world.add(g);
+    gems.push({ g, ring, e, y: e.y + 1.1 });
+    C.act({ x: e.x, y: e.y, z: e.z, r: 2.4, kind: 'find', e, verb: 'Look closer at', label: 'something hidden' });
+  }
+}
+const cups = AWARDS.slice(0, C.golden.length).map((award, i) => {
+  const g = new THREE.Group();
+  const m = new THREE.MeshStandardMaterial({ color: '#ffcf4a', metalness: 0.95, roughness: 0.2, emissive: '#6a4500', emissiveIntensity: 0.6 });
+  g.add(new THREE.Mesh(new THREE.CylinderGeometry(0.34, 0.12, 0.5, 14).translate(0, 0.75, 0), m), new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.24, 0.45, 12).translate(0, 0.24, 0), m));
+  const [x, y, z] = C.golden[i];
+  g.position.set(x, y + 0.5, z);
+  world.add(g);
+  return { g, y: y + 0.5, award, taken: false };
+});
+
+// ---------- using things ----------
+const eat = (label) => {
+  state.pose = 'coffee';
+  state.poseUntil = C.time + 3.2;
+  state.cup ||= giveProp(player, 'cup');
+  state.cup.visible = true;
+  state.prop = C.time + 3.4;
+  state.fast = 1.25;
+  state.fastUntil = C.time + 40;
+  sfx('sip');
+  toast(`<b>${label[0].toUpperCase()}${label.slice(1)}.</b> That hit the spot. You’re a bit quicker for a while.`, 2600);
+};
+function act(a) {
+  if (!a || entering) return;
+  if (!['enter', 'exit', 'project', 'call'].includes(a.kind)) sfx('interact');
+  const k = a.kind;
+  if (k === 'project') ui.openProject(a.slug);
+  else if (k === 'getin') getIn(a.v);
+  else if (k === 'steal') {
+    const c = a.c;
+    c.taken = true;
+    const v = C.garage.add(c.spec, c.x, c.z, c.h, c.y);
+    toast('<b>🔓 “Hey! That’s mine!”</b> You’ll bring it back. Probably.', 2600);
+    getIn(v);
+    driver.D.u = c.v;
+  } else if (k === 'getout') getOut();
+  else if (k === 'career') ui.openCareer(a.id);
+  else if (k === 'chapter') ui.openCareer(CHAPTERS[a.index], { chapters: CHAPTERS, go: () => travelTo('hq'), visit: travelTo });
+  else if (k === 'place') ui.showPlace(PLACES.find((p) => p.id === a.id), { expand: true });
+  else if (k === 'hire' || k === 'contact') ui.toggleHire(true, true);
+  else if (k === 'home') ui.showPlace(PLACES.find((p) => p.id === 'home'), { expand: true });
+  else if (k === 'fun') ui.showPlace(PLACES.find((p) => p.id === 'fun'), { expand: true });
+  else if (k === 'toast') ui.toast(a.text, 5500);
+  else if (k === 'poster') ui.toast(`<b>${a.item.title}</b> ${a.item.year ? `(${a.item.year})` : ''}<br>${a.item.note || ''}`, 6000);
+  else if (k === 'food') eat(a.label);
+  else if (k === 'scope') state.scope = { yaw: state.heading + Math.PI, pitch: -0.05, fov: 20 };
+  else if (k === 'sit') sit(a);
+  else if (k === 'enter') enterRoom(a.room);
+  else if (k === 'exit') leaveRoom();
+  else if (k === 'call') a.fn?.({ x: state.pos.x, y: state.pos.y, z: state.pos.z });
+  else if (k === 'find') {
+    found(a.e.id);
+    if (a.e.slug) ui.openProject(a.e.slug);
+  } else if (k === 'egg') {
+    found('nest');
+    ui.toast('<b>👣 Three big eggs in a nest of twigs.</b> One of them wobbles. Best not be here when mum gets back.', 4200);
+  } else if (k === 'screen') ui.openProject(a.screen?.userData?.action?.slug);
+  else if (k === 'link') ui.openWeb(a.url, a.title || a.label);
+  else if (k === 'tools' || k === 'playbook' || k === 'leadership') ui.openPlaybook?.();
+  else if (k === 'awards') ui.showPlace(PLACES.find((p) => p.id === 'awards'), { expand: true });
+  else if (k === 'briefs') quest.openChooser();
+  else if (k === 'kick') a.kick?.(state.heading);
+}
+function sit(a) {
+  const s = a.seat || {};
+  state.seat = { indoor: !!state.indoor, h: s.h ?? 0.46, y: a.y ?? state.pos.y };
+  state.pos.x = s.x ?? a.x;
+  state.pos.z = s.z ?? a.z;
+  state.heading = s.heading ?? s.yaw ?? state.heading;
+  state.yaw = state.heading + Math.PI * 0.85;
+  state.speed = 0;
+  toast(s.msg || '<b>You sit down.</b> Move to get up again.', 2200);
+}
+
+// ---------- input ----------
+const keys = new Set();
+const typing = (e) => /INPUT|TEXTAREA|SELECT/.test(e.target?.tagName) || e.target?.isContentEditable;
+addEventListener('keydown', (e) => {
+  if (typing(e)) return;
+  const k = e.key.toLowerCase();
+  if (map.isOpen() || ui.modalOpen()) {
+    if (k === 'escape') map.close() || ui.closeOverlays();
+    if (k === 'o') map.close();
+    return;
+  }
+  if (e.ctrlKey || e.metaKey || e.altKey) return;
+  if ([' ', 'arrowup', 'arrowdown'].includes(k)) e.preventDefault();
+  if (e.repeat && !keys.has(k)) return;
+  keys.add(k);
+  if (e.repeat) return;
+  if (state.mode === 'intro') return void ((k === 'enter' || k === ' ') && document.getElementById('btn-enter')?.click());
+  if (state.scope && (k === 'e' || k === 'escape')) return void (state.scope = null);
+  if (state.play && k === 'e' && state.play.free) return endPlay(true);
+  if (k === 'escape') {
+    if (!ui.closeOverlays()) ui.hidePlace();
+  } else if (k === 'e' || k === 'enter') act(near);
+  else if (k === 'x' && driver.S.on) getOut();
+  else if (k === 'f' && !driver.S.on) {
+    const v = vehicleNear(4.5);
+    if (v) act(v);
+  } else if (k === ' ' && !driver.S.on) jump();
+  else if (k === 'o' || k === 'm') map.open();
+  else if (k === 'l') cycleTime();
+  else if (k === 'c') cycleCam();
+  else if (k === 'j') ui.toggleJournal();
+  else if (k === 'i') ui.openAbout();
+  else if (k === 'h') ui.toggleHire(true);
+  else if (k === 'b' && !driver.S.on) bringRide();
+  else if (k === 't') setMode(state.mode === 'tour' ? 'walk' : 'tour');
+  else if (state.mode === 'tour' && (k === 'arrowright' || k === 'arrowleft')) tourStep(k === 'arrowright' ? 1 : -1);
+});
+addEventListener('keyup', (e) => keys.delete(e.key.toLowerCase()));
+addEventListener('blur', () => keys.clear());
+for (const ev of ['pointerdown', 'keydown', 'touchstart', 'touchend', 'click']) addEventListener(ev, startAudio, { passive: true });
+initTouch({ onJump: () => (driver.S.on ? 0 : jump()), onBell: () => sfx('horn'), onGetOff: () => getOut(), onUse: () => act(near), isRiding: () => driver.S.on });
+let drag = null;
+let looked = -9;
+canvas.addEventListener('pointerdown', (e) => {
+  canvas.setPointerCapture(e.pointerId);
+  drag = { id: e.pointerId, x: e.clientX, y: e.clientY, far: 0 };
+});
+canvas.addEventListener('pointermove', (e) => {
+  if (!drag || e.pointerId !== drag.id) return;
+  const dx = e.clientX - drag.x;
+  const dy = e.clientY - drag.y;
+  drag.x = e.clientX;
+  drag.y = e.clientY;
+  drag.far += Math.abs(dx) + Math.abs(dy);
+  if (state.mode === 'intro' || drag.far < 7) return;
+  looked = C.time;
+  if (state.scope) {
+    state.scope.yaw -= dx * 0.0016;
+    state.scope.pitch = Math.max(-0.7, Math.min(0.7, state.scope.pitch - dy * 0.0014));
+  } else {
+    state.yaw -= dx * 0.0055;
+    state.pitch = Math.max(-0.5, Math.min(1.25, state.pitch + dy * 0.004));
+  }
+});
+const ray = new THREE.Raycaster();
+canvas.addEventListener('pointerup', (e) => {
+  if (!drag || e.pointerId !== drag.id) return;
+  const tap = drag.far < 7;
+  drag = null;
+  if (!tap || state.mode !== 'walk' || state.indoor || ui.modalOpen()) return;
+  ray.setFromCamera(new THREE.Vector2((e.clientX / innerWidth) * 2 - 1, -(e.clientY / innerHeight) * 2 + 1), camera);
+  ray.far = 70;
+  const h = ray.intersectObjects(C.boards.boards.filter((b) => b.mesh.visible && b.slug && Math.hypot(b.x - state.pos.x, b.z - state.pos.z) < 75).map((b) => b.mesh), false)[0];
+  if (h) ui.openProject(h.object.userData.board.slug);
+});
+canvas.addEventListener('pointercancel', () => (drag = null));
+canvas.addEventListener('wheel', (e) => {
+  if (state.scope) state.scope.fov = Math.max(6, Math.min(40, state.scope.fov + e.deltaY * 0.02));
+  else state.dist = Math.max(2.4, Math.min(16, state.dist * (1 + e.deltaY * 0.001)));
+}, { passive: true });
+const CAMS = [['Close', 4], ['Standard', 6.4], ['Far', 11]];
+let camI = 1;
+function cycleCam() {
+  camI = (camI + 1) % CAMS.length;
+  state.dist = CAMS[camI][1];
+  toast(`<b>🎥 ${CAMS[camI][0]} camera</b>`, 1200);
+}
+document.getElementById('btn-cam').addEventListener('click', cycleCam);
+
+function jump() {
+  if (state.mode !== 'walk' || state.play) return;
+  if (state.seat) return void (state.seat = null);
+  if (state.air > 0.12 && !state.swim) return;
+  state.vy = state.swim ? 4 : 6.6;
+  state.air = 0.13;
+  sfx('jump');
+}
+
+// ---------- walking ----------
+function walk(dt) {
+  let ix = 0;
+  let iz = 0;
+  if (keys.has('w') || keys.has('arrowup')) iz += 1;
+  if (keys.has('s') || keys.has('arrowdown')) iz -= 1;
+  if (keys.has('a') || keys.has('arrowleft')) ix -= 1;
+  if (keys.has('d') || keys.has('arrowright')) ix += 1;
+  if (stick.active) (ix += stick.x), (iz += stick.y);
+  const mag = Math.min(1, Math.hypot(ix, iz));
+  if (mag > 0.1 && state.scope) state.scope = null;
+  if (state.seat) {
+    if (mag > 0.1) {
+      state.seat = null;
+      state.pos.x += Math.sin(state.heading) * 0.5;
+      state.pos.z += Math.cos(state.heading) * 0.5;
+    } else return;
+  }
+  const run = keys.has('shift') || (stick.active && mag > 0.93);
+  const P = state.pos;
+  const speed = mag > 0.05 ? (state.swim ? 3.2 : (run ? 9.4 : 5) * (C.time < state.fastUntil ? state.fast : 1)) * mag : 0;
+  state.speed += (speed - state.speed) * Math.min(1, dt * 11);
+  let dx = 0;
+  let dz = 0;
+  if (mag > 0.05) {
+    const s = Math.sin(state.yaw);
+    const c = Math.cos(state.yaw);
+    const mx = -s * iz + c * ix;
+    const mz = -c * iz - s * ix;
+    const want = Math.atan2(mx, mz);
+    state.heading += Math.atan2(Math.sin(want - state.heading), Math.cos(want - state.heading)) * Math.min(1, dt * 12);
+    const l = Math.hypot(mx, mz);
+    dx = (mx / l) * state.speed * dt;
+    dz = (mz / l) * state.speed * dt;
+    if (state.poseUntil > C.time && state.pose !== 'coffee') state.poseUntil = 0;
+  }
+  if (state.vx || state.vz) {
+    dx += state.vx * dt;
+    dz += state.vz * dt;
+    state.vx *= 1 - dt * 1.8;
+    state.vz *= 1 - dt * 1.8;
+    if (Math.hypot(state.vx, state.vz) < 0.4) state.vx = state.vz = 0;
+  }
+  const room = state.indoor;
+  if (room) {
+    const o = room.origin;
+    let x = P.x + dx;
+    let z = P.z + dz;
+    for (const k of room.colliders) {
+      if (k.box) {
+        const b = k.box;
+        const qx = Math.max(b.minX, Math.min(b.maxX, x));
+        const qz = Math.max(b.minZ, Math.min(b.maxZ, z));
+        const d = Math.hypot(x - qx, z - qz);
+        if (d >= 0.36) continue;
+        if (d > 1e-4) (x = qx + ((x - qx) / d) * 0.36), (z = qz + ((z - qz) / d) * 0.36);
+        else {
+          const m = [x - b.minX, b.maxX - x, z - b.minZ, b.maxZ - z];
+          const i = m.indexOf(Math.min(...m));
+          if (i === 0) x = b.minX - 0.36;
+          else if (i === 1) x = b.maxX + 0.36;
+          else if (i === 2) z = b.minZ - 0.36;
+          else z = b.maxZ + 0.36;
+        }
+      } else {
+        const d = Math.hypot(x - k.x, z - k.z);
+        if (d < k.r + 0.36 && d > 1e-4) (x = k.x + ((x - k.x) / d) * (k.r + 0.36)), (z = k.z + ((z - k.z) / d) * (k.r + 0.36));
+      }
+    }
+    P.x = o.x + Math.max(room.bounds.minX, Math.min(room.bounds.maxX, x - o.x));
+    P.z = o.z + Math.max(room.bounds.minZ, Math.min(room.bounds.maxZ, z - o.z));
+    state.vy -= 18 * dt;
+    P.y = Math.max(o.y, P.y + state.vy * dt);
+    if (P.y === o.y) state.vy = state.air = 0;
+    else state.air += dt;
+    return;
+  }
+  // in small steps, so nothing thin is ever jumped through
+  const n = Math.max(1, Math.ceil(Math.hypot(dx, dz) / 0.25));
+  for (let i = 0; i < n; i++) {
+    const o = collide(P.x + dx / n, P.z + dz / n, 0.36, P.y, 1.7, state.air > 0.12 ? 0.2 : 0.58);
+    const gy = floorAt(o.x, o.z, P.y);
+    if (gy < -45 || (state.air < 0.1 && ground(o.x, o.z) > P.y + 1.2 && gy < P.y - 3)) break; // (never through the ground)
+    P.x = o.x;
+    P.z = o.z;
+    if (state.air < 0.12 && state.vy <= 0 && P.y - gy < STEP_DOWN) P.y += (gy - P.y) * (gy > P.y ? 0.75 : 1);
+  }
+  for (const t of C.traffic.cars) {
+    if (!t.on || Math.abs(t.y - P.y) > 2) continue;
+    const ex = P.x - t.x;
+    const ez = P.z - t.z;
+    const d = Math.hypot(ex, ez);
+    if (d < 1.7 && d > 0.01) {
+      P.x += (ex / d) * (1.7 - d);
+      P.z += (ez / d) * (1.7 - d);
+      if (t.v > 5) {
+        state.vx = (ex / d) * 5;
+        state.vz = (ez / d) * 5;
+        state.vy = 3;
+        t.hit(-ex / d, -ez / d, 0);
+        sfx('bump');
+      }
+    }
+  }
+  const g = floorAt(P.x, P.z, P.y);
+  const wasAir = state.air;
+  if (g < SEA - 0.6 && P.y < SEA - 0.9) {
+    // in the water: up to the chest, slowly back to the shore
+    if (!state.swim) (sfx('splash'), fx.splash(P.x, SEA, P.z));
+    state.swim = true;
+    P.y += (SEA - 1.18 - P.y) * Math.min(1, dt * 5);
+    state.vy = Math.max(0, state.vy - 18 * dt);
+    if (state.vy > 0) P.y += state.vy * dt;
+    state.air = 0;
+  } else {
+    if (state.swim && g > SEA - 1.3) P.y = Math.max(P.y, g);
+    state.swim = false;
+    if (P.y - g > 0.03 || state.vy > 0) {
+      state.vy -= 18 * dt;
+      const ny = P.y + state.vy * dt;
+      if (state.vy > 0 && slabBetween(P.x, P.z, P.y + 1.3, ny + 1.95)) state.vy = 0;
+      else P.y = Math.max(g, ny);
+      state.air += dt;
+    }
+    if (P.y - g <= 0.03 && state.vy <= 0) {
+      if (state.air > 0.55) {
+        sfx('land');
+        state.landed = C.time;
+        if (state.air > 1.3) toast('<b>Nice drop.</b>', 1200);
+      }
+      P.y = g;
+      state.vy = 0;
+      state.air = 0;
+    }
+  }
+  if (P.y < -40) putAt(...at('plaza', 0.4), NODES.plaza);
+  void wasAir;
+}
+const STEP_DOWN = 0.75;
+
+// ---------- what's in reach ----------
+let near = null;
+const cell = new Map();
+for (const a of C.acts) {
+  const k = `${Math.floor(a.x / 20)},${Math.floor(a.z / 20)}`;
+  (cell.get(k) || cell.set(k, []).get(k)).push(a);
+}
+function vehicleNear(r) {
+  const P = state.pos;
+  const v = C.garage.near(P.x, P.y, P.z, r);
+  if (v) return { kind: 'getin', v, verb: v.spec.id === 'cycle' || v.spec.id === 'moto' ? 'Ride' : 'Drive', label: v.spec.name.replace(/^The /, 'the ') };
+  const c = C.traffic.near(P.x, P.y, P.z, r + 0.4);
+  return c ? { kind: 'steal', c, verb: 'Take', label: `this ${c.spec.short}` } : null;
+}
+function reachFor() {
+  const P = state.pos;
+  if (state.indoor) {
+    let best = null;
+    let bd = 99;
+    for (const a of state.indoor.interactables) {
+      const d = Math.hypot(a.x - P.x, a.z - P.z);
+      const r = a.reach ?? (a.kind === 'enter' || a.kind === 'exit' ? 1.8 : 2.4);
+      if (d < r && d < bd) (bd = d), (best = a);
+    }
+    return best;
+  }
+  let best = null;
+  let bd = 99;
+  const ci = Math.floor(P.x / 20);
+  const cj = Math.floor(P.z / 20);
+  for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const a of cell.get(`${ci + i},${cj + j}`) || []) {
+    if (Math.abs((a.y ?? P.y) - P.y) > 1.5) continue;
+    if (a.kind === 'find' && have.has(a.e.id)) continue;
+    const d = Math.hypot(a.x - P.x, a.z - P.z) / a.r;
+    if (d < 1 && d < bd) (bd = d), (best = a);
+  }
+  return best || vehicleNear(2.8);
+}
+let lastRow = 0;
+const tmp = new THREE.Vector3();
+function proximity(t) {
+  if (state.mode !== 'walk') {
+    near = null;
+    ui.prompt(null);
+    ui.speech(null);
+    return;
+  }
+  const P = state.pos;
+  if (driver.S.on) near = Math.abs(driver.S.v) < 5 ? { kind: 'getout', verb: 'Get out of', label: driver.car.spec.short } : null;
+  else if (state.play) near = state.play.free ? { kind: 'call', verb: 'Get off', label: 'early', fn: () => endPlay(true) } : null;
+  else if (state.scope) near = { kind: 'call', verb: 'Step back from', label: 'the telescope', fn: () => (state.scope = null) };
+  else if (state.seat) near = null;
+  else near = reachFor();
+  ui.prompt(near);
+  let line = null;
+  if (!state.indoor && !driver.S.on) {
+    const m = C.people.talking(P.x, P.y, P.z);
+    if (m) {
+      tmp.copy(m.p.root.position).setY(m.p.root.position.y + 2.15).project(camera);
+      if (tmp.z < 1) line = { name: m.slot.role || 'Local', text: m.slot.lines[Math.floor(t / 5) % m.slot.lines.length], color: '#ff7eb0', x: (tmp.x * 0.5 + 0.5) * innerWidth, y: (-tmp.y * 0.5 + 0.5) * innerHeight };
+    }
+  }
+  ui.speech(line);
+  if (state.indoor) return;
+  if (t - lastRow > 0.4) {
+    lastRow = t;
+    let here = null;
+    let bd = 1;
+    for (const p of PLACES) {
+      const d = Math.hypot(P.x - p.x, P.z - p.z) / (p.reach * (p.id === lastPlace ? 1.25 : 1));
+      if (d < bd) (bd = d), (here = p);
+    }
+    if ((here?.id || null) !== lastPlace) {
+      lastPlace = here?.id || null;
+      if (here && !driver.S.on && !state.play) ui.showPlace(here, { auto: true });
+      else ui.hidePlace({ auto: true });
+    }
+    const D = districtAt(P.x, P.z);
+    document.getElementById('map-sub').textContent = D ? D.name : coastZ(P.x) - P.z < 40 ? 'The coast' : 'Open country';
+  }
+  for (const c of cups) if (!c.taken && Math.hypot(P.x - c.g.position.x, P.z - c.g.position.z) < 2.2 && Math.abs(P.y - c.y) < 2.4) {
+    c.taken = true;
+    c.g.visible = false;
+    ui.collectTrophy(c.award);
+  }
+}
+function labels() {
+  for (const p of PLACES) {
+    tmp.set(p.x, 9 + ground(p.x, p.z), p.z);
+    const d = camera.position.distanceTo(tmp);
+    tmp.project(camera);
+    ui.placeLabel(p.id, (tmp.x * 0.5 + 0.5) * innerWidth, (-tmp.y * 0.5 + 0.5) * innerHeight, !state.indoor && state.mode === 'walk' && tmp.z < 1 && Math.abs(tmp.x) < 1.1 && Math.abs(tmp.y) < 1.1 && lastPlace !== p.id && d > 45 && d < 330, d);
+  }
+}
+
+// ---------- effects and small games ----------
+function createEffects() {
+  // confetti: one pool of little squares
+  const N = 260;
+  const m = new THREE.InstancedMesh(new THREE.PlaneGeometry(0.13, 0.13), new THREE.MeshBasicMaterial({ side: THREE.DoubleSide, toneMapped: false }), N);
+  m.frustumCulled = false;
+  m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+  const bits = Array.from({ length: N }, () => ({ life: 0, p: new THREE.Vector3(), v: new THREE.Vector3(), s: 0 }));
+  const o = new THREE.Object3D();
+  o.scale.setScalar(0);
+  o.updateMatrix();
+  for (let i = 0; i < N; i++) (m.setMatrixAt(i, o.matrix), m.setColorAt(i, new THREE.Color('#fff')));
+  world.add(m);
+  let next = 0;
+  let live = 0;
+  // fireworks and lanterns
+  const sparks = [];
+  const lamps = [];
+  const lampGeo = new THREE.CylinderGeometry(0.34, 0.24, 0.62, 8);
+  const lampMat = new THREE.MeshBasicMaterial({ color: '#ffb648', toneMapped: false });
+  lampMat.color.multiplyScalar(1.4);
+  let kite = null;
+  let job = null;
+  const beam = new THREE.Mesh(new THREE.CylinderGeometry(1.6, 1.6, 60, 20, 1, true).translate(0, 30, 0), new THREE.MeshBasicMaterial({ color: '#ffd45e', transparent: true, opacity: 0.32, depthWrite: false, side: THREE.DoubleSide, toneMapped: false }));
+  beam.visible = false;
+  world.add(beam);
+  const api = {
+    confetti(x, z, color, n = 24, y = null) {
+      const c = new THREE.Color(color);
+      const y0 = y ?? floorAt(x, z, state.pos.y + 3, 1) + 2.6;
+      for (let i = 0; i < n; i++) {
+        const b = bits[next];
+        b.life = 2.6;
+        b.p.set(x + (Math.random() - 0.5) * 2, y0 + Math.random(), z + (Math.random() - 0.5) * 2);
+        b.v.set((Math.random() - 0.5) * 4, 2 + Math.random() * 3, (Math.random() - 0.5) * 4);
+        b.s = Math.random() * 6;
+        m.setColorAt(next, i % 3 ? c : c.clone().offsetHSL(0.08, 0, 0.12));
+        next = (next + 1) % N;
+      }
+      m.instanceColor.needsUpdate = true;
+      live = 3;
+    },
+    fireworks(x, y, z) {
+      for (let k = 0; k < 7; k++) setTimeout(() => {
+        const n = 130;
+        const pos = new Float32Array(n * 3);
+        const vel = [];
+        const cx = x + (Math.random() - 0.5) * 60;
+        const cy = y + 14 + Math.random() * 26;
+        const cz = z + (Math.random() - 0.5) * 60;
+        for (let i = 0; i < n; i++) {
+          pos.set([cx, cy, cz], i * 3);
+          const v = new THREE.Vector3().randomDirection().multiplyScalar(11 + Math.random() * 5);
+          vel.push(v);
+        }
+        const g = new THREE.BufferGeometry();
+        g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+        const p = new THREE.Points(g, new THREE.PointsMaterial({ color: ['#ff4f9e', '#22e0ee', '#ffd45e', '#a56bff', '#4dffb0'][k % 5], size: 1.1, transparent: true, depthWrite: false, toneMapped: false, fog: false }));
+        p.frustumCulled = false;
+        world.add(p);
+        sparks.push({ p, vel, t: 0 });
+        say('boom', { gap: 0.1 });
+      }, k * 420);
+    },
+    lantern(x, y, z) {
+      const l = new THREE.Mesh(lampGeo, lampMat);
+      l.position.set(x, y, z);
+      world.add(l);
+      lamps.push({ l, t: 0, a: Math.random() * 6 });
+      say('whoosh');
+      toast('<b>🏮 Up it goes.</b> A few neighbours light theirs too.', 2400);
+      for (let i = 0; i < 5; i++) setTimeout(() => {
+        const q = new THREE.Mesh(lampGeo, lampMat);
+        q.position.set(x + (Math.random() - 0.5) * 40, y, z + (Math.random() - 0.5) * 40);
+        world.add(q);
+        lamps.push({ l: q, t: 0, a: Math.random() * 6 });
+      }, 900 + i * 700);
+    },
+    kite() {
+      if (kite) return;
+      const g = new THREE.Mesh(new THREE.CircleGeometry(0.9, 4), new THREE.MeshBasicMaterial({ color: '#ff4f9e', side: THREE.DoubleSide, toneMapped: false }));
+      const line = new THREE.Line(new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(new Float32Array(6), 3)), new THREE.LineBasicMaterial({ color: '#fff8ea' }));
+      line.frustumCulled = false;
+      world.add(g, line);
+      kite = { g, line, t: 0, x: state.pos.x, y: state.pos.y, z: state.pos.z };
+      C.pose('kite', 18);
+      toast('<b>🪁 Up it goes.</b> Walk off to let it go.', 2400);
+    },
+    delivery(from) {
+      const spots = PLACES.filter((p) => p.id !== 'grofers' && Math.hypot(p.x - from.x, p.z - from.z) < 620);
+      const p = spots[Math.floor(Math.random() * spots.length)];
+      const [x, z] = spotFor(p.id);
+      const d = Math.hypot(x - from.x, z - from.z);
+      job = { x, z, p, t: 0, max: Math.round(35 + d / 5.5) };
+      beam.position.set(x, ground(x, z), z);
+      beam.visible = true;
+      say('collect');
+      toast(`<b>📦 An order for ${p.name}.</b> ${job.max} seconds. Follow the golden light. There’s a car park round the corner.`, 5000);
+    },
+  };
+  return {
+    api,
+    night: () => {},
+    mark: () => (job ? [[job.x, job.z, '#ffd45e', 8]] : []),
+    update(t, dt) {
+      if (live > 0) {
+        live -= dt;
+        bits.forEach((b, i) => {
+          if (b.life <= 0) return;
+          b.life -= dt;
+          b.v.y -= 7 * dt;
+          b.v.multiplyScalar(1 - dt * 1.3);
+          b.p.addScaledVector(b.v, dt);
+          o.position.copy(b.p);
+          o.rotation.set(b.s + t * 6, b.s + t * 4, 0);
+          o.scale.setScalar(b.life > 0 ? Math.min(1, b.life * 2) : 0);
+          o.updateMatrix();
+          m.setMatrixAt(i, o.matrix);
+        });
+        m.instanceMatrix.needsUpdate = true;
+      }
+      for (let i = sparks.length - 1; i >= 0; i--) {
+        const s = sparks[i];
+        s.t += dt;
+        const a = s.p.geometry.attributes.position;
+        s.vel.forEach((v, k) => {
+          v.multiplyScalar(1 - dt * 0.9);
+          v.y -= 4 * dt;
+          a.setXYZ(k, a.getX(k) + v.x * dt, a.getY(k) + v.y * dt, a.getZ(k) + v.z * dt);
+        });
+        a.needsUpdate = true;
+        s.p.material.opacity = Math.max(0, 1 - s.t / 2.2);
+        if (s.t > 2.2) {
+          world.remove(s.p);
+          s.p.geometry.dispose();
+          s.p.material.dispose();
+          sparks.splice(i, 1);
+        }
+      }
+      for (let i = lamps.length - 1; i >= 0; i--) {
+        const l = lamps[i];
+        l.t += dt;
+        l.l.position.y += dt * (1.2 + Math.min(1.4, l.t * 0.1));
+        l.l.position.x += Math.sin(t * 0.4 + l.a) * dt * 0.8 + dt * 0.4;
+        if (l.t > 60) (world.remove(l.l), lamps.splice(i, 1));
+      }
+      if (kite) {
+        kite.t += dt;
+        const k = Math.min(1, kite.t / 5);
+        kite.g.position.set(kite.x + 9 * k + Math.sin(t * 0.8) * 3 * k, kite.y + 2 + 19 * k + Math.sin(t * 1.3) * 1.2 * k, kite.z - 13 * k);
+        kite.g.rotation.set(0.5, Math.sin(t) * 0.4, Math.sin(t * 1.7) * 0.3);
+        const a = kite.line.geometry.attributes.position;
+        a.setXYZ(0, state.pos.x, state.pos.y + 1.3, state.pos.z);
+        a.setXYZ(1, kite.g.position.x, kite.g.position.y, kite.g.position.z);
+        a.needsUpdate = true;
+        if (kite.t > 18 || Math.hypot(state.pos.x - kite.x, state.pos.z - kite.z) > 2.5) {
+          world.remove(kite.g, kite.line);
+          kite = null;
+          if (state.pose === 'kite') state.poseUntil = 0;
+        }
+      }
+      if (job) {
+        const was = Math.ceil(job.max - job.t);
+        job.t += dt;
+        const left = Math.ceil(job.max - job.t);
+        const d = Math.hypot(state.pos.x - job.x, state.pos.z - job.z);
+        beam.scale.x = beam.scale.z = 1 + Math.sin(t * 3) * 0.12;
+        if (d < 7) {
+          say('trophy');
+          api.confetti(job.x, job.z, '#ffd45e', 50);
+          toast(`<b>📦 Delivered to ${job.p.name}</b> in ${job.t.toFixed(1)} s. Thirty-minute promise, kept.`.replace(' Thirty-minute promise, kept.', ''), 3600);
+          job = null;
+          beam.visible = false;
+        } else if (left <= 0) {
+          toast('<b>⏰ Too late.</b> The order goes back to the shop. Try again?', 3000);
+          job = null;
+          beam.visible = false;
+        } else if (left !== was && (left % 15 === 0 || left < 6)) toast(`<b>📦 ${left} s</b> · ${Math.round(d)} m to ${job.p.name}`, 1100);
+      }
+    },
+  };
+}
+
+// ---------- the camera ----------
+const camPos = new THREE.Vector3();
+const look = new THREE.Vector3();
+const eye = new THREE.Vector3();
+let camDist = 6;
+let fovNow = 58;
+function aim(dt, t) {
+  let fov = 58;
+  if (state.shot) {
+    camera.position.fromArray(state.shot.pos);
+    camera.lookAt(...state.shot.look);
+    fov = state.shot.fov || 58;
+  } else if (state.mode === 'intro') {
+    const a = -0.5 + Math.sin(t * 0.035) * 0.6;
+    camera.position.set(NODES.plaza[0] + Math.sin(a) * 165, 58, NODES.plaza[1] + Math.cos(a) * 165);
+    camera.lookAt(30, 12, 0);
+  } else if (state.scope) {
+    const s = state.scope;
+    camera.position.set(state.pos.x, state.pos.y + 1.7, state.pos.z);
+    camera.position.x -= Math.sin(s.yaw) * 1.2;
+    camera.position.z -= Math.cos(s.yaw) * 1.2;
+    camera.rotation.set(s.pitch, s.yaw, 0, 'YXZ');
+    fov = s.fov;
+  } else {
+    const drive = driver.S.on;
+    const sp = drive ? Math.abs(driver.S.v) : 0;
+    if (drive) {
+      eye.set(driver.S.x, driver.S.y + 1.15, driver.S.z);
+      if (t - looked > 1.4) {
+        const back = driver.S.v < -1 ? driver.S.heading : driver.S.heading + Math.PI;
+        state.yaw += Math.atan2(Math.sin(back - state.yaw), Math.cos(back - state.yaw)) * Math.min(1, dt * (1.6 + sp * 0.12));
+        state.pitch += (0.19 - driver.S.pitch * -0.5 - state.pitch) * Math.min(1, dt * 2);
+      }
+      fov = 58 + Math.min(20, sp * 0.42);
+    } else eye.set(state.pos.x, state.pos.y + (state.seat ? 1.15 : state.swim ? 1.5 : 1.62), state.pos.z);
+    const want = (state.indoor ? Math.min(4.6, state.dist) : state.play ? 7.5 : drive ? 6.2 + sp * 0.05 : state.dist);
+    const cp = Math.cos(state.pitch);
+    const dir = tmp.set(Math.sin(state.yaw) * cp, Math.sin(state.pitch), Math.cos(state.yaw) * cp);
+    // come in if something's in the way
+    let free = want;
+    if (state.indoor) {
+      const b = state.indoor.bounds;
+      const o = state.indoor.origin;
+      for (let d = 0.4; d < want; d += 0.2) {
+        const x = eye.x + dir.x * d - o.x;
+        const z = eye.z + dir.z * d - o.z;
+        if (x < b.minX - 0.1 || x > b.maxX + 0.1 || z < b.minZ - 0.1 || z > b.maxZ + 0.1 || eye.y + dir.y * d > o.y + state.indoor.h - 0.3) {
+          free = d - 0.2;
+          break;
+        }
+      }
+    } else {
+      let py = eye.y;
+      for (let d = 0.3; d < want; d += 0.3) {
+        const x = eye.x + dir.x * d;
+        const y = eye.y + dir.y * d;
+        const z = eye.z + dir.z * d;
+        if (inside(x, y, z) || (y > py ? slabBetween(x, z, py - 0.02, y + 0.35) : false)) {
+          free = Math.max(0.7, d - 0.35);
+          break;
+        }
+        py = y;
+      }
+    }
+    if (snap) camDist = free;
+    else camDist += (free - camDist) * Math.min(1, dt * (free < camDist ? 22 : 3.5));
+    camPos.copy(eye).addScaledVector(dir, camDist);
+    if (!state.indoor) {
+      const g = floorAt(camPos.x, camPos.z, eye.y, 0.2) + 0.35;
+      if (camPos.y < g && g < eye.y + 1.5) camPos.y = g;
+      if (camPos.y < SEA + 0.4 && ground(camPos.x, camPos.z) < SEA) camPos.y = SEA + 0.4;
+    }
+    look.copy(eye);
+    camera.position.copy(camPos);
+    camera.lookAt(look);
+    player.root.visible = !(drive && driver.car.obj.userData.hide) && camDist > 0.95;
+    snap = false;
+  }
+  fovNow += (fov - fovNow) * (state.shot ? 1 : Math.min(1, dt * 6));
+  if (Math.abs(camera.fov - fovNow) > 0.01) {
+    camera.fov = fovNow;
+    camera.updateProjectionMatrix();
+  }
+}
+
+// ---------- the loop ----------
+const clock = new THREE.Clock();
+const ear = { pos: new THREE.Vector3(), yaw: 0, room: null, night: 0, speed: 0, running: false, surface: 'grass', coastDist: 100, crowd: 0, woods: 0, droneDist: 999, mode: 'intro', air: 0, riding: false, pedaling: false, engine: null };
+const P = { x: 0, y: 0, z: 0, speed: 0, indoor: false, driving: false, free: false, night: 0 };
+let modalWas = false;
+let frameN = 0;
+let introDone = false;
+function tick(dt) {
+  C.time += dt;
+  const t = C.time;
+  const modal = ui.modalOpen() || map.isOpen();
+  if (modal && !modalWas) (keys.clear(), resetStick());
+  modalWas = modal;
+  if (state.mode === 'walk' && !modal) {
+    if (driver.S.on) {
+      const has = (...k) => k.some((x) => keys.has(x));
+      const inp = {
+        throttle: Math.max(has('w', 'arrowup') ? 1 : 0, stick.active ? Math.max(0, stick.y) : 0),
+        brake: Math.max(has('s', 'arrowdown') ? 1 : 0, stick.active ? Math.max(0, -stick.y) : 0),
+        steer: Math.max(-1, Math.min(1, (has('a', 'arrowleft') ? 1 : 0) - (has('d', 'arrowright') ? 1 : 0) - (stick.active ? stick.x : 0))),
+        handbrake: has(' '), boost: has('shift'), hop: has(' '),
+      };
+      if (keys.has('r')) (driver.reset(), keys.delete('r'));
+      const stuck = driver.update(dt, inp, t);
+      if (stuck) driver.reset();
+      state.pos.set(driver.S.x, driver.S.y, driver.S.z);
+      state.speed = Math.abs(driver.S.v);
+      speedEl.textContent = Math.round(state.speed * 3.6);
+    } else if (state.play) {
+      const p = state.play;
+      p.t += dt;
+      const before = tmp.copy(state.pos);
+      const bx = before.x;
+      const bz = before.z;
+      p.path(Math.min(1, p.t / p.dur), state.pos);
+      if (Math.hypot(state.pos.x - bx, state.pos.z - bz) > 0.03) {
+        const h = Math.atan2(state.pos.x - bx, state.pos.z - bz);
+        state.heading += Math.atan2(Math.sin(h - state.heading), Math.cos(h - state.heading)) * Math.min(1, dt * 3);
+        if (t - looked > 2) state.yaw += Math.atan2(Math.sin(state.heading + Math.PI - state.yaw), Math.cos(state.heading + Math.PI - state.yaw)) * Math.min(1, dt * 1.2);
+      }
+      if (p.t >= p.dur) endPlay(true);
+    } else walk(dt);
+  } else if (!driver.S.on) state.speed *= 0.8;
+
+  Object.assign(P, { x: state.pos.x, y: state.pos.y, z: state.pos.z, speed: state.speed, indoor: !!state.indoor, driving: driver.S.on, free: state.mode === 'walk' && !state.play && !modal && !state.indoor, night: state.night });
+  if (state.mode === 'intro') (P.x = NODES.plaza[0]), (P.z = NODES.plaza[1] + 25);
+  if (!driver.S.on) {
+    const r = player.root;
+    r.position.copy(state.pos);
+    if (state.seat) r.position.y = state.seat.y + (state.seat.h - 0.46);
+    r.rotation.y = state.heading;
+    if (state.prop && state.prop < t) ((state.cup.visible = false), (state.prop = 0));
+    const pose = state.play ? state.play.pose : state.seat ? 'sit' : state.swim ? 'swim' : state.air > 0.14 ? (state.vy > 0 ? 'jump' : 'fall') : state.landed > t - 0.25 ? 'land' : state.poseUntil > t && state.speed < 1 ? state.pose : state.speed > 0.15 ? 'walk' : 'idle';
+    animate(player, pose, t, state.speed);
+  } else if (!driver.car.obj.userData.hide) {
+    const cy = driver.car.spec.id === 'cycle';
+    player.crank = driver.car.obj.userData.crank?.() || 0;
+    animate(player, cy ? 'cycle' : 'ride', t, state.speed);
+  }
+  for (const h of C.hooks) h(t, dt, P);
+  if (state.indoor) for (const u of state.indoor.updaters) u.update(t, dt);
+  else {
+    C.garage.update(P);
+    C.traffic.update(t, dt, P);
+    C.people.update(t, dt, P);
+    effects.update(t, dt);
+    for (const g of gems) {
+      const on = !have.has(g.e.id);
+      g.g.visible = on;
+      if (!on) continue;
+      g.g.position.y = g.y + Math.sin(t * 2 + g.e.x) * 0.12;
+      g.ring.rotation.y = t * 1.8;
+    }
+    for (const c of cups) (c.g.rotation.y = t * 1.5), (c.g.position.y = c.y + Math.sin(t * 2) * 0.12);
+    land.update(t);
+    sky.t.value = t;
+  }
+  aim(dt, t);
+  fx.update(dt, renderer.domElement.height, state.night);
+  proximity(t);
+  labels();
+  quest.update(t, dt, { pos: state.pos, indoorId: state.indoor?.id || null, mode: state.mode, blocked: modal });
+  if (!state.indoor) {
+    C.B.update(camera.position.x, camera.position.z, state.scope ? 1.8 : 1);
+    C.boards.update(camera);
+    map.mini({ x: state.pos.x, z: state.pos.z, yaw: state.yaw, heading: driver.S.on ? driver.S.heading : state.heading, fast: driver.S.on }, effects.mark());
+    // the shadow moves on in strides, on its own grid, so its edges never crawl
+    const sx = state.shot ? state.shot.look[0] : P.x;
+    const sz = state.shot ? state.shot.look[2] : P.z;
+    if (Math.hypot(sx - shadowAt.x, sz - shadowAt.z) > 10) {
+      shadowAt.x = Math.round(sx / 6) * 6;
+      shadowAt.z = Math.round(sz / 6) * 6;
+      const y = ground(sx, sz);
+      sun.target.position.set(shadowAt.x, y, shadowAt.z);
+      sun.position.copy(sun.target.position).addScaledVector(sunDir, 150);
+      sun.target.updateMatrixWorld();
+    }
+  }
+  if (frameN++ % 2 === 0) renderer.shadowMap.needsUpdate = true;
+
+  Object.assign(ear, { yaw: state.yaw, night: state.night, speed: driver.S.on ? 0 : state.speed, running: state.speed > 7, mode: state.mode, room: state.indoor?.id || null, surface: state.indoor ? 'stone' : surface(P.x, P.z), coastDist: coastZ(P.x) - P.z, air: state.air, riding: driver.S.on, engine: driver.S.on && driver.eng.on ? driver.eng : null, crowd: districtAt(P.x, P.z) ? 0.8 : 0.1, woods: Math.max(0, 1 - Math.hypot(P.x + 690, P.z + 260) / 160) });
+  ear.pos.copy(state.pos);
+  if (driver.S.on) ear.speed = state.speed;
+  try {
+    updateAudio(ear, dt);
+  } catch {
+    /* sound is a nicety */
+  }
+}
+function frame() {
+  tick(Math.min(0.05, clock.getDelta()));
+  if (window.DRAW !== 0) renderer.render(scene, camera);
+  if (window.DRAW > 0) window.DRAW--;
+}
+function resize() {
+  renderer.setPixelRatio(pixelRatio(innerWidth, innerHeight));
+  renderer.setSize(innerWidth, innerHeight);
+  camera.aspect = innerWidth / innerHeight;
+  camera.updateProjectionMatrix();
+}
+addEventListener('resize', resize);
+addEventListener('orientationchange', () => setTimeout(resize, 350));
+void introDone;
+void registerKit;
+void BOUNDS;
+void NODE_Y;
+void NPC_TALK;
+void DISTRICTS;
+
+applyTime();
+await step('Hanging the pictures', 0.7);
+repairAllNormals(scene);
+C.B.update(camera.position.x, camera.position.z);
+tick(0.016);
+await finishLoading({ renderer, scene, camera, render: () => renderer.render(scene, camera) });
+window.__city = { phys, dressed, streets, C, state, driver, map, scene, camera, renderer, ui, act, putAt, travelTo, tick, enterRoom, leaveRoom, getIn, getOut, floorAt, collide, ground, PLACES, STOPS, keys, setMode, cycleTime, time: (i) => ((timeI = i), applyTime()), get near() { return near; } };
+renderer.setAnimationLoop(frame);
+hideLoader();
+ui.ready();

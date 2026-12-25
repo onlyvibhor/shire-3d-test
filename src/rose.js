@@ -296,8 +296,8 @@ export function buildWheels(scene) {
 // In its own frame: x along the street, +z towards it, y up from the ground; w by d on the ground, about H
 // tall. `near` counts how much carving to give it (2 on the street, 0 deep in the skyline). Returns the
 // places on it a hoarding can go.
-export function roseBlock(B, frame, w, d, H, rand, { near = 2, skirt = 1.6, landmark = false, back = false, board = true, verdi = null } = {}) {
-  const m = roseMats();
+export function roseBlock(B, frame, w, d, H, rand, { near = 2, skirt = 1.6, landmark = false, back = false, board = true, verdi = null, skin = null, signs = true } = {}) {
+  const m = skin ? { ...roseMats(), ...skin } : roseMats();
   const boards = [];
   const metal = verdi ?? rand() < 0.2;
   const rose = m.roses[Math.floor(rand() * 3)];
@@ -318,7 +318,7 @@ export function roseBlock(B, frame, w, d, H, rand, { near = 2, skirt = 1.6, land
         const sg = signPlane(signAt, Math.min(4.7, w / n - 0.4), 0.72);
         if (side) sg.rotateY(Math.PI);
         sg.translate(x, 4.35, s * (d / 2 + 0.16));
-        B.put(signMaterial(), sg, frame);
+        if (signs) B.put(signMaterial(), sg, frame);
         signAt += 7;
         if (rand() < 0.72) {
           const g = new THREE.PlaneGeometry(w / n - 0.5, 1.9);

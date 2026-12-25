@@ -51,6 +51,21 @@ function settleFurniture(room) {
   }
 }
 
+const THEME = { ai: [AIHUB.color, true], home: ['#c8503c', false], fun: [FUN.color, true], awards: ['#d9a441', true] };
+// furniture on the floor, the room's story and its finish; then into the scene, hidden till you go in
+export function dressRoom(id, room, root) {
+  settleFurniture(room);
+  // the room's story: numbered stops, lecterns and a path from the door
+  room.story = addStory(room, id, THEME[id][0], { dark: THEME[id][1] });
+  if (PINK) {
+    finishRoom(room);
+    room.focus = addExhibits(room, THEME[id][0], { lite: LITE });
+  }
+  room.group.visible = false;
+  root.add(room.group);
+  deepMerge(room.group);
+}
+
 export function buildInteriors(root) {
   const rooms = {
     ai: buildAIHub(new THREE.Vector3(3000, 0, 0)),
@@ -58,18 +73,6 @@ export function buildInteriors(root) {
     fun: buildPlayhouse(new THREE.Vector3(3000, 0, 800)),
     awards: buildHall(new THREE.Vector3(3000, 0, 1200)),
   };
-  const theme = { ai: [AIHUB.color, true], home: ['#c8503c', false], fun: [FUN.color, true], awards: ['#d9a441', true] };
-  for (const [id, room] of Object.entries(rooms)) {
-    settleFurniture(room);
-    // the room's story: numbered stops, lecterns and a path from the door
-    room.story = addStory(room, id, theme[id][0], { dark: theme[id][1] });
-    if (PINK) {
-      finishRoom(room);
-      room.focus = addExhibits(room, theme[id][0], { lite: LITE });
-    }
-    room.group.visible = false;
-    root.add(room.group);
-    deepMerge(room.group);
-  }
+  for (const [id, room] of Object.entries(rooms)) dressRoom(id, room, root);
   return rooms;
 }

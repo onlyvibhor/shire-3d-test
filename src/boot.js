@@ -55,6 +55,10 @@ else mini = ios || lowMemory || noWebGL2 || failedBefore;
 
 if (mini) {
   import('./mini/main.js');
+} else if (q.get('look') === 'city') {
+  // the open city: a land of its own (src/open)
+  document.body.classList.add('can-go-light');
+  import('./open/main.js');
 } else {
   // remember that the full island is loading; cleared once it's ready
   store.set({ mode: 'full', t: Date.now(), n: (last?.mode === 'full' && age < 864e5 ? last.n || 1 : 0) + 1 });

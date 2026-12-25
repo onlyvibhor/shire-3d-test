@@ -1,0 +1,346 @@
+// The houses of the open city: rose-stone Jaipur below, wired and glowing above. Blocks line the streets;
+// havelis are open: walk in, take the stairs, come out on the roof.
+import * as THREE from 'three';
+import { DISTRICTS, inPoly, roadGap, nearRoad, riverDist, coastZ, ground, rng } from './plan.js';
+import { addBlock, addWall } from './phys.js';
+import { roseBlock, rosePart } from '../rose.js';
+import { matt, metal, stone, neon, glass, wallTile, tint, M, frameAt, text, sign } from './build.js';
+
+export const NEON = ['#ff4f9e', '#22e0ee', '#ffb02e', '#a56bff', '#4dffb0'];
+// each district's own shade of the same stone and brick
+const SKIN = {
+  razorpay: ['#dfe3ff', '#ffdfe6', '#c9d6ff'], awards: ['#ffe9b8', '#ffd9a0', '#fff0d0'], social: ['#ffc6bd', '#ffb3c4', '#ffd8c2'],
+  grofers: ['#ffd2a0', '#ffc08a', '#ffe0b8'], mentorship: ['#e4f0c0', '#ffe2c4', '#d4e6b8'], art: ['#ffd0e0', '#ffe4b8', '#d2ecdf'],
+  ai: ['#dccfff', '#c8dcff', '#f0cfff'], plaza: ['#ffffff', '#ffe9dc', '#ffd9cf'], films: ['#c4ece0', '#ffe0cc', '#b8dce0'],
+};
+export const skin = (key) => {
+  const c = SKIN[key] || SKIN.plaza;
+  return { roses: c.map((k) => tint(M.wall, k, 1.32)), shops: tint(M.shops, c[0], 1.3), verdi: tint(M.verdi, c[2], 1.3) };
+};
+
+// ---------- the wiring: what turns a Jaipur house into a cyberpunk one ----------
+// w wide, d deep, h tall at the front face (+z); `names` go up in lights
+export function wire(B, F, w, d, h, r, names, { roof = true, dense = 1 } = {}) {
+  const c = NEON[Math.floor(r() * NEON.length)];
+  const c2 = NEON[Math.floor(r() * NEON.length)];
+  const f = d / 2;
+  // light up the corners and along the storeys
+  for (const s of [-1, 1]) if (r() < 0.8 * dense) B.box(neon(s > 0 ? c : c2), 0.1, h * (0.45 + r() * 0.5), 0.1, s * (w / 2 + 0.06), 5, f + 0.06, F);
+  if (r() < 0.75) B.box(neon(c), w * 0.92, 0.09, 0.09, 0, 5.35, f + 0.95, F);
+  for (let y = 9; y < h - 1; y += 7 + r() * 6) if (r() < 0.5) B.box(neon(c2), w * (0.3 + r() * 0.6), 0.07, 0.07, 0, y, f + 0.68, F);
+  // a name down the corner, another over the door
+  if (names?.length && h > 9) {
+    const t = text(names[Math.floor(r() * names.length)].toUpperCase(), { fg: c });
+    const sw = Math.min(1.15, (h - 6) / t.aspect);
+    const s = r() < 0.5 ? -1 : 1;
+    const len = sw * t.aspect;
+    const y = Math.min(h - len / 2 - 0.5, 5.8 + len / 2 + r() * 3);
+    B.box(matt('#1d1430'), 0.16, len + 0.5, sw + 0.35, s * (w / 2 - 0.15), y - len / 2 - 0.25, f + 1.2, F);
+    for (const e of [-1, 1]) sign(B, t, sw, s * (w / 2 - 0.15) + e * 0.1, y, f + 1.2, F, { up: true, yaw: (e * Math.PI) / 2 });
+    B.box(neon(c), 0.2, 0.06, sw + 0.4, s * (w / 2 - 0.15), y + len / 2 + 0.25, f + 1.2, F);
+    B.bar(metal('#4b3a55'), [s * (w / 2 - 0.15), y + len * 0.3, f], [s * (w / 2 - 0.15), y + len * 0.3, f + 0.8], 0.06, F);
+    if (r() < 0.8) sign(B, text(names[Math.floor(r() * names.length)], { fg: '#fff3dc' }), 0.7, 0, 4.7, f + 0.2, F, { max: w - 1.5 });
+  }
+  // pipes, vents and boxes on the walls
+  const cu = metal(r() < 0.5 ? '#c07a50' : '#5f9f8c');
+  for (let i = 0; i < 2 + r() * 3 * dense; i++) {
+    const x = (r() - 0.5) * w * 0.9;
+    const s = r() < 0.5 ? 1 : -1;
+    const y0 = 5.6;
+    const y1 = y0 + (h - y0) * (0.4 + r() * 0.6);
+    const z = s * (f + 0.16);
+    B.bar(cu, [x, y0, z], [x, y1, z], 0.11, F);
+    B.bar(cu, [x, y1, z], [x + (r() - 0.5) * 3, y1, z], 0.11, F);
+    B.box(metal('#4b3a55'), 0.36, 0.2, 0.36, x, y0 + (y1 - y0) * 0.5, z, F);
+  }
+  for (let i = 0; i < 3 + h / 7; i++) {
+    const side = r() < 0.5 ? -1 : 1;
+    const y = 5.5 + r() * (h - 7);
+    const z = (r() - 0.5) * d * 0.7;
+    B.box(metal('#c9bfc4'), 0.6, 0.75, 1.1, side * (w / 2 + 0.28), y, z, F);
+    B.box(metal('#3a3142'), 0.06, 0.55, 0.8, side * (w / 2 + 0.6), y + 0.1, z, F);
+  }
+  if (!roof) return c;
+  // up on top: tanks, dishes, masts, a halo or a hologram
+  B.cyl(metal('#5f9f8c'), 0.9, 0.9, 1.5, -w * 0.28, h + 0.6, -d * 0.2, F, 12);
+  B.cyl(metal('#4b3a55'), 0.08, 0.03, 4 + r() * 5, w * 0.3, h, -d * 0.25, F, 5);
+  B.ball(neon('#ff3b4f'), 0.14, w * 0.3, h + 4.2, -d * 0.25, F);
+  if (r() < 0.6) {
+    const g = new THREE.SphereGeometry(1, 12, 6, 0, Math.PI * 2, 0, 0.9);
+    g.rotateX(2.2);
+    g.translate(w * 0.05, h + 1.9, -d * 0.28);
+    B.put(matt('#fff1e2'), g, F);
+    B.cyl(metal('#4b3a55'), 0.07, 0.07, 1.6, w * 0.05, h, -d * 0.28, F, 5);
+  }
+  if (r() < 0.4) {
+    const g = new THREE.TorusGeometry(Math.min(w, d) * 0.42, 0.09, 6, 40);
+    g.rotateX(Math.PI / 2 + (r() - 0.5) * 0.4);
+    g.translate(0, h + 4 + r() * 2, 0);
+    B.put(neon(c), g, F);
+  }
+  return c;
+}
+
+// ---------- towers: a haveli at the foot, glass and stone fins above, chhatris at the top ----------
+export function tower(Ctx, x, z, yaw, w, d, H, r, key, names, { block = true, y = ground(x, z) } = {}) {
+  const { B } = Ctx;
+  const F = frameAt(x, y, z, yaw);
+  const c = NEON[Math.floor(r() * 5)];
+  const c2 = NEON[Math.floor(r() * 5)];
+  const base = 11.5;
+  roseBlock(B, F, w, d, base, r, { near: 2, board: false, skin: skin(key), signs: false });
+  let cw = w * 0.86;
+  let cd = d * 0.86;
+  let y0 = base + 0.4;
+  const parts = H > 45 ? [0.5, 0.32, 0.18] : [0.62, 0.38];
+  const glassy = [tint(M.tower, '#ffffff', 1.2), tint(M.tower, '#ffd9ec', 1.25), tint(M.tower, '#d9f4ff', 1.25)][Math.floor(r() * 3)];
+  parts.forEach((p, k) => {
+    const h = (H - base) * p;
+    B.box(glassy, cw, h, cd, 0, y0, 0, F);
+    // stone ribs up the glass, and a band of jharokhas at each setback
+    const n = Math.max(2, Math.round(cw / 4));
+    for (let i = 0; i <= n; i++) for (const s of [-1, 1]) B.box(wallTile(SKIN[key]?.[k] || '#fff'), 0.7, h, 0.4, -cw / 2 + (cw * i) / n, y0, s * (cd / 2 + 0.1), F);
+    for (const s of [-1, 1]) B.box(wallTile(SKIN[key]?.[0] || '#fff'), 0.4, h, 1.2, s * (cw / 2 + 0.1), y0, 0, F);
+    B.box(stone('#ffc9b4'), cw + 1.8, 0.5, cd + 1.8, 0, y0 + h, 0, F);
+    B.box(neon(k % 2 ? c2 : c), cw + 1.9, 0.1, cd + 1.9, 0, y0 + h - 0.16, 0, F);
+    for (let i = 0; i < n; i++) if (r() < 0.75) rosePart(B, 'bay2', -cw / 2 + (cw * (i + 0.5)) / n, y0 + h - 7.2, cd / 2 + 0.05, 0, 0.92, F);
+    for (const s of [-1, 1]) for (const t of [-1, 1]) if (r() < 0.7) rosePart(B, k === parts.length - 1 ? 'chhatri' : 'cupola', (s * cw) / 2, y0 + h + 0.5, (t * cd) / 2, 0, k === parts.length - 1 ? 0.7 : 1.3, F);
+    // light running up the corners
+    for (const s of [-1, 1]) B.box(neon(c), 0.12, h, 0.12, s * (cw / 2 + 0.16), y0, cd / 2 + 0.34, F);
+    y0 += h + 0.5;
+    cw *= 0.76;
+    cd *= 0.76;
+  });
+  // crown: a dome or a mast in rings of light
+  if (r() < 0.55) {
+    B.ball(metal('#d8a54a'), cw * 0.5, 0, y0, 0, F, true, 1.15);
+    B.cyl(metal('#d8a54a'), 0.2, 0.03, 7, 0, y0 + cw * 0.5, 0, F, 8);
+  } else B.cyl(metal('#8a7f96'), 0.55, 0.08, 15, 0, y0, 0, F, 8);
+  for (let i = 0; i < 3; i++) {
+    const g = new THREE.TorusGeometry(cw * 0.62 - i * 0.8, 0.1, 6, 44);
+    g.rotateX(Math.PI / 2);
+    g.translate(0, y0 + 4.5 + i * 2.2, 0);
+    B.put(neon(i % 2 ? c2 : c), g, F);
+  }
+  // its name, reading down the front
+  if (names?.length) {
+    const t = text(names[Math.floor(r() * names.length)].toUpperCase(), { fg: '#ffffff' });
+    const h = Math.min(2.4, ((H - base) * 0.5) / t.aspect);
+    sign(B, t, h, 0, base + 1 + (h * t.aspect) / 2 + 1, d * 0.43 + 0.5, F, { up: true });
+  }
+  if (block) addBlock(x, z, w, d, yaw, y - 2, y + H);
+  return { F, H: y0 };
+}
+
+// ---------- an open haveli: rooms on every floor, stairs up the outside, a terrace on the roof ----------
+// w across, d deep, n floors. `pics(floor)` hands out pictures for the walls; `roof(site)` furnishes the top.
+export function haveli(s, w, d, n, { key = 'plaza', pics = null, roof = null, name = '', room = null, light = '#ff5fa8', side = 1, rise = 4.2, r = rng(Math.round(s.x * 7 + s.z * 3)) } = {}) {
+  const B = s.B;
+  const K = SKIN[key] || SKIN.plaza;
+  const wm = wallTile(K[0]);
+  const pale = stone('#ffd9c8');
+  const floor = stone('#f0c3ad');
+  const T = 0.4;
+  // the stairs climb one side; that side's frame has its front along the wall
+  const st = s.sub((side * w) / 2, 0, 0, (side * Math.PI) / 2);
+  const run = Math.min(8, d - 5.2);
+  const top = st.climb(stone('#e6a594'), 0, 0, n, { rise, run, light });
+  const doors = [];
+  let end = 1;
+  for (let i = 1; i <= n; i++) {
+    doors.push(end * (run / 2 + 0.95));
+    end = -end;
+  }
+  s.slab(floor, w, d, 0, 0.12, 0, 0.6);
+  for (let i = 0; i < n; i++) {
+    const y = i * rise + (i ? 0 : 0.12);
+    const h = rise - 0.35 - (i ? 0 : 0.12);
+    // front: a wide door on the street, arcades above
+    if (!i) s.wall(wm, -w / 2, d / 2, w / 2, d / 2, y, h, [[w / 2 - 1.9, w / 2 + 1.9, 3.1]]);
+    else {
+      s.wall(wm, -w / 2, d / 2, w / 2, d / 2, y, h, [[w / 2 - 1.2, w / 2 + 1.2, 2.7]]);
+      // a balcony outside each upper door
+      s.slab(pale, 4.4, 1.7, 0, y, d / 2 + 0.95, 0.25);
+      s.rail(-2.2, d / 2 + 1.75, 2.2, d / 2 + 1.75, y, { light });
+      s.rail(-2.2, d / 2 + 0.2, -2.2, d / 2 + 1.75, y);
+      s.rail(2.2, d / 2 + 0.2, 2.2, d / 2 + 1.75, y);
+      for (const e of [-1, 1]) for (let x = 3.9; x < w / 2 - 0.8; x += 3) rosePart(B, i % 2 ? 'bay1' : 'bay1', e * x, y + 0.5, d / 2 + 0.18, 0, 0.9, s.F);
+    }
+    if (!i) for (const e of [-1, 1]) {
+      // shop windows, lit
+      B.box(neon('#ffcf8a'), Math.max(1.4, w / 2 - 4), 1.7, 0.05, e * (w / 4 + 0.9), 0.9, d / 2 + 0.2, s.F);
+      B.box(metal('#4b3a55'), Math.max(1.6, w / 2 - 3.8), 0.14, 0.4, e * (w / 4 + 0.9), 0.72, d / 2 + 0.3, s.F);
+    }
+    s.wall(wm, -w / 2, -d / 2, w / 2, -d / 2, y, h, []);
+    // sides: a door off each stair landing (local x of the stair side runs along the wall)
+    for (const e of [-1, 1]) {
+      const gaps = [];
+      if (e === side && i > 0) {
+        const u = doors[i - 1]; // along the stair side's x
+        const zc = -side * u; // on the plot
+        gaps.push([zc + d / 2 - 0.9, zc + d / 2 + 0.9, 2.7]);
+      }
+      s.wall(wm, (e * w) / 2, -d / 2, (e * w) / 2, d / 2, y, h, gaps);
+    }
+    s.slab(i === n - 1 ? pale : floor, w + (i === n - 1 ? 0.8 : 0), d + (i === n - 1 ? 0.8 : 0), 0, (i + 1) * rise, 0, 0.35);
+    // ceiling light and a cornice outside
+    for (const e of [-1, 1]) B.box(neon(e > 0 ? '#ffe2b0' : light), w * 0.7, 0.05, 0.12, 0, (i + 1) * rise - 0.42, e * d * 0.22, s.F);
+    B.box(pale, w + 1, 0.2, d + 1, 0, (i + 1) * rise - 0.3, 0, s.F);
+    if (pics) {
+      // pictures round the room
+      const at = [];
+      const cols = Math.max(1, Math.floor((w - 2) / 5));
+      for (let k = 0; k < cols; k++) at.push([(k - (cols - 1) / 2) * ((w - 1.4) / cols), -d / 2 + 0.34, 0]);
+      at.push([-side * (w / 2 - 0.34), 0, side * (Math.PI / 2)]);
+      if (!i) at.push([side * (w / 2 - 0.34), 0, -side * (Math.PI / 2)]);
+      for (const [x, z, yaw] of at) {
+        const it = pics(i);
+        if (it === undefined) continue;
+        s.hang(x, y + 1.95, z, yaw, Math.min(4.2, (w - 1.4) / cols - 0.5), 2.5, it, { frame: 'neon', color: light, floor: y });
+      }
+    }
+    room?.(s, i, y);
+  }
+  // the roof: rails, corner chhatris, a gap where the stairs arrive
+  const H = n * rise;
+  const e = 0.25;
+  s.rail(-w / 2 - e, d / 2 + e, w / 2 + e, d / 2 + e, H, { light });
+  s.rail(-w / 2 - e, -d / 2 - e, w / 2 + e, -d / 2 - e, H, { light });
+  s.rail(-side * (w / 2 + e), -d / 2 - e, -side * (w / 2 + e), d / 2 + e, H, { light });
+  const zt = -side * top;
+  s.rail(side * (w / 2 + e), -d / 2 - e, side * (w / 2 + e), zt - 0.95, H, { light });
+  s.rail(side * (w / 2 + e), zt + 0.95, side * (w / 2 + e), d / 2 + e, H, { light });
+  for (const [x, z] of [[-side * (w / 2 - 1.4), -d / 2 + 1.4], [-side * (w / 2 - 1.4), d / 2 - 1.4]]) {
+    rosePart(B, 'chhatri', x, H, z, 0, 0.62, s.F);
+    s.post(0.5, x, H, H + 3, z);
+  }
+  wire(B, s.F, w, d, H, r, name ? [name] : null, { roof: false, dense: 0.8 });
+  if (name) sign(B, text(name, { fg: '#ffe9c4', bg: '#2a1838' }), 1.05, 0, H + 1.55, d / 2 + 0.45, s.F, { max: w });
+  roof?.(s.sub(0, H, 0), w, d);
+  return H;
+}
+
+// a café on a roof: counter, tables under umbrellas, strings of light, someone to pour
+export function cafe(s, w, d, { name, cols = ['#ff7eb0', '#ffd34d', '#4fc4c0'], side = 1, menu = 'filter coffee', extra = null } = {}) {
+  const B = s.B;
+  const bx = -side * w * 0.18;
+  s.box(stone('#c67865'), 4.6, 1.05, 0.8, bx, 0, -d / 2 + 2.4);
+  B.box(matt('#fff1dc'), 4.9, 0.08, 1.05, bx, 1.05, -d / 2 + 2.4, s.F);
+  B.box(neon('#ff5fa8'), 4.6, 0.06, 0.05, bx, 0.86, -d / 2 + 2.84, s.F);
+  for (const x of [-2.6, 2.6]) s.B.box(metal('#4b3a55'), 0.12, 3.1, 0.12, bx + x, 0, -d / 2 + 2.9, s.F);
+  B.box(matt('#ff7eb0'), 5.8, 0.14, 2.8, bx, 3.1, -d / 2 + 1.9, s.F);
+  B.box(metal('#c9bfc4'), 0.8, 0.55, 0.55, bx - 1.2, 1.13, -d / 2 + 2.3, s.F);
+  B.cyl(metal('#d8a54a'), 0.22, 0.16, 0.5, bx + 1.1, 1.13, -d / 2 + 2.3, s.F, 10);
+  for (let i = 0; i < 4; i++) B.cyl(matt('#fff'), 0.07, 0.09, 0.14, bx - 0.4 + i * 0.28, 1.13, -d / 2 + 2.55, s.F, 8);
+  sign(B, text(name, { fg: '#ff8ec4' }), 0.85, bx, 3.75, -d / 2 + 3.3, s.F, { max: w - 2 });
+  s.npc(bx, 0, -d / 2 + 1.5, 0, 'coffee', { role: 'Barista', lines: [`One ${menu}, coming up.`, 'Best view in the city, this one.', 'Stay for sunset. The lights are something else.'] });
+  s.act(bx, 0, -d / 2 + 3.6, { kind: 'food', verb: 'Order', label: menu, r: 2.6 });
+  let k = 0;
+  for (const z of [d / 2 - 2.3, 0.4]) for (let x = -w / 2 + 2.6; x < w / 2 - 1.8; x += 3.9) {
+    if (Math.abs(z - 0.4) < 0.1 && (k % 2 || d < 10)) {
+      k++;
+      continue;
+    }
+    if (Math.abs(x + side * (w / 2)) < 3 && z > 1) continue;
+    s.table(x, 0, z, { umbrella: cols[k++ % cols.length] });
+  }
+  for (const [x, z] of [[-w / 2, -d / 2], [w / 2, -d / 2], [-w / 2, d / 2], [w / 2, d / 2]]) B.box(metal('#4b3a55'), 0.12, 4, 0.12, x, 0, z, s.F);
+  s.stringLights(-w / 2, 3.9, -d / 2, w / 2, 3.9, d / 2);
+  s.stringLights(w / 2, 3.9, -d / 2, -w / 2, 3.9, d / 2, 0.9, '#ff9ac4');
+  s.stringLights(-w / 2, 3.9, d / 2, w / 2, 3.9, d / 2, 0.6);
+  // a telescope at the front rail
+  B.bar(metal('#4b3a55'), [w / 2 - 1.2, 0, d / 2 - 0.9], [w / 2 - 1.2, 1.25, d / 2 - 0.9], 0.06, s.F);
+  B.bar(metal('#d8a54a'), [w / 2 - 1.2, 1.2, d / 2 - 1.2], [w / 2 - 1.2, 1.55, d / 2 - 0.3], 0.1, s.F);
+  s.act(w / 2 - 1.4, 0, d / 2 - 1.4, { kind: 'scope', verb: 'Look through', label: 'the telescope', r: 1.6 });
+  extra?.(s);
+}
+
+// ---------- the blocks that make the streets ----------
+export function fillStreets(Ctx) {
+  const { B } = Ctx;
+  const made = [];
+  const boards = [];
+  const r = rng(2026);
+  for (const D of DISTRICTS) {
+    const names = Ctx.names[D.key];
+    const sk = skin(D.key);
+    const spots = [];
+    if (D.fan) {
+      // rings of houses round the middle, facing in
+      for (const R of [36, 58, 80, 102]) for (let a = 0; a < Math.PI * 2; a += (D.build[0] * 1.55) / R) spots.push([D.at[0] + Math.cos(a) * R, D.at[1] + Math.sin(a) * R]);
+    } else {
+      const c = Math.cos(D.rot);
+      const s = Math.sin(D.rot);
+      for (let i = -5; i <= 5; i++) for (let j = -5; j <= 5; j++) spots.push([D.at[0] + i * D.cell[0] * c - j * D.cell[1] * s, D.at[1] + i * D.cell[0] * s + j * D.cell[1] * c]);
+    }
+    // … and a row of fronts along its avenues
+    for (const rd of Ctx.roads) {
+      if (rd.raised) continue;
+      for (let i = 8; i < rd.s.length - 8; i += 3) for (const e of [-1, 1]) {
+        const p = rd.s[i];
+        const o = (rd.half + rd.walk + D.build[1] / 2 + 4.6) * e;
+        spots.push([p.x - p.tz * o, p.z + p.tx * o]);
+      }
+    }
+    for (const [x, z] of spots) {
+      if (!inPoly(D.poly, x, z)) continue;
+      const p = nearRoad(x, z);
+      const yaw = D.fan || Math.hypot(p.x - x, p.z - z) < 42 ? Math.atan2(p.x - x, p.z - z) : -D.rot + (Math.floor(r() * 4) * Math.PI) / 2;
+      const w = D.build[0] * (0.85 + r() * 0.3);
+      const d = D.build[1] * (0.85 + r() * 0.3);
+      if (!Ctx.clear(x, z, w + 1.6, d + 1.6, yaw, 2.6)) continue;
+      const tall = D.tall[0] + (D.tall[1] - D.tall[0]) * r() ** 1.6;
+      Ctx.claims.push({ x, z, r: Math.hypot(w, d) / 2 + 0.8, house: true, w, d, yaw });
+      const y = ground(x, z);
+      const F = frameAt(x, y, z, yaw);
+      if (tall > 24 && r() < 0.8) {
+        const t = tower(Ctx, x, z, yaw, w, d, tall, r, D.key, names);
+        made.push({ x, z, yaw, w, d, H: tall, y, tower: true, key: D.key, t });
+      } else {
+        const H = Math.min(tall, 26);
+        const b = roseBlock(B, F, w, d, H, r, { near: 2, board: r() < 0.75, skin: sk, signs: false });
+        for (const q of b.boards) boards.push({ ...q, F, x0: x, z0: z, yaw0: yaw, y0: y, key: D.key });
+        addBlock(x, z, w, d, yaw, y - 2, y + b.top);
+        wire(B, F, w, d, Math.min(H, b.top), r, names);
+        made.push({ x, z, yaw, w, d, H: b.top, y, key: D.key });
+      }
+    }
+  }
+  // cables of light between neighbours, and glass bridges between the tall ones
+  let bridges = 0;
+  for (let i = 0; i < made.length; i++)
+    for (let j = i + 1; j < made.length; j++) {
+      const a = made[i];
+      const b = made[j];
+      const L = Math.hypot(a.x - b.x, a.z - b.z);
+      if (L > 62 || a.key !== b.key) continue;
+      const h = Math.min(a.H, b.H);
+      const gap = L - (Math.hypot(a.w, a.d) + Math.hypot(b.w, b.d)) * 0.36;
+      if (gap < 3) continue;
+      const ux = (b.x - a.x) / L;
+      const uz = (b.z - a.z) / L;
+      const ra = Math.min(a.w, a.d) / 2 - 0.3;
+      const rb = Math.min(b.w, b.d) / 2 - 0.3;
+      if (h > 13 && bridges < 26 && L < 52 && r() < 0.4) {
+        bridges++;
+        skyBridge(B, [a.x + ux * ra, 0, a.z + uz * ra], [b.x - ux * rb, 0, b.z - uz * rb], a.y + h * (0.55 + r() * 0.2), NEON[bridges % 5]);
+      } else if (r() < 0.45) {
+        const y = Math.max(a.y, b.y) + Math.max(9.6, h * 0.82);
+        if (y > Math.max(a.y, b.y) + h - 0.5) continue;
+        for (let k = 0; k < 2; k++) B.cable(k ? neon(NEON[(i + j) % 5]) : matt('#2b2230'), [a.x + ux * ra, y - k, a.z + uz * ra], [b.x - ux * rb, y - 1 - k, b.z - uz * rb], 1.4 + k, k ? 0.045 : 0.06);
+      }
+    }
+  return { made, boards };
+}
+
+// an enclosed glass bridge high between two buildings (to look at)
+export function skyBridge(B, a, b, y, c) {
+  const L = Math.hypot(b[0] - a[0], b[2] - a[2]);
+  const F = frameAt((a[0] + b[0]) / 2, y, (a[2] + b[2]) / 2, -Math.atan2(b[2] - a[2], b[0] - a[0]));
+  B.box(stone('#e6a594'), L, 0.5, 3, 0, 0, 0, F);
+  B.box(stone('#ffc9b4'), L, 0.3, 3.4, 0, 3.2, 0, F);
+  B.box(tint(M.tower, '#d9f4ff', 1.2), L, 2.7, 2.6, 0, 0.5, 0, F);
+  for (let x = -L / 2; x <= L / 2; x += 3) for (const s of [-1, 1]) B.box(stone('#c67865'), 0.3, 2.7, 0.3, x, 0.5, s * 1.35, F);
+  for (const s of [-1, 1]) B.box(neon(c), L, 0.12, 0.1, 0, 0.1, s * 1.56, F);
+}
+export { addWall, coastZ, riverDist, roadGap };
