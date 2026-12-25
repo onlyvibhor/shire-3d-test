@@ -17,7 +17,7 @@ import { loadCityArt, loadCityEnv } from '../cityart.js';
 import { loadPeople } from '../people.js';
 import { loadRides } from '../ridemodels.js';
 import { NIGHT_GLOWS } from '../materials.js';
-import { makePerson, animate, registerPose, giveProp } from '../characters.js';
+import { makePerson, animate, hit, registerPose, giveProp } from '../characters.js';
 import { createDriveFX } from '../drivefx.js';
 import { createUI } from '../ui.js';
 import { createQuest } from '../quest.js';
@@ -366,6 +366,7 @@ function getIn(v) {
   state.scope = null;
   driver.take(v, player);
   C.mine = v;
+  ui.hidePlace({ auto: true });
   sfx('door');
   document.body.classList.add('is-riding');
   barKeys.innerHTML = v.spec.id === 'cycle' || v.spec.id === 'moto' ? KEYS_CAR.replace('handbrake', 'hop').replace('get out', 'get off') : KEYS_CAR;
@@ -640,6 +641,7 @@ function act(a) {
   else if (k === 'steal') {
     const c = a.c;
     c.taken = true;
+    c.evict?.();
     const v = C.garage.add(c.spec, c.x, c.z, c.h, c.y);
     toast('<b>🔓 “Hey! That’s mine!”</b> You’ll bring it back. Probably.', 2600);
     getIn(v);
@@ -790,6 +792,8 @@ function walk(dt) {
   if (keys.has('a') || keys.has('arrowleft')) ix -= 1;
   if (keys.has('d') || keys.has('arrowright')) ix += 1;
   if (stick.active) (ix += stick.x), (iz += stick.y);
+  // knocked down: nothing to do but get up
+  if (player.react && player.react.type === 'fall') ix = iz = 0;
   const mag = Math.min(1, Math.hypot(ix, iz));
   if (mag > 0.1 && state.scope) state.scope = null;
   if (state.seat) {
@@ -868,21 +872,36 @@ function walk(dt) {
     P.z = o.z;
     if (state.air < 0.12 && state.vy <= 0 && P.y - gy < STEP_DOWN) P.y += (gy - P.y) * (gy > P.y ? 0.75 : 1);
   }
-  for (const t of C.traffic.cars) {
-    if (!t.on || Math.abs(t.y - P.y) > 2) continue;
-    const ex = P.x - t.x;
-    const ez = P.z - t.z;
+  C.people.brush(P, state.speed);
+  // cars, moving and parked: round their real shape
+  for (const t of nearCars(P)) {
+    const h = t.h ?? t.heading;
+    const ts = Math.sin(h);
+    const tc = Math.cos(h);
+    const l = t.spec.size.len;
+    const k = Math.max(-l, Math.min(l, (P.x - t.x) * ts + (P.z - t.z) * tc));
+    const ex = P.x - t.x - ts * k;
+    const ez = P.z - t.z - tc * k;
     const d = Math.hypot(ex, ez);
-    if (d < 1.7 && d > 0.01) {
-      P.x += (ex / d) * (1.7 - d);
-      P.z += (ez / d) * (1.7 - d);
-      if (t.v > 5) {
-        state.vx = (ex / d) * 5;
-        state.vz = (ez / d) * 5;
-        state.vy = 3;
-        t.hit(-ex / d, -ez / d, 0);
-        sfx('bump');
-      }
+    const R = (t.spec.size.r || 0.4) + 0.3;
+    if (d >= R || d < 0.01) continue;
+    const o = collide(P.x + (ex / d) * (R - d), P.z + (ez / d) * (R - d), 0.36, P.y);
+    P.x = o.x;
+    P.z = o.z;
+    // (only if it's coming at you)
+    const at = (t.v || 0) * ((ex / d) * ts + (ez / d) * tc);
+    if (at > 3 && !player.react) {
+      const y = state.heading;
+      const wx = ts * 0.8 + (ex / d) * 0.4;
+      const wz = tc * 0.8 + (ez / d) * 0.4;
+      hit(player, 'fall', tmp.set(wx * Math.cos(y) - wz * Math.sin(y), 0, wx * Math.sin(y) + wz * Math.cos(y)), C.time, { angry: false });
+      state.vx = wx * Math.min(9, 2 + at * 0.6);
+      state.vz = wz * Math.min(9, 2 + at * 0.6);
+      state.vy = 2.4;
+      state.air = 0.13;
+      t.wait = 3;
+      sfx('bump');
+      sfx('horn', { gap: 1 });
     }
   }
   const g = floorAt(P.x, P.z, P.y);
@@ -920,6 +939,10 @@ function walk(dt) {
   void wasAir;
 }
 const STEP_DOWN = 0.75;
+function* nearCars(P) {
+  for (const t of C.traffic.cars) if (t.on && Math.abs(t.x - P.x) < 6 && Math.abs(t.z - P.z) < 6 && Math.abs(t.y - P.y) < 1.4) yield t;
+  for (const t of C.garage.all) if (!t.driven && Math.abs(t.x - P.x) < 6 && Math.abs(t.z - P.z) < 6 && Math.abs(t.y - P.y) < 1.4) yield t;
+}
 
 // ---------- what's in reach ----------
 let near = null;
@@ -1205,6 +1228,12 @@ const look = new THREE.Vector3();
 const eye = new THREE.Vector3();
 let camDist = 6;
 let fovNow = 58;
+// the camera's height follows gently: bumps are the car's business, not yours
+let eyeY = null;
+function camY(y, dt) {
+  if (snap || eyeY === null || Math.abs(y - eyeY) > 3) eyeY = y;
+  return (eyeY += (y - eyeY) * (1 - Math.exp(-dt * 9)));
+}
 function aim(dt, t) {
   let fov = 58;
   if (state.shot) {
@@ -1226,14 +1255,14 @@ function aim(dt, t) {
     const drive = driver.S.on;
     const sp = drive ? Math.abs(driver.S.v) : 0;
     if (drive) {
-      eye.set(driver.S.x, driver.S.y + 1.15, driver.S.z);
+      eye.set(driver.S.x, camY(driver.S.y, dt) + 1.15, driver.S.z);
       if (t - looked > 1.4) {
         const back = driver.S.v < -1 ? driver.S.heading : driver.S.heading + Math.PI;
         state.yaw += Math.atan2(Math.sin(back - state.yaw), Math.cos(back - state.yaw)) * Math.min(1, dt * (1.6 + sp * 0.12));
         state.pitch += (0.19 - driver.S.pitch * -0.5 - state.pitch) * Math.min(1, dt * 2);
       }
       fov = 58 + Math.min(20, sp * 0.42);
-    } else eye.set(state.pos.x, state.pos.y + (state.seat ? 1.15 : state.swim ? 1.5 : 1.62), state.pos.z);
+    } else eye.set(state.pos.x, camY(state.stepY, dt) + (state.seat ? 1.15 : state.swim ? 1.5 : 1.62), state.pos.z);
     const want = (state.indoor ? Math.min(4.6, state.dist) : state.play ? 7.5 : drive ? 6.2 + sp * 0.05 : state.dist);
     const cp = Math.cos(state.pitch);
     const dir = tmp.set(Math.sin(state.yaw) * cp, Math.sin(state.pitch), Math.cos(state.yaw) * cp);
@@ -1330,9 +1359,13 @@ function tick(dt) {
 
   Object.assign(P, { x: state.pos.x, y: state.pos.y, z: state.pos.z, speed: state.speed, indoor: !!state.indoor, driving: driver.S.on, free: state.mode === 'walk' && !state.play && !modal && !state.indoor, night: state.night });
   if (state.mode === 'intro') (P.x = NODES.plaza[0]), (P.z = NODES.plaza[1] + 25);
+  // steps and kerbs are eased, for the body and for the camera
+  state.stepY ??= state.pos.y;
+  const lift = state.pos.y - state.stepY;
+  state.stepY = Math.abs(lift) > 0.9 || state.air > 0.05 || state.play || state.swim ? state.pos.y : state.stepY + lift * (1 - Math.exp(-dt * 16));
   if (!driver.S.on) {
     const r = player.root;
-    r.position.copy(state.pos);
+    r.position.set(state.pos.x, state.stepY, state.pos.z);
     if (state.seat) r.position.y = state.seat.y + (state.seat.h - 0.46);
     r.rotation.y = state.heading;
     if (state.prop && state.prop < t) ((state.cup.visible = false), (state.prop = 0));
@@ -1346,7 +1379,7 @@ function tick(dt) {
   for (const h of C.hooks) h(t, dt, P);
   if (state.indoor) for (const u of state.indoor.updaters) u.update(t, dt);
   else {
-    C.garage.update(P);
+    C.garage.update(P, dt);
     C.traffic.update(t, dt, P);
     C.people.update(t, dt, P);
     effects.update(t, dt);

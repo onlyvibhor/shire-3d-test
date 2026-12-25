@@ -7,11 +7,18 @@ import { CARS, MOTO, rideSpec } from '../carspecs.js';
 import { rideModel } from '../ridemodels.js';
 import { makeCar, makeMotorbike } from '../vehicles.js';
 import { createDrive } from '../cardrive.js';
-import { makePerson, animate, hit } from '../characters.js';
+import { makePerson, animate, hit, flee } from '../characters.js';
 
 const TAU = Math.PI * 2;
 const pick = (a) => a[Math.floor(Math.random() * a.length)];
 const CYCLE = { id: 'cycle', model: 'cycle', name: 'A town bicycle', short: 'bicycle', icon: '🚲', color: '#ff7eb0', colours: ['#ff7eb0', '#4fc4c0', '#ffd34d'], sound: null, drive: { bike: true, electric: true, top: 13, launch: 5.5, grip: 1.2, offroad: 0.8, steer: 0.6, steerRate: 6, a: 0.55, b: 0.55 }, size: { half: 0.3, len: 0.35, r: 0.4 } };
+
+// someone in a seat; a low car asks for a smaller person (the seat's own heights stay as they are)
+function settle(root, m) {
+  const k = m?.scale || 1;
+  root.scale.setScalar(k);
+  root.position.set(m?.seatX || 0, 0, 0);
+}
 
 function makeRide(spec, color) {
   const obj = rideModel(spec.model, color) || (spec.id === 'moto' || spec.id === 'cycle' ? makeMotorbike(color) : makeCar(color));
@@ -37,8 +44,22 @@ export function createGarage(C) {
   for (const [x, z, yaw] of C.parkedDune) add(cars.find((c) => c.id === 'dune'), x, z, yaw, ground(x, z) + 0.14);
   return {
     all, add,
-    update(P) {
-      for (const v of all) if (!v.driven) v.obj.visible = Math.hypot(v.x - P.x, v.z - P.z) < 110;
+    update(P, dt = 0) {
+      for (const v of all) {
+        if (v.driven) continue;
+        v.obj.visible = Math.hypot(v.x - P.x, v.z - P.z) < 110;
+        const sp = Math.hypot(v.vx || 0, v.vz || 0);
+        if (!v.obj.visible || (sp < 0.05 && Math.abs(v.obj.position.x - v.x) + Math.abs(v.obj.position.z - v.z) < 1e-3)) continue;
+        const o = collide(v.x + (v.vx || 0) * dt, v.z + (v.vz || 0) * dt, v.spec.size.r || 0.9, v.y + 0.05, 1.3, 0.42);
+        v.x = o.x;
+        v.z = o.z;
+        if (o.hit) v.vx = v.vz = 0;
+        const k = Math.max(0, 1 - (dt * 8) / Math.max(0.1, sp));
+        v.vx = (v.vx || 0) * k;
+        v.vz = (v.vz || 0) * k;
+        v.y += (floorAt(v.x, v.z, v.y, 0.42) - v.y) * Math.min(1, dt * 14);
+        v.obj.position.set(v.x, v.y, v.z);
+      }
     },
     near(x, y, z, r = 3) {
       let best = null;
@@ -66,19 +87,21 @@ export function createDriver(C, fx, sfx) {
   function take(v, player) {
     V = v;
     v.driven = true;
-    D = createDrive(v.spec.drive);
+    // (planted: more grip and a steadier back end than on the island, for wide roads and long bends)
+    const E = v.spec.drive;
+    D = createDrive({ ...E, grip: (E.grip ?? 1.15) * 1.3, stability: Math.min(1, (E.stability ?? 0.6) + 0.25), rearGrip: (E.rearGrip ?? 1.06) * 1.03 });
     D.heading = v.heading;
-    Object.assign(S, { on: true, x: v.x, y: v.y, z: v.z, heading: v.heading, vy: 0, air: 0, pitch: 0, roll: 0, spec: v.spec });
+    Object.assign(S, { on: true, x: v.x, y: v.y, z: v.z, heading: v.heading, vy: 0, air: 0, pitch: 0, roll: 0, slope: 0, bank: 0, climb: 0, fly: false, vis: v.y, shake: 0, hub: null, spec: v.spec });
     const u = v.obj.userData;
     v.obj.rotation.set(0, v.heading, 0, 'YXZ');
     v.obj.visible = true;
     v.obj.add(seat);
-    seat.position.set(u.mount?.seatX || 0, 0, 0);
+    seat.position.set(0, 0, 0);
     if (u.hide) player.root.visible = false;
     else {
       player.root.visible = true;
       seat.add(player.root);
-      player.root.position.set(0, 0, 0);
+      settle(player.root, u.mount);
       player.root.rotation.set(0, 0, 0);
       player.mount = u.mount;
     }
@@ -89,7 +112,10 @@ export function createDriver(C, fx, sfx) {
     const v = V;
     Object.assign(v, { x: S.x, y: S.y, z: S.z, heading: D.heading, driven: false });
     v.obj.rotation.set(S.pitch, v.heading, 0, 'YXZ');
+    v.obj.position.set(S.x, S.y, S.z);
+    v.vx = v.vz = 0;
     home.add(player.root);
+    player.root.scale.setScalar(1);
     player.root.visible = true;
     player.mount = null;
     V = D = null;
@@ -97,67 +123,129 @@ export function createDriver(C, fx, sfx) {
     eng.on = false;
     return v;
   }
+  // the ground under the car: what's under its middle, evened out with what's under its axles
+  const UP = 0.42; // what a wheel can climb; anything higher is a wall
+  function footing(x, z, s, c) {
+    const g = floorAt(x, z, S.y, UP);
+    const kind = floorAt.kind;
+    const f = floorAt(x + s * 1.1, z + c * 1.1, S.y, UP);
+    const b = floorAt(x - s * 1.1, z - c * 1.1, S.y, UP);
+    floorAt.kind = kind;
+    return Math.abs(f - g) < 0.6 && Math.abs(b - g) < 0.6 ? g * 0.5 + (f + b) * 0.25 : g;
+  }
+  let bumped = 0;
+  // take the speed that goes into something out of it, and keep what runs along it
+  function deflect(nx, nz, share = 1) {
+    D.vel(vel);
+    const k = vel.x * nx + vel.z * nz;
+    if (k >= 0) return 0;
+    const back = k < -6 ? 1.16 : 1.02;
+    D.setVel((vel.x - nx * k * back * share) * 0.998, (vel.z - nz * k * back * share) * 0.998);
+    if (k < -4.5 && C.time - bumped > 0.35) {
+      bumped = C.time;
+      sfx('crash', { gap: 0.4 });
+      fx?.sparks(S.x - nx, S.y + 0.5, S.z - nz, 14, vel);
+      D.diveV += Math.min(0.5, -k * 0.03) * Math.sign(D.u || 1);
+      S.shake = Math.min(1, -k / 16);
+    }
+    return -k;
+  }
+  // called for every small step of the engine's sums (h: how long it is)
   function onMove(dx, dz, h) {
+    const Z = V.spec.size;
+    const two = V.spec.id === 'moto' || V.spec.id === 'cycle';
+    const reach = Z.len + (two ? 0.2 : 0.35);
     let x = S.x + dx;
     let z = S.z + dz;
-    const Z = V.spec.size;
-    const s = Math.sin(h);
-    const c = Math.cos(h);
-    let bump = null;
-    const reach = Z.len + (V.spec.id === 'moto' || V.spec.id === 'cycle' ? 0.2 : 0.35);
+    let hx = 0;
+    let hz = 0;
+    let turn = 0;
     for (const e of [1, -1]) {
+      const s = Math.sin(D.heading);
+      const c = Math.cos(D.heading);
       const px = x + s * reach * e;
       const pz = z + c * reach * e;
-      const o = collide(px, pz, Z.r, S.y + 0.05, 1.3, 0.28);
+      let cx = 0;
+      let cz = 0;
+      const o = collide(px, pz, Z.r, S.y + 0.05, 1.3, UP);
       if (o.hit) {
-        bump = [o.nx, o.nz];
-        x += o.x - px;
-        z += o.z - pz;
+        cx = o.x - px;
+        cz = o.z - pz;
       }
       for (const t of C.traffic?.cars || []) {
-        if (t.v3 === V || Math.abs(t.y - S.y) > 2) continue;
-        const ex = px - t.x;
-        const ez = pz - t.z;
+        if (!t.on || Math.abs(t.y - S.y) > 1.6 || Math.abs(t.x - px) > 5 || Math.abs(t.z - pz) > 5) continue;
+        // (a car is as long as a car: the nearest point of the line down its middle)
+        const ts = Math.sin(t.h);
+        const tc = Math.cos(t.h);
+        const l = t.spec.size.len;
+        const k = Math.max(-l, Math.min(l, (px - t.x) * ts + (pz - t.z) * tc));
+        const ex = px - t.x - ts * k;
+        const ez = pz - t.z - tc * k;
         const d = Math.hypot(ex, ez);
-        if (d < 1.9 && d > 0.01) {
-          x += (ex / d) * (1.9 - d);
-          z += (ez / d) * (1.9 - d);
-          bump = [ex / d, ez / d];
-          t.hit(-ex / d, -ez / d, Math.abs(D.u));
+        const R = Z.r + t.spec.size.r;
+        if (d < R && d > 0.01) {
+          cx += (ex / d) * (R - d) * 0.6;
+          cz += (ez / d) * (R - d) * 0.6;
+          const v = deflect(ex / d, ez / d, 0.6);
+          if (v > 0.8) t.hit(-ex / d, -ez / d, v, k);
+          t.ox -= (ex / d) * (R - d) * 0.4;
+          t.oz -= (ez / d) * (R - d) * 0.4;
         }
       }
       for (const t of C.garage.all) {
-        if (t.driven || Math.abs(t.y - S.y) > 2) continue;
+        if (t.driven || Math.abs(t.x - px) > 5 || Math.abs(t.z - pz) > 5 || Math.abs(t.y - S.y) > 1.6) continue;
         const ex = px - t.x;
         const ez = pz - t.z;
         const d = Math.hypot(ex, ez);
         const R = Z.r + (t.spec.size.r || 0.9);
         if (d < R && d > 0.01) {
-          // parked ones get shoved
-          t.x -= (ex / d) * (R - d) * 0.7;
-          t.z -= (ez / d) * (R - d) * 0.7;
-          t.obj.position.set(t.x, t.y, t.z);
-          bump = [ex / d, ez / d];
+          // parked ones get shoved, and slide to a stop
+          const v = deflect(ex / d, ez / d, t.spec.id === 'cycle' ? 0.08 : t.spec.id === 'moto' ? 0.2 : 0.5);
+          t.vx = (t.vx || 0) - (ex / d) * v * 0.6;
+          t.vz = (t.vz || 0) - (ez / d) * v * 0.6;
+          t.x -= (ex / d) * (R - d) * 0.5;
+          t.z -= (ez / d) * (R - d) * 0.5;
+          cx += (ex / d) * (R - d) * 0.5;
+          cz += (ez / d) * (R - d) * 0.5;
         }
       }
+      if (cx || cz) {
+        x += cx;
+        z += cz;
+        hx += cx;
+        hz += cz;
+        // pushed at one end, it turns: that's what lets it slide along a wall and not stick to it
+        turn += ((cx * c - cz * s) * e) / reach;
+      }
     }
-    // a wall of ground (a kerb is fine)
-    const f = floorAt(x + s * reach * Math.sign(D.u || 1), z + c * reach * Math.sign(D.u || 1), S.y, 1.1);
-    if (f > S.y + 1.05 && S.air < 0.1) return;
+    if (hx || hz) {
+      const l = Math.hypot(hx, hz);
+      if (l > 1e-4) deflect(hx / l, hz / l);
+      if (!two) D.heading += Math.max(-0.02, Math.min(0.02, turn * 0.6));
+    }
+    const s = Math.sin(D.heading);
+    const c = Math.cos(D.heading);
+    const g = footing(x, z, s, c);
+    if (g > S.y + UP + 0.06) {
+      // a bank too steep to drive up
+      const l = Math.hypot(dx, dz);
+      if (l > 1e-5) deflect(-dx / l, -dz / l);
+      return;
+    }
     S.x = x;
     S.z = z;
-    if (bump) {
-      D.vel(vel);
-      const k = vel.x * bump[0] + vel.z * bump[1];
-      if (k < 0) {
-        D.setVel(vel.x - bump[0] * k * 1.25, vel.z - bump[1] * k * 1.25);
-        if (k < -4) {
-          sfx('crash', { gap: 0.4 });
-          fx?.sparks(x - bump[0], S.y + 0.5, z - bump[1], 14, vel);
-          S.jolt = Math.min(1, -k / 14);
-        }
-      }
+    if (S.fly) return;
+    const dg = g - S.y;
+    if (dg < -0.5) {
+      // over an edge: off it goes, carrying the climb it had
+      S.fly = true;
+      S.vy = Math.max(-3, Math.min(9, S.climb));
+      return;
     }
+    const most = Math.abs(D.u) * 0.6;
+    const rate = Math.max(-most, Math.min(most, dg / h));
+    S.climb += (rate - S.climb) * Math.min(1, h * 12);
+    S.y = g;
   }
   function reset() {
     let best = null;
@@ -169,50 +257,40 @@ export function createDriver(C, fx, sfx) {
     const [p, r] = best;
     S.x = p.x + p.tz * r.half * 0.5;
     S.z = p.z - p.tx * r.half * 0.5;
-    S.y = p.y + 0.4;
-    S.vy = 0;
+    S.y = p.y + 0.06;
+    Object.assign(S, { vy: 0, vis: S.y, climb: 0, fly: false, air: 0, pitch: 0, roll: 0, slope: 0, bank: 0 });
     D.heading = Math.atan2(p.tx, p.tz);
     D.setVel(0, 0);
     D.stop?.();
   }
+  const wheels = [0, 0, 0, 0];
   function update(dt, inp, t) {
     const u = V.obj.userData;
     const bike = !!V.spec.drive.bike;
+    floorAt(S.x, S.z, S.y, UP);
+    const surf = floorAt.kind === 'grass' ? surface(S.x, S.z) : 'road';
+    const grounded = !S.fly;
+    if (bike && inp.hop && grounded && !S.hopped) (S.fly = true), (S.vy = V.spec.id === 'cycle' ? 4 : 5), sfx('jump', { gap: 0.3 });
+    S.hopped = inp.hop;
+    D.step(dt, inp, { grounded, surface: surf, slope: grounded ? S.slope : 0, bank: grounded ? S.bank : 0 }, onMove);
     const s = Math.sin(D.heading);
     const c = Math.cos(D.heading);
-    const L = V.spec.size.len + 0.45;
-    const gnd = floorAt(S.x, S.z, S.y, 0.9);
-    const kind = floorAt.kind;
-    const surf = kind === 'grass' ? surface(S.x, S.z) : 'road';
-    const front = floorAt(S.x + s * L, S.z + c * L, S.y, 1);
-    const back = floorAt(S.x - s * L, S.z - c * L, S.y, 1);
-    const left = floorAt(S.x + c * 0.8, S.z - s * 0.8, S.y, 0.9);
-    const right = floorAt(S.x - c * 0.8, S.z + s * 0.8, S.y, 0.9);
-    const grounded = S.y - gnd < 0.22;
-    const slope = Math.max(-0.7, Math.min(0.7, Math.atan2(front - back, L * 2)));
-    const bank = Math.max(-0.4, Math.min(0.4, Math.atan2(left - right, 1.6)));
-    if (bike && inp.hop && grounded) (S.vy = V.spec.id === 'cycle' ? 4 : 5), (S.y += 0.23), sfx('jump', { gap: 0.3 });
-    D.step(dt, inp, { grounded, surface: surf, slope: grounded ? slope : 0, bank: grounded ? bank : 0 }, onMove);
-    const g2 = floorAt(S.x, S.z, S.y, 0.9);
-    if (S.y - g2 < 0.22 && S.vy <= 0.05) {
-      if (S.air > 0.35) {
-        S.jolt = Math.min(1, S.air * 0.6);
-        sfx('land', { gap: 0.2 });
-        fx?.dust(S.x, g2, S.z, surf, S.air * 6);
-        if (S.air > 1) C.toast(`<b>🛞 ${S.air.toFixed(1)} s in the air!</b>`, 1500);
-      }
-      // carries its climb over a crest
-      const up = (g2 - S.y) / Math.max(dt, 0.008);
-      S.y = g2;
-      S.vy = 0;
-      S.climb = Math.max(-6, Math.min(11, D.u * Math.sin(slope)));
-      S.air = 0;
-      if (up > 30) S.climb = 0;
-    } else {
-      if (S.air === 0) S.vy = Math.max(S.vy, S.climb || 0);
+    const g2 = footing(S.x, S.z, s, c);
+    if (S.fly) {
       S.air += dt;
-      S.vy -= 15 * dt;
-      S.y = Math.max(g2, S.y + S.vy * dt);
+      S.vy -= 21 * dt;
+      S.y += S.vy * dt;
+      if (S.y <= g2) {
+        S.y = g2;
+        S.fly = false;
+        if (S.air > 0.3) {
+          D.heaveV -= Math.min(1.6, -S.vy * 0.16);
+          sfx('land', { gap: 0.2 });
+          fx?.dust(S.x, g2, S.z, surf, Math.min(8, -S.vy));
+          if (S.air > 1) C.toast(`<b>🛞 ${S.air.toFixed(1)} s in the air!</b>`, 1500);
+        }
+        S.air = S.vy = S.climb = 0;
+      }
     }
     if (inWater(S.x, S.z, S.y + 0.4) || S.y < -8) {
       sfx('splash');
@@ -220,25 +298,49 @@ export function createDriver(C, fx, sfx) {
       C.toast('<b>Splash!</b> Back on the road.', 2000);
       reset();
     }
-    const k = Math.min(1, dt * (grounded ? 12 : 1.6));
+    // how it sits: by what's under each wheel
+    const A = u.axles || { f: V.spec.size.len + 0.2, b: -V.spec.size.len - 0.2, x: 0.3, R: 0.34 };
+    let k = 0;
+    for (const lz of [A.f, A.b]) for (const lx of [-A.x, A.x]) {
+      const h = floorAt(S.x + s * lz + c * lx, S.z + c * lz - s * lx, S.y, UP);
+      wheels[k++] = Math.max(S.y - 1, h);
+    }
+    const slope = Math.max(-0.6, Math.min(0.6, Math.atan2((wheels[0] + wheels[1] - wheels[2] - wheels[3]) / 2, A.f - A.b)));
+    const bank = Math.max(-0.35, Math.min(0.35, Math.atan2((wheels[1] + wheels[3] - wheels[0] - wheels[2]) / 2, A.x * 2)));
+    const near = (a, b, r) => a + (b - a) * (1 - Math.exp(-dt * r));
+    S.slope = near(S.slope || 0, S.fly ? 0 : slope, 9);
+    S.bank = near(S.bank || 0, S.fly ? 0 : bank, 9);
+    S.pitch = S.fly ? near(S.pitch, -Math.atan2(S.vy, Math.max(8, Math.abs(D.u))) * 0.55, 2.4) : near(S.pitch, -S.slope, 14);
+    S.roll = near(S.roll, bike ? Math.max(-0.8, Math.min(0.8, -Math.atan((D.u * D.r) / 9.8))) : S.fly ? 0 : S.bank, 10);
+    // the springs: the body follows the road, a moment behind, and soaks up kerbs and seams
+    S.vis = Math.max(S.y - 0.26, Math.min(S.y + 0.2, near(S.vis ?? S.y, S.y + (S.fly ? 0 : S.climb * 0.045), S.fly ? 40 : 15)));
     const air = S.air > 0.12;
-    S.pitch += ((air ? -Math.atan2(S.vy, Math.max(6, Math.abs(D.u))) * 0.6 : -slope) - S.pitch) * k;
-    S.roll += ((bike ? Math.max(-0.8, Math.min(0.8, -Math.atan((D.u * D.r) / 9.8))) : air ? 0 : bank) - S.roll) * Math.min(1, dt * 9);
     S.heading = D.heading;
     S.v = D.u;
-    S.jolt = Math.max(0, (S.jolt || 0) - dt * 2.6);
-    V.obj.position.set(S.x, S.y - (S.jolt || 0) * 0.08, S.z);
+    S.shake = Math.max(0, (S.shake || 0) - dt * 2.6);
+    V.obj.position.set(S.x, S.vis, S.z);
     V.obj.rotation.set(S.pitch, D.heading, S.roll, 'YXZ');
     if (!bike && u.body) {
       u.body.rotation.set(D.dive, 0, D.roll);
       seat.rotation.set(D.dive, 0, D.roll);
+      u.body.position.y = seat.position.y = D.heave * 0.7;
+      // each wheel finds the ground by itself
+      if (u.drop) {
+        S.hub ||= [0, 0, 0, 0];
+        for (let i = 0; i < 4; i++) {
+          const lz = i < 2 ? A.f : A.b;
+          const lx = i % 2 ? A.x : -A.x;
+          const plane = S.vis - S.pitch * lz + S.roll * lx;
+          S.hub[i] = near(S.hub[i], S.fly ? -0.09 : Math.max(-0.1, Math.min(0.24, wheels[i] - plane)), 30);
+        }
+        u.drop((x, z) => S.hub[(z > 0 ? 0 : 2) + (x > 0 ? 1 : 0)]);
+      }
     } else seat.rotation.set(0, 0, 0);
     u.steer?.(D.steer);
     u.spin?.(D.u * dt);
     const v = Math.hypot(D.u, D.w);
     const slide = grounded && surf === 'road' ? Math.max(0, Math.min(1.5, Math.max(D.slipR - 1.05, D.lock ? 0.7 : 0, D.spin * 0.8) * Math.min(1, v / 5 + D.spin))) : 0;
     if (fx && u.axles) {
-      const A = u.axles;
       D.vel(vel);
       for (const e of [1, -1]) {
         const wx = S.x + s * A.b + c * e * A.x;
@@ -250,8 +352,7 @@ export function createDriver(C, fx, sfx) {
       if (D.boosting > 0.3) fx.flame(S.x - s * (A.f + 0.75), S.y + 0.38, S.z - c * (A.f + 0.75), s, c, D.boosting, dt, vel);
     }
     Object.assign(eng, { on: V.spec.id !== 'cycle', kind: V.spec.sound, rpm: D.spec.electric ? D.rpm : D.rpm / D.spec.redline, load: D.thr, slip: slide, off: surf === 'road' ? 0 : Math.min(1, v / 22), boost: D.boosting, v, air, shift: D.shift });
-    // people in the way are knocked over (they get up again)
-    if (v > 3) for (const p of C.people?.near(S.x, S.z, 2.1) || []) if (Math.abs(p.p.root.position.y - S.y) < 2) C.people.knock(p, s, c, v);
+    C.people?.meet(S, D, s, c, v, V.spec.size);
     stuck = inp.throttle && v < 0.4 ? stuck + dt : 0;
     return stuck > 4;
   }
@@ -334,15 +435,41 @@ export function createTraffic(C, count) {
     const color = pick(spec.colours);
     const obj = makeRide(spec, color);
     const c = { spec, color, obj, on: false, outer: Math.random() < 0.6, x: 0, y: -99, z: 0, h: 0, v: 0, kx: 0, kz: 0, wait: 0, roll: 0 };
-    if (moto && obj.userData.mount) {
-      const p = makePerson({ seed: i * 0.37 });
-      obj.add(p.root);
-      p.mount = obj.userData.mount;
+    c.bike = moto;
+    if (obj.userData.mount && !obj.userData.hide) {
+      // someone at the wheel of every one
+      const p = makePerson({ seed: (i * 0.37) % 1, noBag: true });
       c.rider = p;
+      c.sit = () => {
+        (obj.userData.body || obj).add(p.root);
+        p.mount = obj.userData.mount;
+        settle(p.root, obj.userData.mount);
+        p.root.rotation.set(0, 0, 0);
+        p.react = p.ep = null;
+        p.root.visible = true;
+        c.out = 0;
+      };
+      // turned out of their own car: they land beside it and tell you about it
+      c.evict = () => {
+        const s = Math.sin(c.h);
+        const k = Math.cos(c.h);
+        C.scene.add(p.root);
+        p.mount = null;
+        p.root.scale.setScalar(1);
+        const x = c.x - k * 1.9;
+        const z = c.z + s * 1.9;
+        p.root.position.set(x, floorAt(x, z, c.y, 0.5), z);
+        p.root.rotation.set(0, c.h - Math.PI / 2, 0);
+        hit(p, 'fall', new THREE.Vector3(0, 0, 1), C.time, { angry: true });
+        c.out = C.time;
+      };
+      c.sit();
     }
-    c.hit = (nx, nz, v) => {
-      c.kx = nx * Math.min(7, 2 + v * 0.35);
-      c.kz = nz * Math.min(7, 2 + v * 0.35);
+    c.hit = (nx, nz, v, at = 0) => {
+      c.kx += nx * Math.min(8, v * 0.6);
+      c.kz += nz * Math.min(8, v * 0.6);
+      c.spinV = (c.spinV || 0) + Math.max(-1.6, Math.min(1.6, (nx * Math.cos(c.h) - nz * Math.sin(c.h)) * at * v * 0.12));
+      c.v *= 0.5;
       c.wait = 1.6;
       C.sfx('horn', { pos: obj.position, gap: 1.2 });
     };
@@ -354,8 +481,22 @@ export function createTraffic(C, count) {
   function update(t, dt, P) {
     for (const c of cars) {
       const far = Math.hypot(c.x - P.x, c.z - P.z);
+      if (c.out) {
+        // the one you turned out: up again, shouting, then off on foot
+        const p = c.rider;
+        const q = p.root.position;
+        const e = t - c.out;
+        animate(p, p.react || p.ep ? 'idle' : 'walk', t, p.react || p.ep ? 0 : 1.6);
+        if (!p.react && !p.ep && e > 1) {
+          const f = p.root.rotation.y;
+          const o = collide(q.x + Math.sin(f) * 1.6 * dt, q.z + Math.cos(f) * 1.6 * dt, 0.35, q.y);
+          if (o.hit) p.root.rotation.y += dt * 2.5;
+          q.set(o.x, floorAt(o.x, o.z, q.y), o.z);
+        }
+        if (e > 26 || Math.hypot(q.x - P.x, q.z - P.z) > 70) c.sit();
+      }
       if (c.taken) {
-        if (far > 60) c.taken = false;
+        if (far > 60 && !c.out) c.taken = false;
         c.on = false;
         c.obj.visible = false;
         if (c.taken) continue;
@@ -377,6 +518,7 @@ export function createTraffic(C, count) {
       };
       for (const o of cars) if (o !== c && o.on && c.patience < 6) block(o.x, o.z, o.y);
       block(P.x, P.z, P.y, 2);
+      for (const w of C.people?.walkers || []) if (w.r && (w.p.react || w.p.ep)) block(w.p.root.position.x + w.p.parts.tilt.position.x, w.p.root.position.z + w.p.parts.tilt.position.z, w.p.root.position.y, 2);
       for (const g of C.garage.all) if (Math.abs(g.x - c.x) < 20 && Math.abs(g.z - c.z) < 20) block(g.x, g.z, g.y, 1.5);
       c.patience = c.v < 0.5 ? (c.patience || 0) + dt : 0;
       if (c.patience > 2.5 && far < 26) C.sfx('horn', { pos: v3.set(c.x, c.y, c.z), gap: 4 });
@@ -427,14 +569,26 @@ export function createTraffic(C, count) {
       c.kz *= 1 - Math.min(1, dt * 2.4);
       c.ox = (c.ox || 0) * (1 - Math.min(1, dt * 0.7)) + c.kx * dt;
       c.oz = (c.oz || 0) * (1 - Math.min(1, dt * 0.7)) + c.kz * dt;
-      c.x = a[0] + (b[0] - a[0]) * c.u + c.ox;
+      // knocked, not through walls
+      const lx = a[0] + (b[0] - a[0]) * c.u;
+      const lz = a[2] + (b[2] - a[2]) * c.u;
+      if (Math.abs(c.ox) + Math.abs(c.oz) > 0.3) {
+        const o = collide(lx + c.ox, lz + c.oz, 0.9, c.y + 0.05, 1.3, 0.42);
+        c.ox = o.x - lx;
+        c.oz = o.z - lz;
+      }
+      c.spinA = ((c.spinA || 0) + (c.spinV || 0) * dt) * (1 - Math.min(1, dt * (c.wait > 0 ? 0.2 : 1.6)));
+      c.spinV = (c.spinV || 0) * (1 - Math.min(1, dt * 2.6));
+      c.x = lx + c.ox;
       c.y = a[1] + (b[1] - a[1]) * c.u;
-      c.z = a[2] + (b[2] - a[2]) * c.u + c.oz;
+      c.z = lz + c.oz;
       const L = Math.hypot(b[0] - a[0], b[2] - a[2]) || 1;
       c.obj.position.set(c.x, c.y, c.z);
-      c.obj.rotation.set(-Math.atan2(b[1] - a[1], L), c.h, c.rider ? c.roll * 3 : 0, 'YXZ');
+      c.tilt = (c.tilt || 0) + (-Math.atan2(b[1] - a[1], L) - (c.tilt || 0)) * Math.min(1, dt * 6);
+      c.obj.rotation.set(c.tilt, c.h + c.spinA, c.bike ? c.roll * 3 : 0, 'YXZ');
+      if (c.obj.userData.body) c.obj.userData.body.rotation.z = c.roll * -0.25;
       if (far < 130) c.obj.userData.spin?.(c.v * dt);
-      if (c.rider && far < 90) animate(c.rider, 'ride', t, c.v);
+      if (c.rider && !c.out && (c.rider.root.visible = far < 75)) animate(c.rider, 'ride', t, c.v);
     }
     first = false;
   }
@@ -461,6 +615,31 @@ export function createPeople(C, count) {
   const paths = ROADS.filter((r) => r.walk > 1);
   for (let i = 0; i < Math.round(count * 0.6); i++) walkers.push({ p: make(i + 71), r: null });
   let tick = 0;
+  const busy = (p) => (p.react && p.react.type !== 'wave') || p.ep;
+  const everyone = function* () {
+    for (const m of pool) if (m.slot) yield m;
+    for (const w of walkers) if (w.r) yield w;
+  };
+  const way = new THREE.Vector3();
+  // a direction in the world, as the person sees it
+  const local = (p, x, z) => {
+    const y = p.root.rotation.y;
+    return way.set(x * Math.cos(y) - z * Math.sin(y), 0, x * Math.sin(y) + z * Math.cos(y)).normalize();
+  };
+  // knocked off a kerb, they lie on the road and not in the air over it
+  function settleDown(p, y, dt) {
+    const q = p.root.position;
+    const o = p.parts.tilt.position;
+    const a = p.root.rotation.y;
+    const f = floorAt(q.x + o.x * Math.cos(a) + o.z * Math.sin(a), q.z - o.x * Math.sin(a) + o.z * Math.cos(a), y, 0.5);
+    if (Math.abs(f - y) < 0.7) q.y += (f - q.y) * Math.min(1, dt * 7);
+  }
+  // how far they can go that way before a wall
+  const room = (q, x, z, most) => {
+    let d = 0;
+    for (; d < most; d += 0.4) if (collide(q.x + x * (d + 0.4), q.z + z * (d + 0.4), 0.35, q.y).hit || Math.abs(floorAt(q.x + x * (d + 0.4), q.z + z * (d + 0.4), q.y) - q.y) > 0.5) break;
+    return d;
+  };
   function assign(P) {
     const want = slots
       .filter((s) => s.sit !== false)
@@ -504,8 +683,14 @@ export function createPeople(C, count) {
       if (!m.slot) continue;
       const d = Math.hypot(m.slot.x - P.x, m.slot.z - P.z);
       m.near = d;
-      if (m.p.down > t) animate(m.p, 'idle', t, 0);
-      else animate(m.p, m.slot.act, t, 0);
+      const rest = m.slot.y + (m.slot.act === 'sit' ? (m.slot.h ?? 0.46) - 0.46 : 0);
+      if (busy(m.p)) {
+        animate(m.p, 'idle', t, 0);
+        settleDown(m.p, m.slot.y, dt);
+        continue;
+      }
+      m.p.root.position.y = rest;
+      animate(m.p, m.slot.act, t, 0);
       // they turn their heads to you
       const a = Math.atan2(P.x - m.slot.x, P.z - m.slot.z) - m.slot.yaw;
       const q = Math.atan2(Math.sin(a), Math.cos(a));
@@ -516,8 +701,9 @@ export function createPeople(C, count) {
       const q = w.p.root.position;
       if (!w.r || Math.hypot(q.x - P.x, q.z - P.z) > 130) place(w, P);
       if (!w.r) continue;
-      if (w.hold > t) {
+      if (busy(w.p)) {
         animate(w.p, 'idle', t, 0);
+        settleDown(w.p, w.y ?? q.y, dt);
         continue;
       }
       w.u += (w.v * dt) / 3;
@@ -534,18 +720,63 @@ export function createPeople(C, count) {
       }
       const o = (w.r.half + w.r.walk * 0.5) * w.side;
       q.set(a.x + (b.x - a.x) * w.u - a.tz * o, a.y + (b.y - a.y) * w.u + 0.2, a.z + (b.z - a.z) * w.u + a.tx * o);
+      w.y = q.y;
       w.p.root.rotation.y = Math.atan2(b.x - a.x, b.z - a.z);
       animate(w.p, w.act === 'phone' ? 'walk' : 'walk', t + w.v * 9, w.v);
     }
   }
   return {
     pool, walkers, update,
-    near: (x, z, r) => [...pool.filter((m) => m.slot), ...walkers.filter((w) => w.r)].filter((m) => Math.hypot(m.p.root.position.x - x, m.p.root.position.z - z) < r && !(m.hold > C.time)),
-    knock(m, sx, sz, v) {
-      m.hold = C.time + 4;
-      m.p.down = C.time + 4;
-      hit(m.p, v > 9 ? 'thrown' : 'fall', new THREE.Vector3(sx, 0, sz), C.time, { speed: v });
-      C.sfx('bump');
+    busy,
+    // a vehicle among people: it knocks over whoever it reaches, and those who see it coming run
+    meet(S, D, s, c, v, size) {
+      if (v < 1.2) return;
+      const go = D.u < 0 ? -1 : 1;
+      for (const m of everyone()) {
+        const p = m.p;
+        const q = p.root.position;
+        const dx = q.x - S.x;
+        const dz = q.z - S.z;
+        if (Math.abs(dx) > 24 || Math.abs(dz) > 24 || Math.abs(q.y - S.y) > 1.6) continue;
+        const on = (dx * s + dz * c) * go;
+        const side = dx * c - dz * s;
+        if (Math.abs(side) < size.r + 0.35 && on < size.len + size.r + 0.4 && on > -size.len - 0.6) {
+          if (p.react && p.react.type !== 'stumble' && p.react.type !== 'wave') continue;
+          if (p.ep && C.time - p.ep.t0 < 0.5 && p.ep.runT) continue;
+          const l = Math.sign(side || 1) * 0.35;
+          let wx = s * go + c * l;
+          let wz = c * go - s * l;
+          const n = Math.hypot(wx, wz);
+          wx /= n;
+          wz /= n;
+          const kind = v > 8 ? 'thrown' : v > 3 ? 'fall' : 'stumble';
+          if (hit(p, kind, local(p, wx, wz), C.time, { speed: v, room: room(q, wx, wz, 4.5), angry: true })) {
+            C.sfx('bump');
+            if (kind !== 'stumble') D.u *= 0.93;
+          }
+        } else if (v > 7 && on > 0 && on < v * 0.75 + 2 && Math.abs(side) < 2.4 && !busy(p)) {
+          const l = Math.sign(side || Math.random() - 0.5);
+          const far = room(q, c * l, -s * l, 2.8);
+          if (far > 1) flee(p, local(p, c * l, -s * l), C.time, { dist: far });
+        }
+      }
+    },
+    // you, on foot: you don't walk through people, and running into them sends them reeling
+    brush(P, sp) {
+      for (const m of everyone()) {
+        const p = m.p;
+        const q = p.root.position;
+        const dx = q.x + (p.ep ? p.ep.off.x : 0) - P.x;
+        const dz = q.z + (p.ep ? p.ep.off.z : 0) - P.z;
+        const d = Math.hypot(dx, dz);
+        if (d > 0.62 || d < 0.01 || Math.abs(q.y - P.y) > 1.2 || (p.react && p.react.type !== 'wave' && p.react.type !== 'stumble')) continue;
+        // (and round them: you slip past on whichever side you're nearer)
+        const by = sp > 1 ? 0.045 * (m.pass ||= Math.random() < 0.5 ? 1 : -1) : 0;
+        const o = collide(P.x - (dx / d) * (0.62 - d) - (dz / d) * by, P.z - (dz / d) * (0.62 - d) + (dx / d) * by, 0.36, P.y);
+        P.x = o.x;
+        P.z = o.z;
+        if (sp > 7 && hit(p, 'stumble', local(p, dx / d, dz / d), C.time)) C.sfx('bump');
+      }
     },
     talking(x, y, z) {
       let best = null;

@@ -32,20 +32,122 @@ const C = { sand: col('#f2dfb0'), grass: col('#86c063'), grass2: col('#a3cf6b'),
 
 export function buildLand(scene) {
   // ---------- the ground, in squares ----------
-  const speck = canvasTexture(256, 256, (c, w, h) => {
-    c.fillStyle = '#f4f4f4';
-    c.fillRect(0, 0, w, h);
-    const r = rng(9);
-    for (let i = 0; i < 7000; i++) {
-      const g = 205 + Math.floor(r() * 50);
-      c.fillStyle = `rgba(${g},${g},${g},.55)`;
-      const s = 1 + r() * 4;
-      c.fillRect(r() * w, r() * h, s, s * (0.5 + r()));
+  // three pictures in one, a channel each: blades of grass, gravel with pebbles, and soft blotches
+  const N = 512;
+  const layer = (draw) => {
+    const c = document.createElement('canvas');
+    c.width = c.height = N;
+    const x = c.getContext('2d', { willReadFrequently: true });
+    x.fillStyle = 'rgb(128,128,128)';
+    x.fillRect(0, 0, N, N);
+    // (drawn again across each edge, so it repeats without a seam)
+    const wrap = (px, py, m, fn) => {
+      for (const ox of px < m ? [0, N] : px > N - m ? [0, -N] : [0]) for (const oy of py < m ? [0, N] : py > N - m ? [0, -N] : [0]) (x.save(), x.translate(px + ox, py + oy), fn(x), x.restore());
+    };
+    draw(x, wrap, rng(9));
+    return x.getImageData(0, 0, N, N).data;
+  };
+  const grey = (v, a = 1) => `rgba(${v | 0},${v | 0},${v | 0},${a})`;
+  const blades = layer((x, wrap, r) => {
+    for (let i = 0; i < 5200; i++) {
+      const k = i / 5200;
+      const l = 9 + r() * 20;
+      const a = -Math.PI / 2 + (r() - 0.5) * 1.7;
+      const v = 62 + k * 105 + r() * 50;
+      wrap(r() * N, r() * N, 32, (q) => {
+        q.strokeStyle = grey(v, 0.85);
+        q.lineWidth = 1.2 + r() * 1.7;
+        q.beginPath();
+        q.moveTo(0, 0);
+        q.quadraticCurveTo(Math.cos(a) * l * 0.4, Math.sin(a) * l * 0.7, Math.cos(a) * l, Math.sin(a) * l);
+        q.stroke();
+      });
     }
   });
-  speck.wrapS = speck.wrapT = THREE.RepeatWrapping;
-  speck.anisotropy = 4;
-  const mat = keep(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, map: speck }));
+  const gravel = layer((x, wrap, r) => {
+    for (let i = 0; i < 9000; i++) wrap(r() * N, r() * N, 4, (q) => ((q.fillStyle = grey(95 + r() * 75, 0.5)), q.fillRect(0, 0, 1 + r() * 2.4, 1 + r() * 2.4)));
+    for (let i = 0; i < 420; i++) {
+      const w = 2 + r() * r() * 9;
+      const h = w * (0.55 + r() * 0.4);
+      const t = r() * 3.1;
+      const v = 120 + r() * 70;
+      wrap(r() * N, r() * N, 16, (q) => {
+        q.fillStyle = grey(58, 0.45);
+        q.beginPath();
+        q.ellipse(1.4, 2, w, h, t, 0, 7);
+        q.fill();
+        q.fillStyle = grey(v);
+        q.beginPath();
+        q.ellipse(0, 0, w, h, t, 0, 7);
+        q.fill();
+        q.fillStyle = grey(v + 45, 0.7);
+        q.beginPath();
+        q.ellipse(-w * 0.2, -h * 0.25, w * 0.55, h * 0.45, t, 0, 7);
+        q.fill();
+      });
+    }
+    // dry cracks
+    x.lineWidth = 1.1;
+    for (let i = 0; i < 26; i++) {
+      let a = r() * 6.3;
+      const pts = [[0, 0]];
+      for (let k = 0; k < 7; k++) (a += (r() - 0.5) * 1.3), pts.push([pts.at(-1)[0] + Math.cos(a) * 11, pts.at(-1)[1] + Math.sin(a) * 11]);
+      wrap(r() * N, r() * N, 90, (q) => {
+        q.strokeStyle = grey(66, 0.5);
+        q.beginPath();
+        pts.forEach((p, k) => (k ? q.lineTo(...p) : q.moveTo(...p)));
+        q.stroke();
+      });
+    }
+  });
+  const blots = layer((x, wrap, r) => {
+    for (let i = 0; i < 260; i++) {
+      const R = 18 + r() * 62;
+      const v = r() < 0.5 ? 30 : 226;
+      wrap(r() * N, r() * N, 84, (q) => {
+        const g = q.createRadialGradient(0, 0, 0, 0, 0, R);
+        g.addColorStop(0, grey(v, 0.34));
+        g.addColorStop(1, grey(v, 0));
+        q.fillStyle = g;
+        q.fillRect(-R, -R, R * 2, R * 2);
+      });
+    }
+  });
+  const px = new Uint8Array(N * N * 4);
+  for (let i = 0; i < N * N * 4; i += 4) (px[i] = blades[i]), (px[i + 1] = gravel[i]), (px[i + 2] = blots[i]), (px[i + 3] = 255);
+  const detail = new THREE.DataTexture(px, N, N);
+  detail.wrapS = detail.wrapT = THREE.RepeatWrapping;
+  detail.magFilter = THREE.LinearFilter;
+  detail.minFilter = THREE.LinearMipmapLinearFilter;
+  detail.generateMipmaps = true;
+  detail.anisotropy = 8;
+  detail.needsUpdate = true;
+  const mat = keep(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95 }));
+  mat.onBeforeCompile = (sh) => {
+    sh.uniforms.detail = { value: detail };
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vLand;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvLand = position.xz;');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vLand;\nuniform sampler2D detail;').replace('#include <color_fragment>', `#include <color_fragment>
+      {
+        vec3 base = diffuseColor.rgb;
+        vec3 a = texture2D(detail, vLand / 3.1).rgb;
+        vec3 b = texture2D(detail, vec2(vLand.x * 0.8 - vLand.y * 0.6, vLand.x * 0.6 + vLand.y * 0.8) / 8.3).rgb;
+        float big = texture2D(detail, vLand / 61.0).b;
+        float mid = texture2D(detail, vLand.yx / 19.0).b;
+        // green ground grows grass, the rest is gravel; and each wears through to the other in patches
+        float green = smoothstep(-0.02, 0.09, base.g - base.r);
+        float patchy = smoothstep(0.455, 0.53, mid * 0.55 + big * 0.35 + b.b * 0.1);
+        float lawn = mix(patchy, 1.0 - 0.7 * smoothstep(0.58, 0.68, mid * 0.6 + big * 0.4), green);
+        // the edge between them is ragged: tall blades stand over the stones
+        lawn = clamp(lawn + (a.r - 0.5) * 1.6 * lawn * (1.0 - lawn) * 2.0, 0.0, 1.0);
+        float d = mix(a.g * 0.65 + b.g * 0.35, a.r * 0.6 + b.r * 0.4, lawn) - 0.5;
+        vec3 grass = mix(vec3(0.115, 0.255, 0.05), vec3(0.36, 0.40, 0.09), smoothstep(0.38, 0.66, b.b * 0.5 + mid * 0.5));
+        vec3 earth = mix(vec3(0.50, 0.30, 0.17), base, 0.55);
+        vec3 ground = mix(mix(earth, base * vec3(1.1, 0.84, 0.66), green * 0.6), mix(grass, base, 0.2), lawn);
+        float close = 1.0 - smoothstep(30.0, 160.0, length(vViewPosition));
+        diffuseColor.rgb = ground * (1.0 + d * (1.3 + close * 0.9)) * (0.78 + big * 0.26 + mid * 0.18);
+      }`);
+  };
+  mat.customProgramCacheKey = () => 'land';
   const tc = new THREE.Color();
   const shades = DISTRICTS.map((d) => [d, col(d.ground)]);
   function colour(x, z, y, slope, out) {
@@ -342,6 +444,84 @@ export function buildRoads(Ctx) {
     // (the open end of a slip road is closed off by the highway it meets)
   }
 
+  // ---------- what's painted on and set into them ----------
+  const tar = matt('#4b4550');
+  const iron = metal('#6b6470');
+  const flat = (m, pts, x, y, z, yaw) => {
+    // a flat shape, points going round, drawn as a fan
+    const pos = [];
+    for (let i = 1; i < pts.length - 1; i++) for (const q of [pts[0], pts[i + 1], pts[i]]) pos.push(q[0], 0, q[1]);
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    g.computeVertexNormals();
+    if (g.attributes.normal.getY(0) < 0) {
+      for (let i = 0; i < pos.length; i += 9) for (let k = 0; k < 3; k++) [pos[i + 3 + k], pos[i + 6 + k]] = [pos[i + 6 + k], pos[i + 3 + k]];
+      g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+      g.computeVertexNormals();
+    }
+    B.put(m, g, frameAt(x, y, z, yaw), true);
+  };
+  const box = (x0, x1, z0, z1) => [[x0, z0], [x1, z0], [x1, z1], [x0, z1]];
+  const ARROW = [[[-0.11, -1.7], [0.11, -1.7], [0.11, 0.5], [-0.11, 0.5]], [[-0.42, 0.5], [0.42, 0.5], [0, 1.7]]];
+  const petals = (n, R, k) => Array.from({ length: n * 6 }, (_, i) => {
+    const a = (i / (n * 6)) * Math.PI * 2;
+    const q = R * (1 - k + k * Math.abs(Math.cos((a * n) / 2)));
+    return [Math.cos(a) * q, Math.sin(a) * q];
+  });
+  const RANGOLI = ['#ff5f9a', '#ffd34d', '#4fc4c0', '#ff8c3b', '#8d6bff'].map((c) => matt(c));
+  const mr = rng(5);
+  for (const r of ROADS) {
+    const s = r.s;
+    const h = r.half;
+    const lift = 0.102 + r.id * 0.0004;
+    if (!r.slip && r.walk) for (const dir of [1, -1]) {
+      // before each roundabout: a stop line, a crossing, and arrows for the lanes coming in
+      const at = (k) => s[dir > 0 ? s.length - 1 - k : k];
+      const node = NODES[dir > 0 ? r.b : r.a];
+      if (!node) continue;
+      let k = 0;
+      while (k < s.length / 2 && Math.hypot(at(k).x - node[0], at(k).z - node[1]) < NODE_R + 3.4) k++;
+      const p = at(k);
+      if (!p || p.up) continue;
+      const yaw = Math.atan2(p.tx * dir, p.tz * dir);
+      for (let o = -h + 0.7; o < h - 0.5; o += 1.15) flat(line, box(o, o + 0.6, -1.5, 1.5), p.x, p.y + lift, p.z, yaw);
+      flat(line, box(0.35, h - 0.45, -2.6, -2.25), p.x, p.y + lift, p.z, yaw);
+      const q = at(k + 4);
+      if (q) for (const o of h > 6 ? [h * 0.25, h * 0.75] : [h * 0.5]) for (const a of ARROW) flat(line, a, q.x + Math.cos(yaw) * o, q.y + lift, q.z - Math.sin(yaw) * o, yaw);
+    }
+    for (let i = 7; i < s.length - 7; i++) {
+      const p = s[i];
+      if (p.up && !r.raised && mr() < 0.5) continue;
+      const yaw = Math.atan2(p.tx, p.tz);
+      // mended tarmac, manholes and drains
+      if (mr() < 0.05) flat(tar, box(-1.1 - mr(), 0.5 + mr(), -1.4 - mr() * 2, 1), p.x + p.tz * (mr() - 0.5) * h, p.y + lift - 0.022, p.z - p.tx * (mr() - 0.5) * h, yaw);
+      if (r.raised || p.up) continue;
+      if (i % 17 === 3) {
+        const o = h * 0.5 * (i % 2 ? 1 : -1);
+        flat(iron, petals(8, 0.42, 0.02), p.x + p.tz * o, p.y + lift, p.z - p.tx * o, yaw);
+        flat(tar, petals(6, 0.27, 0.3), p.x + p.tz * o, p.y + lift + 0.006, p.z - p.tx * o, yaw);
+      }
+      if (i % 9 === 4) for (const e of [-1, 1]) {
+        const o = (h - 0.55) * e;
+        const x = p.x + p.tz * o;
+        const z = p.z - p.tx * o;
+        if (shared(r, x, z, p.y)) continue;
+        for (let k = 0; k < 5; k++) flat(tar, box(-0.18, 0.18, -0.5 + k * 0.2, -0.4 + k * 0.2), x, p.y + lift, z, yaw);
+      }
+      // rangolis on the pavements
+      if (r.walk > 1.5 && i % 13 === 6) {
+        const e = i % 2 ? 1 : -1;
+        const o = (h + r.walk * 0.55) * e;
+        const x = p.x + p.tz * o;
+        const z = p.z - p.tx * o;
+        if (!districtAt(x, z) || shared(r, x, z, p.y)) continue;
+        const k = Math.floor(mr() * 5);
+        const R = Math.min(0.95, r.walk * 0.36);
+        for (let j = 0; j < 4; j++) flat(j === 1 ? line : RANGOLI[(k + j) % 5], petals(j % 2 ? 6 : 8, R * (1 - j * 0.24), 0.32), x, p.y + 0.212 + j * 0.006, z, yaw + j * 0.2);
+      }
+    }
+  }
+
   // ---------- roundabouts ----------
   for (const [k, [x, z]] of Object.entries(NODES)) {
     const y = NODE_Y[k];
@@ -414,6 +594,8 @@ export function buildSigns(Ctx) {
       if (!p || !label[end]) continue;
       const F = frameAt(p.x, p.y, p.z, Math.atan2(-p.tx * dir, -p.tz * dir));
       const w = r.half + r.walk - 0.3;
+      const yw = Math.atan2(-p.tx * dir, -p.tz * dir);
+      if (shared(r, p.x - Math.cos(yw) * w, p.z + Math.sin(yw) * w, p.y)) continue;
       const post = [p.x - Math.cos(Math.atan2(-p.tx * dir, -p.tz * dir)) * w, p.z + Math.sin(Math.atan2(-p.tx * dir, -p.tz * dir)) * w];
       B.box(metal('#4b3a55'), 0.24, 6.6, 0.24, -w, 0, 0, F);
       B.box(metal('#4b3a55'), w + 0.2, 0.2, 0.2, -w / 2, 6.4, 0, F);
@@ -470,6 +652,35 @@ export function registerNature() {
     g.push(add(b, i % 2 ? '#6fae4c' : '#8cc864'));
   }
   registerKit('tuft', mergeGeometries(g), mat, { far: 130, shadow: false });
+  // small stuff underfoot, seen only close by: pebbles, fallen petals and leaves, low clover
+  const bits = rng(12);
+  const st = [];
+  for (let i = 0; i < 9; i++) {
+    const k = 0.05 + bits() * 0.13;
+    const b = new THREE.OctahedronGeometry(k, 0);
+    b.scale(1, 0.55, 0.8);
+    b.rotateY(bits() * 6);
+    b.translate((bits() - 0.5) * 1.7, k * 0.25, (bits() - 0.5) * 1.7);
+    st.push(add(b, ['#d9a58e', '#b98673', '#f0cdb6', '#a98f9a'][i % 4]));
+  }
+  registerKit('pebbles', mergeGeometries(st), mat, { far: 62, shadow: false });
+  const lf = (cs, n, R) => {
+    const l = [];
+    for (let i = 0; i < n; i++) {
+      const b = new THREE.CircleGeometry(0.075 + bits() * 0.06, 4);
+      b.scale(0.6, 1.25, 1);
+      b.rotateX(-Math.PI / 2 + (bits() - 0.5) * 0.5);
+      b.rotateY(bits() * 6);
+      const q = Math.sqrt(bits()) * R;
+      const a = bits() * 6.3;
+      b.translate(Math.cos(a) * q, 0.035 + bits() * 0.02, Math.sin(a) * q);
+      l.push(add(b, cs[i % cs.length]));
+    }
+    return mergeGeometries(l);
+  };
+  registerKit('leaves', lf(['#7da548', '#c9a13b', '#a8c25a', '#d07a3a'], 16, 1.9), mat, { far: 62, shadow: false });
+  registerKit('petals', lf(['#ff7ab0', '#ff9ec4', '#ffb13d', '#ff8c3b'], 16, 1.5), mat, { far: 62, shadow: false });
+  registerKit('clover', lf(['#5f9f45', '#7dbb55', '#8cc864', '#6fae4c'], 20, 0.8), mat, { far: 62, shadow: false });
   // a palm for the beach
   const pl = [];
   let px = 0;
@@ -519,6 +730,38 @@ export function plantLand(Ctx) {
     if ((!wood && r() < 0.62) || districtAt(x, z) || fieldAt(x, z)) continue;
     if (ground(x, z) < 0 - 0.2 || coastZ(x) - z < 40 || riverDist(x, z) < 34 || Math.hypot(x - 705, z + 260) < 150 || !bare(x, z, 4)) continue;
     tree(x, z, 0.8 + r() * 0.9);
+  }
+  // underfoot
+  const near = (x, z) => {
+    let on = false;
+    roadsAt(x, z, () => (on = true));
+    for (const [nx, nz] of Object.values(NODES)) if (Math.hypot(nx - x, nz - z) < NODE_R + 3) on = true;
+    return on || Ctx.claims.some((c) => Math.hypot(c.x - x, c.z - z) < Math.min(c.r, 14));
+  };
+  for (const [x, z] of Ctx.trees) if (r() < 0.8) B.kit(r() < 0.6 ? 'leaves' : 'petals', x + (r() - 0.5), ground(x, z) + 0.01, z + (r() - 0.5), r() * 6, 0.9 + r() * 0.5);
+  for (const d of DISTRICTS) {
+    const xs = d.poly.map((p) => p[0]);
+    const zs = d.poly.map((p) => p[1]);
+    const x0 = Math.min(...xs);
+    const w = Math.max(...xs) - x0;
+    const z0 = Math.min(...zs);
+    const l = Math.max(...zs) - z0;
+    for (let i = 0; i < (w * l) / 28; i++) {
+      const x = x0 + r() * w;
+      const z = z0 + r() * l;
+      if (districtAt(x, z) !== d || ground(x, z) < -0.3 || near(x, z)) continue;
+      B.kit(['pebbles', 'pebbles', 'clover', 'clover', 'tuft', 'petals'][Math.floor(r() * 6)], x, ground(x, z) + 0.005, z, r() * 6, 0.8 + r() * 0.8);
+    }
+  }
+  for (const q of ROADS) if (!q.raised) for (let i = 3; i < q.s.length; i += 2) for (const e of [-1, 1]) {
+    // the verges
+    const p = q.s[i];
+    if (p.up) continue;
+    const o = (q.half + q.walk + 0.7 + r() * 2.6) * e;
+    const x = p.x + p.tz * o;
+    const z = p.z - p.tx * o;
+    if (ground(x, z) < -0.3 || near(x, z)) continue;
+    B.kit(['pebbles', 'clover', 'tuft', 'clover'][Math.floor(r() * 4)], x, ground(x, z) + 0.005, z, r() * 6, 0.8 + r() * 0.7);
   }
   // wild flowers in drifts, and mounds of bush, over what would be bare
   const wild = ['#ff5f9a', '#ffd34d', '#ff7a2e', '#c69bff', '#ff9ec0', '#fff0a0'];

@@ -337,6 +337,16 @@ for (let j = 0; j < G.nz; j++) for (let i = 0; i < G.nx; i++) H[j * G.nx + i] = 
     // (banks and beds stay as they are)
     if (H[k] > -0.4 || !best[k]) H[k] += (level[k] - (best[k] ? 0 : 0.1) - H[k]) * w;
   }
+  // nothing pokes up through a road: where the land stands higher than one, it's cut down to it
+  for (let pass = 0; pass < 2; pass++) for (const r of ROADS) for (const p of r.s) for (let o = -r.half - r.walk; o <= r.half + r.walk + 0.1; o += (r.half + r.walk) / 4) {
+    const x = p.x + p.tz * o;
+    const z = p.z - p.tx * o;
+    const i = Math.floor((x - G.x0) / G.step);
+    const j = Math.floor((z - G.z0) / G.step);
+    if (i < 0 || j < 0 || i >= G.nx - 1 || j >= G.nz - 1) continue;
+    const over = ground(x, z) - (p.y - 0.05);
+    if (over > 0 && over < 4) for (const k of [0, 1, G.nx, G.nx + 1]) H[j * G.nx + i + k] = Math.min(H[j * G.nx + i + k], p.y - 0.1);
+  }
 }
 export function ground(x, z) {
   const fx = clamp((x - G.x0) / G.step, 0, G.nx - 1.001);

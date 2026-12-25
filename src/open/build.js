@@ -201,6 +201,7 @@ export class Builder {
         const K = kitOf(name);
         const im = new THREE.InstancedMesh(K.geo, K.mat, ms.length);
         ms.forEach((m, i) => im.setMatrixAt(i, m));
+        im.name = name;
         im.castShadow = K.shadow;
         im.receiveShadow = true;
         im.computeBoundingSphere();

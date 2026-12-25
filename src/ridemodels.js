@@ -6,6 +6,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { nightGlow } from './materials.js';
+import { CITY } from './lookmode.js';
 
 const DIR = '/assets/city/';
 let kit = null; // the roadster, the café racer and the bicycle
@@ -50,6 +51,144 @@ export async function loadRides(renderer) {
       return null;
     });
   [kit, garage] = await Promise.all([get('ride', ['car_paint', 'moto_f_trim', 'cycle_lo_trim']), get('cars', ['coupe_paint', 'hyper_paint', 'hatch_paint', 'jeep_paint', 'auto_paint', 'auto_lo_trim'])]);
+  if (CITY && garage) for (const [k, y] of [['coupe', 0.72], ['hyper', 0.66], ['hatch', 0.8]]) openGlass(garage, k, y);
+}
+
+// The closed cars came with black windows laid on a painted shell. Here the panes become real tinted
+// glass, with the shell cut away behind them and a dark lining, so you can see who's driving.
+function openGlass(K, name, sill) {
+  const trim = K.geo[`${name}_trim`];
+  const paint = K.geo[`${name}_paint`];
+  try {
+    const read = (t) => {
+      const c = document.createElement('canvas');
+      c.width = c.height = 1024;
+      const x = c.getContext('2d', { willReadFrequently: true });
+      x.drawImage(t.image, 0, 0, 1024, 1024);
+      return x.getImageData(0, 0, 1024, 1024).data;
+    };
+    K.px ||= [read(K.trim.map), read(K.trim.roughnessMap), K.trim.map.flipY];
+    const [col, orm, flip] = K.px;
+    const P = trim.attributes.position;
+    const U = trim.attributes.uv;
+    const V = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
+    const mid = new THREE.Vector3();
+    const panes = [];
+    const pi = [];
+    const rest = [];
+    for (let i = 0; i < trim.index.count; i += 3) {
+      const id = [0, 1, 2].map((k) => trim.index.getX(i + k));
+      const u = (U.getX(id[0]) + U.getX(id[1]) + U.getX(id[2])) / 3;
+      const v = (U.getY(id[0]) + U.getY(id[1]) + U.getY(id[2])) / 3;
+      const q = (Math.min(1023, Math.floor((flip ? 1 - v : v) * 1024)) * 1024 + Math.min(1023, Math.floor(u * 1024))) * 4;
+      id.forEach((n, k) => V[k].fromBufferAttribute(P, n));
+      const y = (V[0].y + V[1].y + V[2].y) / 3;
+      // (their tint: near black, mirror smooth, a little metal)
+      if (y > sill && col[q] + col[q + 1] + col[q + 2] < 84 && orm[q + 1] < 34 && orm[q + 2] > 50 && orm[q + 2] < 140) (pi.push(...id), panes.push(new THREE.Triangle(V[0].clone(), V[1].clone(), V[2].clone())));
+      else rest.push(...id);
+    }
+    if (panes.length < 40) return;
+    const with_ = (g, ix) => {
+      const n = g.clone();
+      n.setIndex(ix);
+      return n;
+    };
+    const cells = new Map();
+    const key = (p) => `${Math.floor(p.x * 6)},${Math.floor(p.y * 6)},${Math.floor(p.z * 6)}`;
+    for (const t of panes) {
+      const seen = new Set();
+      for (const p of [t.a, t.b, t.c]) for (let a = -1; a < 2; a++) for (let b = -1; b < 2; b++) for (let c = -1; c < 2; c++) seen.add(key(mid.set(p.x + a / 6, p.y + b / 6, p.z + c / 6)));
+      for (const k of seen) (cells.get(k) || cells.set(k, []).get(k)).push(t);
+    }
+    const Q = paint.attributes.position;
+    const near = new THREE.Vector3();
+    const kept = [];
+    const behind = (p) => (cells.get(key(p)) || []).some((t) => t.closestPointToPoint(p, near).distanceTo(p) < 0.03);
+    // triangles that cross a window's edge are split finely, so the paint ends cleanly along it
+    const attrs = Object.entries(paint.attributes);
+    const more = Object.fromEntries(attrs.map(([k]) => [k, []]));
+    let count = Q.count;
+    const full = (id) => id.map((n) => Object.fromEntries(attrs.map(([k, at]) => [k, Array.from({ length: at.itemSize }, (_, j) => at.getComponent(n, j))])));
+    const half = (a, b) => Object.fromEntries(attrs.map(([k]) => [k, a[k].map((v, j) => (v + b[k][j]) / 2)]));
+    const c = new THREE.Vector3();
+    const split = (a, b, d, deep) => {
+      c.set(0, 0, 0);
+      for (const v of [a, b, d]) c.add(near2.fromArray(v.position));
+      c.divideScalar(3);
+      const inC = behind(c);
+      const n = [a, b, d].filter((v) => behind(near2.fromArray(v.position))).length + (inC ? 1 : 0);
+      if (n === 4) return;
+      if (!n || !deep) {
+        if (inC) return;
+        for (const v of [a, b, d]) {
+          for (const [k] of attrs) more[k].push(...v[k]);
+          kept.push(count++);
+        }
+        return;
+      }
+      const ab = half(a, b);
+      const bd = half(b, d);
+      const da = half(d, a);
+      split(a, ab, da, deep - 1);
+      split(ab, b, bd, deep - 1);
+      split(da, bd, d, deep - 1);
+      split(ab, bd, da, deep - 1);
+    };
+    const near2 = new THREE.Vector3();
+    for (let i = 0; i < paint.index.count; i += 3) {
+      const id = [0, 1, 2].map((k) => paint.index.getX(i + k));
+      id.forEach((n, k) => V[k].fromBufferAttribute(Q, n));
+      mid.copy(V[0]).add(V[1]).add(V[2]).divideScalar(3);
+      if (mid.y > sill - 0.2 && (behind(mid) || V.some(behind))) split(...full(id), 4);
+      else kept.push(...id);
+    }
+    const skin = new THREE.BufferGeometry();
+    for (const [k, at] of attrs) {
+      const arr = new Float32Array(count * at.itemSize);
+      for (let n = 0; n < at.count; n++) for (let j = 0; j < at.itemSize; j++) arr[n * at.itemSize + j] = at.getComponent(n, j);
+      arr.set(more[k], at.count * at.itemSize);
+      skin.setAttribute(k, new THREE.BufferAttribute(arr, at.itemSize));
+    }
+    skin.setIndex(kept);
+    K.geo[`${name}_trim`] = with_(trim, rest);
+    K.geo[`${name}_paint`] = skin;
+    K.geo[`${name}_tint`] = with_(trim, pi);
+    K.geo[`${name}_lining`] = K.geo[`${name}_paint`];
+    K.tint ||= new THREE.MeshStandardMaterial({ color: '#16242c', transparent: true, opacity: 0.38, roughness: 0.05, metalness: 0.3, envMapIntensity: 1.3, depthWrite: false, side: THREE.DoubleSide });
+    K.lining ||= new THREE.MeshStandardMaterial({ color: '#2b2230', roughness: 0.9, side: THREE.BackSide });
+    K.tint.userData.looked = K.lining.userData.looked = true;
+    const F = FOUR[{ coupe: 'coupe', hyper: 'hyper', hatch: 'hatch' }[name]];
+    F.hide = false;
+    F.mount = CABIN[name];
+    F.seats = true;
+  } catch (e) {
+    console.info('windows stay dark:', e.message);
+  }
+}
+const CABIN = {
+  coupe: { seatY: 0.09, seatZ: -0.32, gripY: 0.66, gripZ: 0.2, gripX: 0.15, lean: -0.12, seatX: -0.33, foot: () => [0.26, 0.56], scale: 0.72 },
+  hyper: { seatY: 0.03, seatZ: -0.2, gripY: 0.56, gripZ: 0.36, gripX: 0.15, lean: -0.16, seatX: -0.31, foot: () => [0.16, 0.56], scale: 0.6 },
+  hatch: { seatY: 0.4, seatZ: -0.24, gripY: 0.86, gripZ: 0.2, gripX: 0.15, lean: -0.04, seatX: -0.3, foot: () => [0.38, 0.48], scale: 0.84 },
+};
+let seatGeo = null;
+// two seats and a wheel, for the cars whose windows have been opened
+function cabin(g, M, K) {
+  seatGeo ||= [new THREE.CapsuleGeometry(0.2, 0.3, 4, 10).scale(1, 1, 0.42), new THREE.BoxGeometry(0.44, 0.14, 0.46), new THREE.TorusGeometry(0.15, 0.017, 6, 20), new THREE.BoxGeometry(1.15, 0.16, 0.3)];
+  K.leather ||= new THREE.MeshStandardMaterial({ color: '#8a4a3a', roughness: 0.7 });
+  K.dash ||= new THREE.MeshStandardMaterial({ color: '#1d1822', roughness: 0.8 });
+  const put = (geo, mat, x, y, z, rx = 0) => {
+    const m = new THREE.Mesh(geo, mat);
+    m.position.set(x, y, z);
+    m.rotation.x = rx;
+    m.userData.dynamic = true;
+    g.add(m);
+  };
+  for (const e of [-1, 1]) {
+    put(seatGeo[1], K.leather, e * -M.seatX, M.seatY - 0.12, M.seatZ + 0.02);
+    put(seatGeo[0], K.leather, e * -M.seatX, M.seatY + 0.24, M.seatZ - 0.26, -0.16);
+  }
+  put(seatGeo[2], K.dash, M.seatX, M.gripY - 0.02, M.gripZ + 0.02, -0.4);
+  put(seatGeo[3], K.dash, 0, M.gripY - 0.1, M.gripZ + 0.26);
 }
 
 // lacquer, one per colour: the atlas carries only the shading of its creases
@@ -66,11 +205,11 @@ function part(name, color, parent, x = 0, y = 0, z = 0) {
   const K = kit?.geo[`${name}_trim`] ? kit : garage;
   const g = new THREE.Group();
   g.position.set(x, y, z);
-  for (const k of ['paint', 'trim', 'glass']) {
+  for (const k of ['paint', 'trim', 'glass', 'tint', 'lining']) {
     const geo = K.geo[`${name}_${k}`];
     if (!geo) continue;
     const m = new THREE.Mesh(geo, k === 'paint' ? lacquer(K, color) : K[k]);
-    m.castShadow = k !== 'glass';
+    m.castShadow = k === 'paint' || k === 'trim';
     m.receiveShadow = true;
     m.userData.dynamic = true;
     g.add(m);
@@ -133,6 +272,7 @@ export function rideModel(kind, color) {
     const bars = four.bars ? part('auto_bars', color, body, ...four.bars) : null;
     u.mount = { ...(four.mount || HIDDEN) };
     u.hide = !!four.hide;
+    if (four.seats) cabin(body, u.mount, garage);
     u.steer = (s) => {
       for (const h of hubs) if (h.front) h.hub.rotation.y = s;
       if (bars) bars.rotation.y = u.mount.steer = s * 0.7;
