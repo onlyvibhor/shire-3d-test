@@ -38,3 +38,6 @@ body.is-film #gbanner { opacity: 0 !important; }
 .gs__y b { display: block; font: 700 13.5px var(--hd); color: var(--c); } .gs__y span { display: block; max-width: 13ch; margin-top: 2px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font: 500 12px var(--sans); }
 .gs__y button:is(:hover, :focus-visible) { background: rgba(80, 48, 104, 0.9); } .gs__y [aria-current] { background: var(--c); } .gs__y [aria-current] :is(b, span) { color: #1d102a; }
 @media (max-width: 760px), (max-height: 520px) { .gs__y span { display: none; } .gs__y button { padding: 5px 8px; min-height: 36px; } }
+
+/* the name of the room behind the door, while it opens */
+#fader[data-say]::after { content: attr(data-say); position: absolute; inset: 0; display: grid; place-content: center; color: #ffd45c; font: 700 clamp(28px, 4.4vw, 56px)/1 'Bricolage Grotesque', Inter, system-ui, sans-serif; letter-spacing: -.03em; }

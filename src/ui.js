@@ -463,11 +463,14 @@ export function createUI({ owner, pillars, places, projects, awards, contact, fa
     fading = true;
     fader.classList.add('is-on');
     setTimeout(() => {
-      cb();
-      setTimeout(() => {
+      const lift = () => setTimeout(() => {
         fader.classList.remove('is-on');
         fading = false;
       }, 120);
+      // (stays dark while the other side of the door is still being made ready, but never for good)
+      const wait = cb();
+      if (typeof wait?.then !== 'function') return lift();
+      Promise.race([wait, new Promise((r) => setTimeout(r, 12000))]).then(lift, lift);
     }, 380);
     return true;
   }

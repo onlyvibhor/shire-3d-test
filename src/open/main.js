@@ -440,14 +440,59 @@ const MAKE = {
   awards: () => import('../rooms/hall.js').then((m) => m.buildHall),
 };
 let entering = false;
+// Everything about to be seen for the first time goes to the graphics card behind the curtain, a little at
+// a time, instead of all at once in the first picture
+let warming = false;
+const nap = () => new Promise((r) => setTimeout(r));
+async function warm(group) {
+  warming = true;
+  try {
+    await Promise.race([renderer.compileAsync(group, camera, scene), new Promise((r) => setTimeout(r, 6000))]);
+    const pics = new Set();
+    group.traverseVisible((o) => {
+      for (const m of o.material ? [].concat(o.material) : []) for (const k of ['map', 'emissiveMap', 'normalMap', 'roughnessMap', 'metalnessMap', 'aoMap', 'alphaMap', 'bumpMap']) {
+        const t = m[k];
+        if (t && !t.isVideoTexture && t.image && t.image.complete !== false) pics.add(t);
+      }
+    });
+    let a = performance.now();
+    for (const t of pics) {
+      renderer.initTexture(t);
+      if (performance.now() - a > 10) (await nap(), (a = performance.now()));
+    }
+    await nap();
+    tick(0);
+    renderer.info.render.frame++;
+    if (window.DRAW !== 0) renderer.render(scene, camera); // (the shapes, and the first shadows)
+  } catch (e) {
+    console.warn(e);
+  }
+  clock.getDelta();
+  warming = false;
+}
+const fetched = {};
+const fetchRoom = (id) => (fetched[id] ??= Promise.all([MAKE[id](), import('../interiors.js')]).catch((e) => (delete fetched[id], Promise.reject(e))));
 async function enterRoom(id) {
   if (entering) return;
   entering = true;
   sfx('enter');
-  toast('<b>Opening the door…</b>', 1500);
+  const sign = document.getElementById('fader');
+  sign.dataset.say = PLACES.find((p) => p.id === id).name;
+  const open = async () => {
+    try {
+      await goInside(id);
+    } finally {
+      entering = false;
+      setTimeout(() => delete sign.dataset.say, 600);
+    }
+  };
+  if (ui.fade(open) === false) open();
+}
+async function goInside(id) {
+  const first = !rooms[id];
   try {
-    if (!rooms[id]) {
-      const [make, { dressRoom }] = await Promise.all([MAKE[id](), import('../interiors.js')]);
+    if (first) {
+      const [make, { dressRoom }] = await fetchRoom(id);
       const room = make(new THREE.Vector3(3000, 0, { ai: 0, home: 400, fun: 800, awards: 1200 }[id]));
       dressRoom(id, room, scene);
       room.id = id;
@@ -459,12 +504,10 @@ async function enterRoom(id) {
     }
   } catch (e) {
     console.error(e);
-    entering = false;
     return toast('<b>That door is stuck.</b> Try again in a moment.');
   }
   const room = rooms[id];
-  const go = () => {
-    entering = false;
+  {
     state.back = [state.pos.x, state.pos.y, state.pos.z, state.heading];
     state.indoor = room;
     world.visible = false;
@@ -490,8 +533,8 @@ async function enterRoom(id) {
     ui.setIndoor(PLACES.find((p) => p.id === id));
     ui.hidePlace();
     snap = true;
-  };
-  if (ui.fade(go) === false) go();
+  }
+  if (first) await warm(room.group);
 }
 function leaveRoom(now = false) {
   const room = state.indoor;
@@ -1120,6 +1163,7 @@ function proximity(t) {
   else if (state.seat) near = null;
   else near = reachFor();
   if (!state.seat && !state.scope) near = game?.near() || near;
+  if (near?.kind === 'enter' && !rooms[near.room]) fetchRoom(near.room).catch(() => {}); // (its plans, ahead of the door)
   ui.prompt(near);
   let line = null;
   if (!state.indoor && !driver.S.on) {
@@ -1639,6 +1683,7 @@ function tick(dt) {
   }
 }
 function frame() {
+  if (warming) return;
   tick(Math.min(0.05, clock.getDelta()));
   // (three.js poses skinned bodies once per frame number, and the shadow pass uses the number up: on
   // frames without one, people would be drawn where they were a frame ago)
