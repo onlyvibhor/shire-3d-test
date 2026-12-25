@@ -64,6 +64,18 @@ export const frameAt = (x, y, z, yaw = 0) => new THREE.Matrix4().makeRotationY(y
 export class Builder {
   constructor() {
     this.cells = new Map();
+    this.solids = new Map();
+  }
+  solid(x, z, b, inv) {
+    const k = `${Math.floor(x / 24)},${Math.floor(z / 24)}`;
+    if (!this.solids.has(k)) this.solids.set(k, []);
+    this.solids.get(k).push({ b, inv });
+  }
+  // the outlines within reach of a spot
+  solidsNear(x, z) {
+    const l = [];
+    for (let i = -1; i < 2; i++) for (let j = -1; j < 2; j++) l.push(...(this.solids.get(`${Math.floor(x / 24) + i},${Math.floor(z / 24) + j}`) || []));
+    return l;
   }
   cell(x, z) {
     const i = Math.floor(x / CELL);
@@ -95,6 +107,11 @@ export class Builder {
     box.getCenter(v);
     box.getSize(S);
     const cell = this.cell(v.x, v.z);
+    // (outlines of the larger boxes, kept for whoever climbs over them)
+    if (geo.type === 'BoxGeometry' && Math.max(S.x, S.y, S.z) > 1.4 && Math.max(S.x, S.y, S.z) < 60) {
+      if (!geo.boundingBox) geo.computeBoundingBox();
+      this.solid(v.x, v.z, geo.boundingBox.clone(), matrix ? matrix.clone().invert() : new THREE.Matrix4());
+    }
     const map = small ?? Math.max(S.x, S.y, S.z) < 4.2 ? cell.small : cell.big;
     if (!map.has(base)) map.set(base, []);
     map.get(base).push(g);
@@ -148,6 +165,7 @@ export class Builder {
     }
   }
   build(root) {
+    this.root = root;
     const list = [];
     this.bytes = 0;
     // one mesh from many pieces, in compact numbers; its copy in main memory goes once the card has it
@@ -201,6 +219,10 @@ export class Builder {
         const K = kitOf(name);
         const im = new THREE.InstancedMesh(K.geo, K.mat, ms.length);
         ms.forEach((m, i) => im.setMatrixAt(i, m));
+        if (/^(bay|balcony|chhatri|cupola|planter)/.test(name)) {
+          if (!K.geo.boundingBox) K.geo.computeBoundingBox();
+          for (const m of ms) this.solid(m.elements[12], m.elements[14], K.geo.boundingBox, m.clone().invert());
+        }
         im.name = name;
         im.castShadow = K.shadow;
         im.receiveShadow = true;

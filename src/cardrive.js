@@ -41,6 +41,7 @@ export const DRIVE = {
   boost: null, // { push, secs, refill, drift } (drift: refilled by sliding)
   roll: 0.0085, // body roll and dive per m/s²
   dive: 0.006,
+  hold: 0, // how far the aids let go of a slide while you're on the power, 0..1
   spring: 9,
   damp: 0.42,
   bike: false,
@@ -243,7 +244,15 @@ export function createDrive(spec) {
     // the aids: hold it near the line you're steering unless you've asked for a slide
     const ask = clamp((D.u * Math.tan(D.steer)) / L, (-mu * G) / den, (mu * G) / den);
     const loose = D.lock ? 0 : 1;
-    m += (ask - D.r) * C.stability * 3.2 * loose * Iz * (1 - sliding * 0.6);
+    m += (ask - D.r) * C.stability * 3.2 * loose * Iz * (1 - sliding * (0.6 + 0.4 * (C.hold || 0) * D.thr));
+    // held on the power, a slide settles at the angle the wheel asks for, until you lift or steer out of it
+    if (C.hold && !D.lock && D.u > 6) {
+      const into = -Math.sign(D.beta) * inp.steer;
+      const k = sliding * clamp((D.thr - 0.35) * 2.5, 0, 1) * C.hold * (into > -0.1 ? 1 : 0.5);
+      const angle = into > 0.05 ? C.angle * (0.45 + 0.55 * into) : 0;
+      const rate = D.ay / Math.max(6, v) - 3 * (Math.sign(D.beta) * angle - D.beta);
+      m += (rate - D.r) * 9 * k * Iz;
+    }
     // … and past a certain angle something has to catch it
     const far = Math.abs(D.beta) - C.angle;
     if (far > 0 && D.u > 0) m += (Math.sign(D.beta) * far * 34 - (Math.sign(D.r) === -Math.sign(D.beta) ? D.r * 5 * Math.min(1, far * 6) : 0)) * Iz;

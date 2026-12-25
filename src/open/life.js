@@ -1,6 +1,7 @@
 // The moving city: traffic that keeps left and goes round the roundabouts, people at work and walking,
 // and every vehicle you can take.
 import * as THREE from 'three';
+import { rumble } from './pad.js';
 import { ROADS, NODES, NODE_R, NODE_Y, ground, roadsAt } from './plan.js';
 import { floorAt, collide, inWater, surface } from './phys.js';
 import { CARS, MOTO, rideSpec } from '../carspecs.js';
@@ -84,14 +85,133 @@ export function createDriver(C, fx, sfx) {
   let stuck = 0;
   let last = null;
   const eng = { on: false };
+  // the running score for showing off: slides, air, near misses, flat out, street furniture
+  const skill = { points: 0, chain: 1, calm: 0, banked: 0, flash: 0, record: false, best: Number(localStorage.getItem('shire-city-drive-best') || 0), parts: new Set() };
+  const passed = new Map();
+  function award(kind, pts) {
+    skill.points += pts;
+    skill.calm = 0;
+    skill.parts.add(kind);
+    skill.chain = Math.min(5, skill.parts.size);
+  }
+  function score(dt, v, grounded) {
+    const t = C.time;
+    if (!V || V.spec.id === 'cycle') return;
+    if (grounded && Math.abs(D.beta) > 0.24 && D.u > 8) award('Drift', dt * v * Math.min(0.7, Math.abs(D.beta)) * 24);
+    if (v > D.spec.top * 0.93) award('Flat out', dt * 45);
+    for (const c of C.traffic?.cars || []) {
+      if (!c.on || Math.abs(c.y - S.y) > 1.6) continue;
+      const d = Math.hypot(c.x - S.x, c.z - S.z);
+      const p = passed.get(c);
+      if (d < 3.1 && v > 15) passed.set(c, { at: p?.at || 0, in: true, hit: p?.hit || C.time - bumped < 0.4 });
+      else if (p?.in && d > 4) {
+        if (!p.hit && t - p.at > 4) award('Near miss', 120), sfx('whoosh', { gap: 0.3 });
+        passed.set(c, { at: t, in: false, hit: false });
+      }
+    }
+    skill.calm += dt;
+    if (skill.points > 0 && skill.calm > 1.8) {
+      const got = Math.round((skill.points * skill.chain) / 5) * 5;
+      if (got >= 50) {
+        skill.banked = got;
+        skill.record = got > skill.best;
+        skill.flash = t + 2.2;
+        if (skill.record) {
+          skill.best = got;
+          try {
+            localStorage.setItem('shire-city-drive-best', got);
+          } catch {
+            /* no storage: no record */
+          }
+        }
+      }
+      skill.points = 0;
+      skill.parts.clear();
+      skill.chain = 1;
+    }
+  }
+  // rewind: the last while, a snapshot every thirtieth of a second
+  const KEEP = 30 * 14;
+  const tape = [];
+  let tapeT = 0;
+  function record(dt) {
+    tapeT += dt;
+    if (tapeT < 1 / 30) return;
+    tapeT = 0;
+    tape.push([S.x, S.y, S.z, D.heading, D.u, D.w, D.r, S.vis, S.pitch, S.roll, S.vy, S.fly, S.climb, D.gear, D.steer]);
+    if (tape.length > KEEP) tape.shift();
+  }
+  function rewind(dt) {
+    if (!S.back) sfx('whoosh');
+    S.back = (S.back || 0) + dt * 30 * Math.min(3, 1.4 + (S.wound = (S.wound || 0) + dt));
+    let f = null;
+    while (S.back >= 1 && tape.length) (f = tape.pop()), (S.back -= 1);
+    if (!f) return;
+    [S.x, S.y, S.z, D.heading, D.u, D.w, D.r, S.vis, S.pitch, S.roll, S.vy, S.fly, S.climb, D.gear, D.steer] = f;
+    S.back = Math.max(0.01, S.back);
+    S.shake = S.air = 0;
+    skill.points = 0;
+    skill.parts.clear();
+  }
+  // street lamps give way: the post goes over, and is back up once you've gone
+  const downed = [];
+  const lm = new THREE.Matrix4();
+  const lq = new THREE.Quaternion();
+  const lq2 = new THREE.Quaternion();
+  const lp = new THREE.Vector3();
+  const ls = new THREE.Vector3();
+  function smash(w, dx, dz, v) {
+    let best = null;
+    let bd = 1;
+    for (const c of C.B.list) {
+      if (Math.abs(c.x - w.x) > 90 || Math.abs(c.z - w.z) > 90) continue;
+      for (const { im } of c.kits) if (im.name === 'lamp') for (let i = 0; i < im.count; i++) {
+        im.getMatrixAt(i, lm);
+        const d = Math.hypot(lm.elements[12] - w.x, lm.elements[14] - w.z);
+        if (d < bd) (bd = d), (best = { im, i, m: lm.clone() });
+      }
+    }
+    w.on = false;
+    const l = Math.hypot(dx, dz) || 1;
+    downed.push({ w, ...best, t: 0, ax: new THREE.Vector3(dz / l, 0, -dx / l), push: Math.min(3.4, v * 0.12), dx: dx / l, dz: dz / l });
+    sfx('crash', { gap: 0.3 });
+    fx?.sparks(w.x, S.y + 0.7, w.z, 16, vel);
+    S.shake = Math.max(S.shake, 0.45);
+    rumble(0.5);
+    award('Smash', 60);
+  }
+  function lampsUpdate(dt) {
+    for (let i = downed.length - 1; i >= 0; i--) {
+      const o = downed[i];
+      const was = o.t;
+      o.t += dt;
+      const away = Math.hypot(o.w.x - S.x, o.w.z - S.z);
+      if (o.t > 25 && away > 90) {
+        o.w.on = true;
+        if (o.im) (o.im.setMatrixAt(o.i, o.m), (o.im.instanceMatrix.needsUpdate = true));
+        downed.splice(i, 1);
+      } else if (o.im && was < 0.9) {
+        const u = Math.min(1, o.t / 0.6);
+        const a = 1.5 * u * u + (u === 1 ? Math.sin((o.t - 0.6) * 22) * 0.06 * Math.max(0, 1 - (o.t - 0.6) * 3.4) : 0);
+        o.m.decompose(lp, lq, ls);
+        lq2.setFromAxisAngle(o.ax, a);
+        lp.x += o.dx * o.push * u;
+        lp.z += o.dz * o.push * u;
+        lp.y += 0.12 * u;
+        o.im.setMatrixAt(o.i, lm.compose(lp, lq2.multiply(lq), ls));
+        o.im.instanceMatrix.needsUpdate = true;
+      }
+    }
+  }
   function take(v, player) {
     V = v;
     v.driven = true;
     // (planted: more grip and a steadier back end than on the island, for wide roads and long bends)
     const E = v.spec.drive;
-    D = createDrive({ ...E, grip: (E.grip ?? 1.15) * 1.3, stability: Math.min(1, (E.stability ?? 0.6) + 0.25), rearGrip: (E.rearGrip ?? 1.06) * 1.03 });
+    D = createDrive({ ...E, grip: (E.grip ?? 1.15) * 1.3, stability: Math.min(1, (E.stability ?? 0.6) + 0.25), rearGrip: (E.rearGrip ?? 1.06) * (E.rear === 1 ? 0.99 : 1.03), hold: E.rear ?? 1, roll: (E.roll ?? 0.0085) * 1.25, dive: (E.dive ?? 0.006) * 1.3 });
     D.heading = v.heading;
-    Object.assign(S, { on: true, x: v.x, y: v.y, z: v.z, heading: v.heading, vy: 0, air: 0, pitch: 0, roll: 0, slope: 0, bank: 0, climb: 0, fly: false, vis: v.y, shake: 0, hub: null, spec: v.spec });
+    tape.length = 0;
+    Object.assign(S, { on: true, x: v.x, y: v.y, z: v.z, heading: v.heading, vy: 0, air: 0, pitch: 0, roll: 0, slope: 0, bank: 0, climb: 0, fly: false, vis: v.y, shake: 0, back: 0, wound: 0, wheel: 0, rough: 0, hub: null, spec: v.spec });
     const u = v.obj.userData;
     v.obj.rotation.set(0, v.heading, 0, 'YXZ');
     v.obj.visible = true;
@@ -147,6 +267,8 @@ export function createDriver(C, fx, sfx) {
       fx?.sparks(S.x - nx, S.y + 0.5, S.z - nz, 14, vel);
       D.diveV += Math.min(0.5, -k * 0.03) * Math.sign(D.u || 1);
       S.shake = Math.min(1, -k / 16);
+      rumble(-k / 14, 220);
+      if (k < -10) (skill.points = 0), skill.parts.clear();
     }
     return -k;
   }
@@ -167,7 +289,12 @@ export function createDriver(C, fx, sfx) {
       const pz = z + c * reach * e;
       let cx = 0;
       let cz = 0;
-      const o = collide(px, pz, Z.r, S.y + 0.05, 1.3, UP);
+      let o = collide(px, pz, Z.r, S.y + 0.05, 1.3, UP);
+      if (o.hit && o.wall.kind === 'lamp' && !two && Math.abs(D.u) > 6) {
+        smash(o.wall, dx, dz, Math.abs(D.u));
+        D.u *= 0.94;
+        o = collide(px, pz, Z.r, S.y + 0.05, 1.3, UP);
+      }
       if (o.hit) {
         cx = o.x - px;
         cz = o.z - pz;
@@ -267,16 +394,31 @@ export function createDriver(C, fx, sfx) {
   function update(dt, inp, t) {
     const u = V.obj.userData;
     const bike = !!V.spec.drive.bike;
+    // the wheel: keys wind it on, slower the faster you go, and it springs back quicker than it goes on
+    if (inp.wheel != null) S.wheel = inp.wheel * (0.45 + 0.55 * Math.abs(inp.wheel));
+    else {
+      const on = 6.5 - 3.6 * Math.min(1, Math.abs(D.u) / 45);
+      const rate = !inp.steer || Math.sign(inp.steer) !== Math.sign(S.wheel) ? 9 : on;
+      S.wheel += Math.max(-rate * dt, Math.min(rate * dt, inp.steer - S.wheel));
+    }
+    inp.steer = S.wheel;
+    lampsUpdate(dt);
+    if (inp.rewind && tape.length) rewind(dt);
+    else {
+      if (S.back && inp.rewind) S.back = 0; // (the tape's run out)
+      S.back = S.wound = 0;
+    }
+    const wound = S.back > 0;
     floorAt(S.x, S.z, S.y, UP);
     const surf = floorAt.kind === 'grass' ? surface(S.x, S.z) : 'road';
     const grounded = !S.fly;
     if (bike && inp.hop && grounded && !S.hopped) (S.fly = true), (S.vy = V.spec.id === 'cycle' ? 4 : 5), sfx('jump', { gap: 0.3 });
     S.hopped = inp.hop;
-    D.step(dt, inp, { grounded, surface: surf, slope: grounded ? S.slope : 0, bank: grounded ? S.bank : 0 }, onMove);
+    if (!wound) record(dt), D.step(dt, inp, { grounded, surface: surf, slope: grounded ? S.slope : 0, bank: grounded ? S.bank : 0 }, onMove);
     const s = Math.sin(D.heading);
     const c = Math.cos(D.heading);
     const g2 = footing(S.x, S.z, s, c);
-    if (S.fly) {
+    if (S.fly && !wound) {
       S.air += dt;
       S.vy -= 21 * dt;
       S.y += S.vy * dt;
@@ -287,6 +429,8 @@ export function createDriver(C, fx, sfx) {
           D.heaveV -= Math.min(1.6, -S.vy * 0.16);
           sfx('land', { gap: 0.2 });
           fx?.dust(S.x, g2, S.z, surf, Math.min(8, -S.vy));
+          rumble(Math.min(1, -S.vy / 14));
+          if (S.air > 0.5) award('Air', S.air * 220);
           if (S.air > 1) C.toast(`<b>🛞 ${S.air.toFixed(1)} s in the air!</b>`, 1500);
         }
         S.air = S.vy = S.climb = 0;
@@ -339,6 +483,8 @@ export function createDriver(C, fx, sfx) {
     u.steer?.(D.steer);
     u.spin?.(D.u * dt);
     const v = Math.hypot(D.u, D.w);
+    S.rough = near(S.rough || 0, surf === 'road' || S.fly ? 0 : 1, 6);
+    if (!wound) score(dt, v, grounded);
     const slide = grounded && surf === 'road' ? Math.max(0, Math.min(1.5, Math.max(D.slipR - 1.05, D.lock ? 0.7 : 0, D.spin * 0.8) * Math.min(1, v / 5 + D.spin))) : 0;
     if (fx && u.axles) {
       D.vel(vel);
@@ -356,7 +502,7 @@ export function createDriver(C, fx, sfx) {
     stuck = inp.throttle && v < 0.4 ? stuck + dt : 0;
     return stuck > 4;
   }
-  return { S, take, leave, update, reset, eng, last: () => last, get car() { return V; }, get D() { return D; }, rig };
+  return { S, skill, take, leave, update, reset, eng, last: () => last, get car() { return V; }, get D() { return D; }, rig };
 }
 
 // ---------- traffic ----------

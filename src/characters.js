@@ -509,7 +509,8 @@ function pose(p, action, t, speed = 0) {
       return;
     }
     const run = THREE.MathUtils.clamp((speed - 4.5) / 3, 0, 1);
-    const w = ph * (4.2 + speed * 1.05);
+    // (p.stride: steps counted by the ground covered, so the feet keep time while the speed changes)
+    const w = p.stride ?? ph * (4.2 + speed * 1.05);
     const s = Math.sin(w);
     const c = Math.cos(w);
     const amp = 0.5 + run * 0.35;

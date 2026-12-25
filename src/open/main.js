@@ -17,12 +17,15 @@ import { loadCityArt, loadCityEnv } from '../cityart.js';
 import { loadPeople } from '../people.js';
 import { loadRides } from '../ridemodels.js';
 import { NIGHT_GLOWS } from '../materials.js';
-import { makePerson, animate, hit, registerPose, giveProp } from '../characters.js';
+import { makePerson, animate, animateBlend, hit, registerPose, giveProp } from '../characters.js';
 import { createDriveFX } from '../drivefx.js';
 import { createUI } from '../ui.js';
 import { createQuest } from '../quest.js';
 import { INDOOR_PINK } from '../rooms/finish.js';
 import { isTouch, stick, initTouch, goLandscape, resetStick } from '../touch.js';
+import { createMoves } from './moves.js';
+import { pad, readPad, rumble } from './pad.js';
+import { createDriveHUD } from '../drivehud.js';
 import { pixelRatio, contextLost, LOW } from '../gfxmem.js';
 import { NODES, NODE_R, NODE_Y, DISTRICTS, ground, coastZ, roadGap, districtAt, nearRoad, BOUNDS, SEA } from './plan.js';
 import { floorAt, collide, inside, slabBetween, inWater, surface } from './phys.js';
@@ -78,7 +81,7 @@ registerNature();
 
 // ---------- the city ----------
 const state = {
-  mode: 'intro', pos: new THREE.Vector3(NODES.plaza[0] + 4, 0.4, NODES.plaza[1] + 15), heading: Math.PI, yaw: 0, pitch: 0.24, dist: 6.4,
+  mode: 'intro', pos: new THREE.Vector3(NODES.plaza[0] + 4, 0.4, NODES.plaza[1] + 15), heading: Math.PI, yaw: 0, pitch: 0.2, dist: 5, peak: 0, skid: 0, turn: 0,
   speed: 0, vy: 0, air: 0, seat: null, pose: null, poseUntil: 0, night: 0, indoor: null, play: null, scope: null, fast: 1, fastUntil: 0, tourIndex: 0,
 };
 let ui = null;
@@ -263,6 +266,8 @@ function putAt(x, z, look = null, y = 60) {
   endPlay();
   if (state.indoor) leaveRoom(true);
   if (driver.S.on) getOut(true);
+  moves.stop();
+  state.speed = 0;
   state.seat = null;
   state.scope = null;
   state.pos.set(x, y, z);
@@ -357,11 +362,13 @@ function endPlay(done = false) {
 }
 
 // ---------- vehicles ----------
-const KEYS_CAR = '<kbd>W</kbd><kbd>S</kbd> go, brake <kbd>A</kbd><kbd>D</kbd> steer <kbd>Space</kbd> handbrake <kbd>Shift</kbd> boost <kbd>R</kbd> reset <kbd>E</kbd> get out';
+const KEYS_CAR = '<kbd>W</kbd><kbd>S</kbd> go, brake <kbd>A</kbd><kbd>D</kbd> steer <kbd>Space</kbd> handbrake <kbd>Shift</kbd> boost <kbd>R</kbd> hold to rewind <kbd>C</kbd> view <kbd>E</kbd> get out';
 const bar = document.getElementById('ridebar');
 const barKeys = bar.querySelector('.ridebar__keys');
 const speedEl = document.getElementById('ride-speed');
 function getIn(v) {
+  moves.stop();
+  player.root.rotation.z = 0;
   state.seat = null;
   state.scope = null;
   driver.take(v, player);
@@ -378,6 +385,8 @@ function getOut(quiet = false) {
   const v = driver.leave(player, world);
   if (!v) return;
   document.body.classList.remove('is-riding');
+  player.root.visible = true;
+  snap = true;
   const c = Math.cos(v.heading);
   const s = Math.sin(v.heading);
   let spot = null;
@@ -691,6 +700,7 @@ const typing = (e) => /INPUT|TEXTAREA|SELECT/.test(e.target?.tagName) || e.targe
 addEventListener('keydown', (e) => {
   if (typing(e)) return;
   const k = e.key.toLowerCase();
+  if ((map.isOpen() || ui.modalOpen()) && locked()) document.exitPointerLock();
   if (map.isOpen() || ui.modalOpen()) {
     if (k === 'escape') map.close() || ui.closeOverlays();
     if (k === 'o') map.close();
@@ -715,6 +725,9 @@ addEventListener('keydown', (e) => {
   else if (k === 'o' || k === 'm') map.open();
   else if (k === 'l') cycleTime();
   else if (k === 'c') cycleCam();
+  else if (k === 'v') mouseLook();
+  else if (k === 'q' && !driver.S.on) toast((state.stroll = !state.stroll) ? '<b>🚶 Strolling.</b> <kbd>Q</kbd> to pick up the pace.' : '<b>🏃 Back to a jog.</b>', 1400);
+  else if (k === 'backspace' && driver.S.on) driver.reset();
   else if (k === 'j') ui.toggleJournal();
   else if (k === 'i') ui.openAbout();
   else if (k === 'h') ui.toggleHire(true);
@@ -749,6 +762,28 @@ canvas.addEventListener('pointermove', (e) => {
     state.pitch = Math.max(-0.5, Math.min(1.25, state.pitch + dy * 0.004));
   }
 });
+// V: the mouse turns your head without a button held, as in any big open world; V or Esc to let go
+const locked = () => document.pointerLockElement === canvas;
+function mouseLook() {
+  if (locked()) return document.exitPointerLock();
+  const p = canvas.requestPointerLock?.();
+  p?.catch?.(() => {});
+}
+document.addEventListener('pointerlockchange', () => toast(locked() ? '<b>🖱️ Mouse look on.</b> <kbd>V</kbd> or <kbd>Esc</kbd> to let go.' : '<b>🖱️ Mouse look off.</b>', 1600));
+document.addEventListener('mousemove', (e) => {
+  if (!locked() || state.mode !== 'walk') return;
+  turnEye(-e.movementX * 0.0026, e.movementY * 0.0022);
+});
+function turnEye(dx, dy) {
+  looked = C.time;
+  if (state.scope) {
+    state.scope.yaw += dx * 0.3;
+    state.scope.pitch = Math.max(-0.7, Math.min(0.7, state.scope.pitch - dy * 0.3));
+  } else {
+    state.yaw += dx;
+    state.pitch = Math.max(-0.5, Math.min(1.25, state.pitch + dy));
+  }
+}
 const ray = new THREE.Raycaster();
 canvas.addEventListener('pointerup', (e) => {
   if (!drag || e.pointerId !== drag.id) return;
@@ -765,9 +800,17 @@ canvas.addEventListener('wheel', (e) => {
   if (state.scope) state.scope.fov = Math.max(6, Math.min(40, state.scope.fov + e.deltaY * 0.02));
   else state.dist = Math.max(2.4, Math.min(16, state.dist * (1 + e.deltaY * 0.001)));
 }, { passive: true });
-const CAMS = [['Close', 4], ['Standard', 6.4], ['Far', 11]];
+const CAMS = [['Close', 3.2], ['Standard', 5], ['Far', 9]];
 let camI = 1;
+// behind the wheel: near, far, and over the bonnet
+const CARCAMS = [['Chase', 5.7], ['Far chase', 8.4], ['Bonnet', 0]];
+let carCam = 0;
 function cycleCam() {
+  if (driver.S.on) {
+    carCam = (carCam + 1) % CARCAMS.length;
+    snap = true;
+    return void toast(`<b>🎥 ${CARCAMS[carCam][0]} camera</b>`, 1200);
+  }
   camI = (camI + 1) % CAMS.length;
   state.dist = CAMS[camI][1];
   toast(`<b>🎥 ${CAMS[camI][0]} camera</b>`, 1200);
@@ -777,13 +820,22 @@ document.getElementById('btn-cam').addEventListener('click', cycleCam);
 function jump() {
   if (state.mode !== 'walk' || state.play) return;
   if (state.seat) return void (state.seat = null);
-  if (state.air > 0.12 && !state.swim) return;
+  if (moves.on) return void moves.leap();
+  if (player.react) return;
+  if (!state.indoor && !state.swim) {
+    // facing something you can get over or up? then that
+    const l = moves.look(state.heading, 1.05);
+    if (l && l.h > 0.6 && (state.air < 0.12 || l.stand) && moves.start(l)) return;
+  }
+  if (state.air > 0.12 && !state.swim) return void (state.wantJump = C.time);
   state.vy = state.swim ? 4 : 6.6;
   state.air = 0.13;
+  state.peak = state.pos.y;
   sfx('jump');
 }
 
 // ---------- walking ----------
+const moves = createMoves(C, state, sfx);
 function walk(dt) {
   let ix = 0;
   let iz = 0;
@@ -792,6 +844,7 @@ function walk(dt) {
   if (keys.has('a') || keys.has('arrowleft')) ix -= 1;
   if (keys.has('d') || keys.has('arrowright')) ix += 1;
   if (stick.active) (ix += stick.x), (iz += stick.y);
+  (ix += pad.lx), (iz += pad.ly);
   // knocked down: nothing to do but get up
   if (player.react && player.react.type === 'fall') ix = iz = 0;
   const mag = Math.min(1, Math.hypot(ix, iz));
@@ -803,23 +856,48 @@ function walk(dt) {
       state.pos.z += Math.cos(state.heading) * 0.5;
     } else return;
   }
-  const run = keys.has('shift') || (stick.active && mag > 0.93);
+  const run = keys.has('shift') || (stick.active && mag > 0.93) || pad.rt > 0.4 || pad.held[10];
   const P = state.pos;
-  const speed = mag > 0.05 ? (state.swim ? 3.2 : (run ? 9.4 : 5) * (C.time < state.fastUntil ? state.fast : 1)) * mag : 0;
-  state.speed += (speed - state.speed) * Math.min(1, dt * 11);
-  let dx = 0;
-  let dz = 0;
+  if (moves.on) {
+    if (player.react) moves.stop();
+    else return void moves.update(dt, ix, iz, run);
+  }
+  // on foot you have some weight: a moment to get going, a moment to stop, wide turns at a sprint
+  const airborne = state.air > 0.12 && !state.swim;
+  const pace = state.swim ? 3.2 : (run ? 8.8 : state.stroll ? 1.9 : 4.9) * (C.time < state.fastUntil ? state.fast : 1);
+  let target = mag > 0.05 ? pace * mag : 0;
+  state.turn *= Math.exp(-dt * 9);
   if (mag > 0.05) {
     const s = Math.sin(state.yaw);
     const c = Math.cos(state.yaw);
-    const mx = -s * iz + c * ix;
-    const mz = -c * iz - s * ix;
-    const want = Math.atan2(mx, mz);
-    state.heading += Math.atan2(Math.sin(want - state.heading), Math.cos(want - state.heading)) * Math.min(1, dt * 12);
-    const l = Math.hypot(mx, mz);
-    dx = (mx / l) * state.speed * dt;
-    dz = (mz / l) * state.speed * dt;
+    const want = Math.atan2(-s * iz + c * ix, -c * iz - s * ix);
+    const diff = Math.atan2(Math.sin(want - state.heading), Math.cos(want - state.heading));
+    if (!airborne && !state.skid && state.speed > 5.8 && Math.abs(diff) > 2.1) (state.skid = 0.3), sfx('land', { gap: 0.3 });
+    const rate = airborne ? 2.6 : state.skid ? (state.skid < 0.14 ? 20 : 0) : Math.max(5, 13.5 - state.speed * 0.95);
+    const step = Math.sign(diff) * Math.min(Math.abs(diff), rate * Math.min(1, Math.abs(diff) * 2 + 0.2) * dt);
+    state.heading += step;
+    state.turn += (step / Math.max(dt, 1e-3)) * Math.min(1, dt * 9);
+    target *= Math.max(state.speed < 1 ? 0.15 : 0.4, Math.cos(Math.min(1.5, Math.abs(diff))));
     if (state.poseUntil > C.time && state.pose !== 'coffee') state.poseUntil = 0;
+  }
+  if (state.skid) {
+    state.skid = Math.max(0, state.skid - dt);
+    target = state.skid ? 0 : target;
+  }
+  const pull = airborne ? (mag > 0.05 ? 4 : 1) : target > state.speed ? (state.speed < 4 ? 24 : 9) : state.skid ? 34 : mag > 0.05 ? 13 : 21;
+  state.speed += Math.max(-pull * dt, Math.min(pull * dt, target - state.speed));
+  let dx = Math.sin(state.heading) * state.speed * dt;
+  let dz = Math.cos(state.heading) * state.speed * dt;
+  // in your stride over what's low; and in the air, hands out for a ledge
+  if (!state.indoor && !state.swim && mag > 0.4 && !player.react) {
+    if (airborne) {
+      const l = moves.scan(state.heading, 0.35);
+      if (l && l.stand && state.vy < 4.5 && l.h > 0.5 && l.h < 2.5) return void moves.start(l);
+      if (l && l.stand && l.h >= 2.5 && (keys.has(' ') || pad.held[0]) && state.vy < 1) return void moves.start(l);
+    } else if (state.speed > 6.2 && !state.skid) {
+      const l = moves.scan(state.heading, 0.25 + state.speed * 0.07);
+      if (moves.vaultable(l)) return void moves.start(l);
+    }
   }
   if (state.vx || state.vz) {
     dx += state.vx * dt;
@@ -863,6 +941,8 @@ function walk(dt) {
     return;
   }
   // in small steps, so nothing thin is ever jumped through
+  const x0 = P.x;
+  const z0 = P.z;
   const n = Math.max(1, Math.ceil(Math.hypot(dx, dz) / 0.25));
   for (let i = 0; i < n; i++) {
     const o = collide(P.x + dx / n, P.z + dz / n, 0.36, P.y, 1.7, state.air > 0.12 ? 0.2 : 0.58);
@@ -872,6 +952,8 @@ function walk(dt) {
     P.z = o.z;
     if (state.air < 0.12 && state.vy <= 0 && P.y - gy < STEP_DOWN) P.y += (gy - P.y) * (gy > P.y ? 0.75 : 1);
   }
+  // against a wall you stop running
+  if (!state.vx && !state.vz && dt > 0) state.speed = Math.min(state.speed, Math.hypot(P.x - x0, P.z - z0) / dt + 1.4);
   C.people.brush(P, state.speed);
   // cars, moving and parked: round their real shape
   for (const t of nearCars(P)) {
@@ -918,21 +1000,31 @@ function walk(dt) {
     if (state.swim && g > SEA - 1.3) P.y = Math.max(P.y, g);
     state.swim = false;
     if (P.y - g > 0.03 || state.vy > 0) {
-      state.vy -= 18 * dt;
+      state.vy -= (state.vy < 0 ? 25 : 18) * dt;
+      state.peak = Math.max(state.air < 0.02 ? P.y : state.peak, P.y);
       const ny = P.y + state.vy * dt;
       if (state.vy > 0 && slabBetween(P.x, P.z, P.y + 1.3, ny + 1.95)) state.vy = 0;
       else P.y = Math.max(g, ny);
       state.air += dt;
     }
     if (P.y - g <= 0.03 && state.vy <= 0) {
-      if (state.air > 0.55) {
-        sfx('land');
-        state.landed = C.time;
-        if (state.air > 1.3) toast('<b>Nice drop.</b>', 1200);
+      const drop = state.peak - g;
+      if (state.air > 0.3) {
+        sfx('land', { gap: 0.15 });
+        if (drop > 11) {
+          // too far to walk away from at once
+          hit(player, 'fall', tmp.set(0, 0, 1), C.time, { angry: false });
+          state.speed = 0;
+          rumble(1, 300);
+          toast('<b>Ouch.</b> Aim for the water next time.', 1800);
+        } else if (drop > 2.6 && state.speed > 3) (state.rollAt = C.time), rumble(0.4);
+        else if (drop > 1.9) (state.landed = C.time), (state.speed *= 0.3);
+        else state.speed *= 0.86;
       }
       P.y = g;
       state.vy = 0;
       state.air = 0;
+      if (C.time - (state.wantJump ?? -9) < 0.14) (state.wantJump = -9), jump();
     }
   }
   if (P.y < -40) putAt(...at('plaza', 0.4), NODES.plaza);
@@ -1234,6 +1326,9 @@ function camY(y, dt) {
   if (snap || eyeY === null || Math.abs(y - eyeY) > 3) eyeY = y;
   return (eyeY += (y - eyeY) * (1 - Math.exp(-dt * 9)));
 }
+const hud = createDriveHUD();
+// the eye trails a little behind what it's watching
+const lag = { x: 0, z: 0, side: 0, pull: 0, yaw: 0 };
 function aim(dt, t) {
   let fov = 58;
   if (state.shot) {
@@ -1254,16 +1349,60 @@ function aim(dt, t) {
   } else {
     const drive = driver.S.on;
     const sp = drive ? Math.abs(driver.S.v) : 0;
+    const near = (a, b, k) => a + (b - a) * (1 - Math.exp(-dt * k));
+    const V = drive ? driver.D : null;
+    const top = drive ? V.spec.top : 1;
+    if (drive && CARCAMS[carCam][1] === 0) {
+      // over the bonnet: fixed to the car, pitching and rolling with it
+      const h = V.heading;
+      const bike = V.spec.bike;
+      const f = bike ? 0.35 : 0.62;
+      const free = t - looked < 1.4 ? state.yaw - (h + Math.PI) : 0;
+      camera.position.set(driver.S.x + Math.sin(h) * f, driver.S.vis + (bike ? 1.45 : 1.18) + V.heave * 0.5 - driver.S.pitch * f, driver.S.z + Math.cos(h) * f);
+      camera.rotation.set(-driver.S.pitch * 0.8 - V.dive * 0.6 - 0.05, h + Math.PI + free, (driver.S.roll + V.roll * 0.5) * -0.8, 'YXZ');
+      if (!free) state.yaw = h + Math.PI;
+      player.root.visible = false;
+      fovNow += (66 + 18 * Math.min(1, sp / top) - fovNow) * Math.min(1, dt * 5);
+      camera.fov = fovNow;
+      camera.updateProjectionMatrix();
+      return;
+    }
     if (drive) {
-      eye.set(driver.S.x, camY(driver.S.y, dt) + 1.15, driver.S.z);
-      if (t - looked > 1.4) {
-        const back = driver.S.v < -1 ? driver.S.heading : driver.S.heading + Math.PI;
-        state.yaw += Math.atan2(Math.sin(back - state.yaw), Math.cos(back - state.yaw)) * Math.min(1, dt * (1.6 + sp * 0.12));
-        state.pitch += (0.19 - driver.S.pitch * -0.5 - state.pitch) * Math.min(1, dt * 2);
+      eye.set(driver.S.x, camY(driver.S.y, dt) + 1.02, driver.S.z);
+      if (t - looked > 1.2) {
+        // look where the car is going, not only where it points: slides open up in front of you
+        const slip = sp > 3 && V.u > 0 ? Math.max(-0.5, Math.min(0.5, Math.atan2(V.w, V.u))) : 0;
+        const back = V.u < -1.5 ? V.heading : V.heading + Math.PI + slip * 0.55 + Math.max(-0.22, Math.min(0.22, V.r * 0.13));
+        state.yaw += Math.atan2(Math.sin(back - state.yaw), Math.cos(back - state.yaw)) * (1 - Math.exp(-dt * (2.2 + sp * 0.11)));
+        state.pitch = near(state.pitch, 0.2 - 0.07 * Math.min(1, sp / 35) + driver.S.pitch * 0.5, 2.5);
       }
-      fov = 58 + Math.min(20, sp * 0.42);
-    } else eye.set(state.pos.x, camY(state.stepY, dt) + (state.seat ? 1.15 : state.swim ? 1.5 : 1.62), state.pos.z);
-    const want = (state.indoor ? Math.min(4.6, state.dist) : state.play ? 7.5 : drive ? 6.2 + sp * 0.05 : state.dist);
+      // speed stretches the view, power pushes you back from the car, brakes bring you up to it
+      lag.pull = near(lag.pull, Math.max(-0.7, Math.min(1.1, V.ax * 0.075 + V.boosting * 0.5)), 3.2);
+      fov = 60 + 24 * Math.min(1, sp / 58) + V.boosting * 6;
+    } else {
+      const run = Math.min(1, Math.max(0, (state.speed - 5) / 3.8));
+      if (snap || Math.hypot(state.pos.x - lag.x, state.pos.z - lag.z) > 4) (lag.x = state.pos.x), (lag.z = state.pos.z);
+      lag.x = near(lag.x, state.pos.x, 13);
+      lag.z = near(lag.z, state.pos.z, 13);
+      // over the shoulder, and swinging round behind you as you go
+      const wide = state.indoor || state.play || state.seat || state.swim ? 0 : 0.42;
+      lag.side = near(lag.side, wide, 4);
+      eye.set(lag.x + Math.cos(state.yaw) * lag.side, camY(state.stepY, dt) + (state.seat ? 1.15 : state.swim ? 1.5 : 1.6), lag.z - Math.sin(state.yaw) * lag.side);
+      if (lag.side > 0.05 && inside(eye.x, eye.y, eye.z)) eye.set(lag.x, eye.y, lag.z);
+      if (t - looked > 1.1 && state.speed > 1.2 && !state.play && !state.scope) {
+        const d = Math.atan2(Math.sin(state.heading + Math.PI - state.yaw), Math.cos(state.heading + Math.PI - state.yaw));
+        if (Math.abs(d) < 2.3) state.yaw += d * (1 - Math.exp(-dt * (0.25 + state.speed * 0.045)));
+        state.pitch = near(state.pitch, 0.17, 0.6);
+      }
+      if (moves.on?.kind === 'climb' && t - looked > 1.1) {
+        const d = Math.atan2(Math.sin(moves.on.h + Math.PI + 0.5 - state.yaw), Math.cos(moves.on.h + Math.PI + 0.5 - state.yaw));
+        state.yaw += d * (1 - Math.exp(-dt * 1.4));
+        state.pitch = near(state.pitch, 0.02, 1.2);
+      }
+      lag.pull = near(lag.pull, run * 0.5, 3);
+      fov = 58 + run * 7;
+    }
+    const want = (state.indoor ? Math.min(4.6, state.dist) : state.play ? 7.5 : drive ? CARCAMS[carCam][1] + lag.pull : (moves.on?.kind === 'climb' ? Math.max(5.4, state.dist) : state.dist) + lag.pull);
     const cp = Math.cos(state.pitch);
     const dir = tmp.set(Math.sin(state.yaw) * cp, Math.sin(state.pitch), Math.cos(state.yaw) * cp);
     // come in if something's in the way
@@ -1303,7 +1442,16 @@ function aim(dt, t) {
     look.copy(eye);
     camera.position.copy(camPos);
     camera.lookAt(look);
-    player.root.visible = !(drive && driver.car.obj.userData.hide) && camDist > 0.95;
+    if (drive) {
+      // the road comes up through the car: a tremor at speed, more off the tarmac, a jolt when you hit something
+      const k = (sp > 26 ? (sp - 26) * 0.00022 : 0) + (driver.S.rough || 0) * Math.min(1, sp / 25) * 0.007 + V.boosting * 0.0022 + (driver.S.shake || 0) * 0.03;
+      if (k > 1e-4) {
+        camera.rotateX((Math.sin(t * 61) + Math.sin(t * 37.3)) * k * 0.5);
+        camera.rotateY((Math.sin(t * 53.7 + 1) + Math.sin(t * 29.1)) * k * 0.5);
+      }
+      if (!V.spec.bike) camera.rotateZ(Math.max(-0.045, Math.min(0.045, V.ay * 0.0022)));
+    }
+    player.root.visible = !(drive && driver.car.obj.userData.hide) && camDist > (drive ? 0 : 0.95);
     snap = false;
   }
   fovNow += (fov - fovNow) * (state.shot ? 1 : Math.min(1, dt * 6));
@@ -1326,16 +1474,34 @@ function tick(dt) {
   const modal = ui.modalOpen() || map.isOpen();
   if (modal && !modalWas) (keys.clear(), resetStick());
   modalWas = modal;
+  readPad();
+  if (pad.on && state.mode === 'walk' && !modal) {
+    if (pad.rx || pad.ry) turnEye(-pad.rx * dt * 2.9, pad.ry * dt * 1.7);
+    if (driver.S.on) {
+      if (pad.hit[1]) getOut();
+    } else {
+      if (pad.hit[0]) jump();
+      if (pad.hit[2]) act(near);
+      if (pad.hit[3]) {
+        const v = vehicleNear(4.5);
+        if (v) act(v);
+      }
+    }
+    if (pad.hit[9]) map.open();
+    if (pad.hit[11]) cycleCam();
+  }
+  hud.update(t, driver.S.on && driver.car.spec.id !== 'cycle' ? driver : null, driver.S.on ? driver.car.spec : null);
   if (state.mode === 'walk' && !modal) {
     if (driver.S.on) {
       const has = (...k) => k.some((x) => keys.has(x));
       const inp = {
-        throttle: Math.max(has('w', 'arrowup') ? 1 : 0, stick.active ? Math.max(0, stick.y) : 0),
-        brake: Math.max(has('s', 'arrowdown') ? 1 : 0, stick.active ? Math.max(0, -stick.y) : 0),
-        steer: Math.max(-1, Math.min(1, (has('a', 'arrowleft') ? 1 : 0) - (has('d', 'arrowright') ? 1 : 0) - (stick.active ? stick.x : 0))),
-        handbrake: has(' '), boost: has('shift'), hop: has(' '),
+        throttle: Math.max(has('w', 'arrowup') ? 1 : 0, stick.active ? Math.max(0, stick.y) : 0, pad.rt),
+        brake: Math.max(has('s', 'arrowdown') ? 1 : 0, stick.active ? Math.max(0, -stick.y) : 0, pad.lt),
+        // keys are all or nothing, so they wind the wheel on; a stick is the wheel
+        steer: (has('a', 'arrowleft') ? 1 : 0) - (has('d', 'arrowright') ? 1 : 0),
+        wheel: stick.active ? -stick.x : pad.lx ? -pad.lx : null,
+        handbrake: has(' ') || !!pad.held[0], boost: has('shift') || !!pad.held[2], hop: has(' ') || !!pad.held[0], rewind: has('r') || !!pad.held[3],
       };
-      if (keys.has('r')) (driver.reset(), keys.delete('r'));
       const stuck = driver.update(dt, inp, t);
       if (stuck) driver.reset();
       state.pos.set(driver.S.x, driver.S.y, driver.S.z);
@@ -1362,15 +1528,25 @@ function tick(dt) {
   // steps and kerbs are eased, for the body and for the camera
   state.stepY ??= state.pos.y;
   const lift = state.pos.y - state.stepY;
-  state.stepY = Math.abs(lift) > 0.9 || state.air > 0.05 || state.play || state.swim ? state.pos.y : state.stepY + lift * (1 - Math.exp(-dt * 16));
+  state.stepY = Math.abs(lift) > 0.9 || state.air > 0.05 || state.play || state.swim || moves.on ? state.pos.y : state.stepY + lift * (1 - Math.exp(-dt * 16));
   if (!driver.S.on) {
     const r = player.root;
     r.position.set(state.pos.x, state.stepY, state.pos.z);
+    r.rotation.order = 'YXZ';
     if (state.seat) r.position.y = state.seat.y + (state.seat.h - 0.46);
     r.rotation.y = state.heading;
     if (state.prop && state.prop < t) ((state.cup.visible = false), (state.prop = 0));
-    const pose = state.play ? state.play.pose : state.seat ? 'sit' : state.swim ? 'swim' : state.air > 0.14 ? (state.vy > 0 ? 'jump' : 'fall') : state.landed > t - 0.25 ? 'land' : state.poseUntil > t && state.speed < 1 ? state.pose : state.speed > 0.15 ? 'walk' : 'idle';
-    animate(player, pose, t, state.speed);
+    const rolling = t - (state.rollAt ?? -9) < 0.62;
+    if (rolling) player.mv = { u: (t - state.rollAt) / 0.62 };
+    const pose = state.play ? state.play.pose : state.seat ? 'sit' : moves.pose(player) || (state.swim ? 'swim' : state.air > 0.14 ? (state.vy > -3 ? 'jump' : 'fall') : rolling ? 'roll' : state.landed > t - 0.3 ? 'land' : state.skid > 0.12 ? 'skid' : state.poseUntil > t && state.speed < 1 ? state.pose : state.speed > 0.15 ? 'walk' : 'idle');
+    player.stride = (player.stride || 0) + dt * (4.2 + state.speed * 1.05);
+    // one pose melts into the next, and the body leans into its turns
+    if (pose !== state.was) (state.from = state.was), (state.was = pose), (state.mix = 0);
+    state.mix = Math.min(1, (state.mix ?? 1) + dt * (pose === 'roll' || pose === 'mantle' ? 14 : 8));
+    if (player.react || player.ep || state.mix >= 1) animate(player, pose, t, state.speed);
+    else animateBlend(player, state.from, pose, state.mix, t, state.speed);
+    const lean = moves.on || state.swim || state.seat || player.react ? 0 : Math.max(-0.24, Math.min(0.24, -state.turn * state.speed * 0.0062));
+    r.rotation.z += (lean - r.rotation.z) * Math.min(1, dt * 10);
   } else if (!driver.car.obj.userData.hide) {
     const cy = driver.car.spec.id === 'cycle';
     player.crank = driver.car.obj.userData.crank?.() || 0;
@@ -1428,6 +1604,9 @@ function tick(dt) {
 }
 function frame() {
   tick(Math.min(0.05, clock.getDelta()));
+  // (three.js poses skinned bodies once per frame number, and the shadow pass uses the number up: on
+  // frames without one, people would be drawn where they were a frame ago)
+  renderer.info.render.frame++;
   if (window.DRAW !== 0) renderer.render(scene, camera);
   if (window.DRAW > 0) window.DRAW--;
 }
@@ -1446,13 +1625,17 @@ void NODE_Y;
 void NPC_TALK;
 void DISTRICTS;
 
+// the controls, as they are here
+document.getElementById('keys').innerHTML = `<div><kbd>WASD</kbd> move <kbd>Shift</kbd> sprint <kbd>Space</kbd> jump, vault, climb <kbd>S</kbd> climb down <kbd>Q</kbd> stroll <kbd>V</kbd> mouse look</div>
+  <div><kbd>E</kbd> use, get in <kbd>B</kbd> bring my ride <kbd>C</kbd> camera <kbd>R</kbd> rewind (driving) <kbd>L</kbd> time <kbd>O</kbd> map <kbd>J</kbd> journal <kbd>H</kbd> hire · or plug in a controller</div>`;
+
 applyTime();
 await step('Hanging the pictures', 0.7);
 repairAllNormals(scene);
 C.B.update(camera.position.x, camera.position.z);
 tick(0.016);
 await finishLoading({ renderer, scene, camera, render: () => renderer.render(scene, camera) });
-window.__city = { phys, dressed, streets, C, state, driver, map, scene, camera, renderer, ui, act, putAt, travelTo, tick, enterRoom, leaveRoom, getIn, getOut, floorAt, collide, ground, PLACES, STOPS, keys, setMode, cycleTime, time: (i) => ((timeI = i), applyTime()), get near() { return near; } };
+window.__city = { player, moves, phys, dressed, streets, C, state, driver, map, scene, camera, renderer, ui, act, putAt, travelTo, tick, enterRoom, leaveRoom, getIn, getOut, floorAt, collide, ground, PLACES, STOPS, keys, setMode, cycleTime, time: (i) => ((timeI = i), applyTime()), get near() { return near; } };
 renderer.setAnimationLoop(frame);
 hideLoader();
 ui.ready();

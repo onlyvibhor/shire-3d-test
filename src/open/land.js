@@ -426,7 +426,7 @@ export function buildRoads(Ctx) {
         const z = p.z + p.tx * o;
         if (!shared(r, x, z, p.y) && nd > NODE_R + 3) {
           B.kit('lamp', x, p.y + 0.18, z, Math.atan2(-p.tz * -e, p.tx * -e));
-          addPost(x, z, 0.16, p.y, p.y + 5);
+          addPost(x, z, 0.16, p.y, p.y + 5).kind = 'lamp';
           lamps.push([x, p.y, z]);
         }
       }
@@ -560,7 +560,7 @@ export function buildRoads(Ctx) {
       c.rotateY(0);
       if (a % 8 === 4) {
         B.kit('lamp', x + Math.cos(t0) * (NODE_R + 1.8), y + 0.18, z + Math.sin(t0) * (NODE_R + 1.8), Math.atan2(-Math.cos(t0), -Math.sin(t0)));
-        addPost(x + Math.cos(t0) * (NODE_R + 1.8), z + Math.sin(t0) * (NODE_R + 1.8), 0.16, y, y + 5);
+        addPost(x + Math.cos(t0) * (NODE_R + 1.8), z + Math.sin(t0) * (NODE_R + 1.8), 0.16, y, y + 5).kind = 'lamp';
       }
     }
   }
