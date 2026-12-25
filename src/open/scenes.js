@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { floorAt, collide } from './phys.js';
 import { beatsOf, holds, from } from './stories.js';
+import { roomBeats, stopAt } from './roomshots.js';
 import { chapterBeats, SET } from './career.js';
 import './scenes.css';
 
@@ -30,18 +31,24 @@ export function createScenes({ C, ui, camera, renderer, scene, state, player, pr
     return best;
   };
   // in front of a board: `side` swings round it, `near` steps in
-  function front(b, side = 0, near = 1) {
+  function front(b, side = 0, near = 1, squeeze = 1) {
     const asp = innerWidth / innerHeight;
     const D = Math.max((b.h / 2 / T) * 2.12, (b.w / 2 / (T * asp)) * 1.3) * near;
     const nx = Math.sin(b.yaw + side);
     const nz = Math.cos(b.yaw + side);
-    let dist = D;
+    let dist = D * squeeze;
+    if (b.frame) {
+      // indoors: up to the walls, closer still if asked
+      const R = b.frame.bounds;
+      const o = b.frame.origin;
+      while (dist > 0.8 && (b.x + nx * dist < o.x + R.minX + 0.4 || b.x + nx * dist > o.x + R.maxX - 0.4 || b.z + nz * dist < o.z + R.minZ + 0.4 || b.z + nz * dist > o.z + R.maxZ - 0.4)) dist -= 0.2;
+    } else
     // (no further back than there's room, and then a wider lens)
     for (let d = 1.5; d < D; d += 0.5) if (collide(b.x + nx * d, b.z + nz * d, 0.25, b.y - 0.4, 0.8, 0.1).hit) {
       dist = Math.max(3, d - 0.6);
       break;
     }
-    if (side && dist < D * 0.85) return front(b, 0, near);
+    if (side && !b.frame && dist < D * 0.85) return front(b, 0, near);
     const drop = b.h * 0.4;
     return { pos: [b.x + nx * dist, b.y - drop * 0.25, b.z + nz * dist], look: [b.x, b.y - drop, b.z], fov: Math.min(78, (Math.atan((D / dist) * T) * 360) / Math.PI) };
   }
@@ -50,50 +57,112 @@ export function createScenes({ C, ui, camera, renderer, scene, state, player, pr
     const near = C.boards.boards.filter((b) => b.slug === slug).map((b) => ({ b, d: Math.hypot(b.x - x, b.y - 4, b.z - z) })).filter((q) => q.d < max).sort((p, q) => p.d - q.d);
     return (near.find((q) => front(q.b).fov < 52) || near[0])?.b || null;
   }
-  // How much of a board that view really shows: drawn very small, the board in one flat colour, and counted.
-  // (trees, wires and arches have no walls to ask)
+  // ---------- frames and screens indoors ----------
+  // Each stands in for a hoarding: a picture of its own is hung over it while its story plays.
+  const none = new THREE.MeshBasicMaterial({ color: '#1a0b22' });
+  function frames(room) {
+    if (room.frames) return room.frames;
+    const n = new THREE.Vector3();
+    room.frames = [];
+    room.group.updateMatrixWorld(true);
+    for (const m of room.clickables) {
+      const a = m.userData?.action;
+      const g = m.geometry?.parameters;
+      if (a?.kind !== 'project' || !a.slug || m.geometry.type !== 'PlaneGeometry') continue;
+      m.getWorldPosition(v);
+      n.set(0, 0, 1).transformDirection(m.matrixWorld);
+      if (Math.abs(n.y) > 0.6) continue;
+      room.frames.push({ frame: room, of: m, n: n.clone(), turn: m.getWorldQuaternion(new THREE.Quaternion()), x: v.x + n.x * 0.04, y: v.y + n.y * 0.04, z: v.z + n.z * 0.04, yaw: Math.atan2(n.x, n.z), w: g.width, h: g.height });
+    }
+    return room.frames;
+  }
+  // the one to use: near, and big enough to see
+  function frame(slug, x, z, max = 60) {
+    const list = frames(state.indoor).filter((b) => slug === '*' || b.of.userData.action.slug === slug).map((b) => ({ b, d: Math.hypot(b.x - x, b.z - z) })).filter((q) => q.d < max).sort((p, q) => p.d - q.d);
+    return (list.find((q) => q.b.w * q.b.h > 1.7) || list[0])?.b || null;
+  }
+  function hang(b) {
+    const g0 = new THREE.PlaneGeometry(b.w, b.h);
+    b.mesh = new THREE.Mesh(g0, none);
+    b.back = new THREE.Mesh(g0, none);
+    Object.assign(b, { g0, far: none, state: 0, tex: null });
+    b.mesh.position.set(b.x, b.y, b.z);
+    b.mesh.quaternion.copy(b.turn);
+    b.back.quaternion.copy(b.turn);
+    b.back.position.copy(b.mesh.position).addScaledVector(b.n, -0.015);
+    b.mesh.visible = b.back.visible = false;
+    scene.add(b.mesh, b.back);
+  }
+  function unhang(b) {
+    C.boards.release(b);
+    scene.remove(b.mesh, b.back);
+    b.g0.dispose();
+    b.mesh = b.back = null;
+  }
+
+  // How much of a board that view really shows: drawn very small, everything in black, then the board in
+  // green, and counted. (Trees, wires and arches have no walls to ask. One plain material for the lot, or
+  // the graphics card would have to prepare every material in the city a second time.)
   const tiny = new THREE.WebGLRenderTarget(128, 72);
   const px = new Uint8Array(128 * 72 * 4);
   const flat = new THREE.MeshBasicMaterial({ color: new THREE.Color(0, 1, 0), fog: false, toneMapped: false });
+  const dark = new THREE.MeshBasicMaterial({ color: '#000000', fog: false, toneMapped: false });
   const eye = new THREE.PerspectiveCamera();
+  const card = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), flat);
+  const alone = new THREE.Scene().add(card);
   function count(b, shot, near) {
     eye.fov = shot.fov;
     eye.aspect = innerWidth / innerHeight;
     eye.near = near;
-    eye.far = 400;
+    eye.far = depth(b, shot, Math.max) + 1; // (nothing beyond it matters)
     eye.position.fromArray(shot.pos);
     eye.lookAt(...shot.look);
     eye.updateProjectionMatrix();
+    card.position.set(b.x, b.y, b.z);
+    if (b.turn) card.quaternion.copy(b.turn);
+    else card.rotation.set(0, b.yaw, 0);
+    card.position.addScaledVector(v.set(0, 0, 1).applyQuaternion(card.quaternion), 0.05);
+    card.scale.set(b.w, b.h, 1);
     renderer.info.render.frame++;
     renderer.setRenderTarget(tiny);
     renderer.clear();
+    scene.overrideMaterial = dark;
     renderer.render(scene, eye);
+    scene.overrideMaterial = null;
+    renderer.render(alone, eye);
     renderer.readRenderTargetPixels(tiny, 0, 0, 128, 72, px);
     let n = 0;
-    for (let i = 0; i < px.length; i += 4) if (px[i] < 20 && px[i + 1] > 235 && px[i + 2] < 20) n++;
+    for (let i = 1; i < px.length; i += 4) if (px[i] > 128) n++;
     return n;
   }
   // the depth of its nearest corner from there
-  function depth(b, shot) {
+  function depth(b, shot, pick = Math.min) {
     const f = v.fromArray(shot.look).sub(pos2.fromArray(shot.pos)).normalize();
-    let d = Infinity;
-    for (const sx of [-1, 1]) for (const sy of [-1, 1]) d = Math.min(d, (b.x + (Math.cos(b.yaw) * sx * b.w) / 2 - shot.pos[0]) * f.x + (b.y + (sy * b.h) / 2 - shot.pos[1]) * f.y + (b.z - (Math.sin(b.yaw) * sx * b.w) / 2 - shot.pos[2]) * f.z);
+    let d = pick === Math.min ? Infinity : 0;
+    for (const sx of [-1, 1]) for (const sy of [-1, 1]) d = pick(d, (b.x + (Math.cos(b.yaw) * sx * b.w) / 2 - shot.pos[0]) * f.x + (b.y + (sy * b.h) / 2 - shot.pos[1]) * f.y + (b.z - (Math.sin(b.yaw) * sx * b.w) / 2 - shot.pos[2]) * f.z);
     return d;
   }
   const pos2 = new THREE.Vector3();
   // the good places to look at a board from, best first
   function views(b, most = 5) {
-    const m = b.mesh.material;
-    const vis = b.mesh.visible;
     const shadows = renderer.shadowMap.autoUpdate;
-    b.mesh.material = flat;
-    b.mesh.visible = true;
-    renderer.shadowMap.autoUpdate = false;
+    const clearing = renderer.autoClear;
+    const back = scene.background;
+    renderer.shadowMap.autoUpdate = renderer.autoClear = false;
+    renderer.shadowMap.needsUpdate = false;
+    scene.background = null;
+    // (light, glass and holograms don't stand in the way)
+    const air = [];
+    scene.traverseVisible((o) => {
+      if ((o.isMesh || o.isPoints || o.isLine || o.isSprite) && (o.isSprite || [].concat(o.material).every((m) => m.transparent || m.side === THREE.BackSide))) air.push(o);
+    });
+    for (const o of air) o.visible = false;
     const list = [];
     try {
       const all = count(b, front(b), depth(b, front(b)) * 0.96) || 1;
-      for (const [side, near] of [[0, 1], [0.2, 1], [-0.2, 1], [0.4, 1], [-0.4, 1], [0.6, 1], [-0.6, 1], [0, 0.7]]) {
-        const shot = front(b, side, near);
+      const tries = [[0, 1], [0.2, 1], [-0.2, 1], [0.4, 1], [-0.4, 1], ...(b.frame ? [[0, 1, 0.75], [0.25, 1, 0.75], [-0.25, 1, 0.75], [0, 1, 0.55], [0.25, 1, 0.55], [-0.25, 1, 0.55]] : [[0.6, 1], [-0.6, 1], [0, 0.7]])];
+      for (const [side, near, squeeze] of tries) {
+        const shot = front(b, side, near, squeeze);
         shot.seen = count(b, shot, 0.35) / (all * Math.cos(side) * (near < 1 ? 1 / near ** 2 : 1));
         shot.near = 0.35;
         list.push(shot);
@@ -106,9 +175,10 @@ export function createScenes({ C, ui, camera, renderer, scene, state, player, pr
       if (best.seen < 0.8) best.near = Math.max(0.35, depth(b, best) * 0.9);
       return [best];
     } finally {
-      b.mesh.material = m;
-      b.mesh.visible = vis;
+      for (const o of air) o.visible = true;
+      scene.background = back;
       renderer.setRenderTarget(null);
+      renderer.autoClear = clearing;
       renderer.shadowMap.autoUpdate = shadows;
     }
   }
@@ -169,15 +239,17 @@ export function createScenes({ C, ui, camera, renderer, scene, state, player, pr
   }
   // a project, on the nearest of its hoardings (or the one given)
   function project(slug, board = null) {
-    if (state.indoor || !projects[slug]) return false;
+    if (!projects[slug]) return false;
     const P = state.pos;
-    const b = board || nearest(slug, P.x, P.y + 2, P.z, 26, true);
+    const room = state.indoor;
+    const b = board || (room ? frame(slug, P.x, P.z) : nearest(slug, P.x, P.y + 2, P.z, 26, true));
     if (!b) return false;
-    const src = b.src;
+    const src = room ? projects[slug].images[0] : b.src;
     close(true);
     player.root.visible = false;
+    if (room) hang(b);
     begin({ kind: 'project', slug, b, src, beats: beatsOf(slug, projects[slug], src), swing: views(b) });
-    if (b.state !== 2) C.boards.swap(b, src);
+    if (!room && b.state !== 2) C.boards.swap(b, src);
     onStudied(slug);
     return true;
   }
@@ -218,6 +290,18 @@ export function createScenes({ C, ui, camera, renderer, scene, state, player, pr
     return begin({ kind: 'place', p, beats, tour, next, onNext, more: index + 1 < total });
   }
 
+  // the building you're in, stop by stop
+  function room(p) {
+    const r = state.indoor;
+    if (!r || r.id !== p?.id) return false;
+    const k = stopAt(r, state.pos.x, state.pos.z);
+    ui.hidePlace();
+    player.root.visible = false;
+    begin({ kind: 'room', p, beats: roomBeats(r, frame), next: places[(places.indexOf(p) + 1) % places.length] });
+    player.root.visible = false;
+    if (k) show(k);
+    return true;
+  }
   // a chapter of the career, from its arch on the story wall
   function chapter(k) {
     const c = chapters[k];
@@ -247,7 +331,7 @@ export function createScenes({ C, ui, camera, renderer, scene, state, player, pr
     else {
       const was = s.shot;
       s.shot = b.board ? (b.shot ||= views(b.board, 1)[0]) : b.shot;
-      if (b.board && !b.board.state) C.boards.swap(b.board, b.board.src);
+      if (b.board && !b.board.frame && !b.board.state) C.boards.swap(b.board, b.board.src);
       // (a cut, not a flight through houses, whenever it's somewhere else)
       if (was !== s.shot) s.cut = true;
     }
@@ -297,10 +381,10 @@ export function createScenes({ C, ui, camera, renderer, scene, state, player, pr
     if (on) on.closest('ol').scrollLeft = on.offsetLeft - on.closest('ol').offsetLeft - 60;
     // (the next hoarding's picture, fetched ahead)
     const ahead = s.beats[s.k + 1]?.board;
-    if (ahead && ahead !== b.board && !ahead.state) new Image().src = ahead.src;
+    if (ahead && ahead !== b.board && ahead.src && !ahead.state) new Image().src = ahead.src;
     if (b.pics.length) picture(0);
     else stopFilm();
-    if (last && s.kind !== 'place' && !s.told) (s.told = true), onStory(s.kind === 'project' ? s.slug : `chapter-${s.c.id}`, s.kind === 'project' ? projects[s.slug].title : s.c.title);
+    if (last && s.kind !== 'place' && !s.told) (s.told = true), onStory(...(s.kind === 'project' ? [s.slug, projects[s.slug].title] : s.kind === 'room' ? [`room-${s.p.id}`, s.beats[0].head] : [`chapter-${s.c.id}`, s.c.title]));
   }
   let filmed = null;
   function stopFilm() {
@@ -313,6 +397,7 @@ export function createScenes({ C, ui, camera, renderer, scene, state, player, pr
     const p = s.beat.pics[i];
     s.pic = i;
     stopFilm();
+    if (s.b.frame) s.b.mesh.visible = s.b.back.visible = true;
     if (p.video) filmed = C.boards.film(s.b, p.video);
     else if (p.src) C.boards.swap(s.b, p.src, p.src !== s.src);
     const n = s.beat.pics.length;
@@ -411,6 +496,7 @@ export function createScenes({ C, ui, camera, renderer, scene, state, player, pr
       const { k } = back;
       close(true);
       begin(back);
+      if (back.kind === 'room') player.root.visible = false;
       return show(k);
     }
     close();
@@ -421,7 +507,8 @@ export function createScenes({ C, ui, camera, renderer, scene, state, player, pr
     const s = S;
     S = null;
     stopFilm();
-    if (s.b && (s.b.src !== s.src || s.b.fit)) C.boards.swap(s.b, s.src);
+    if (s.b?.frame) unhang(s.b);
+    else if (s.b && (s.b.src !== s.src || s.b.fit)) C.boards.swap(s.b, s.src);
     state.shot = null;
     camera.near = 0.35;
     camera.updateProjectionMatrix();
@@ -474,5 +561,5 @@ export function createScenes({ C, ui, camera, renderer, scene, state, player, pr
     state.shot = { pos: pos.toArray(), look: look.toArray(), fov: s.f };
   }
 
-  return { project, place, chapter, update, close, leave, press, step, nearest, show, get on() { return S; } };
+  return { project, place, chapter, room, update, close, leave, press, step, nearest, show, get on() { return S; } };
 }

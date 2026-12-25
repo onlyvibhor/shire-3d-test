@@ -16,6 +16,7 @@ import { makePerson } from '../characters.js';
 import { makeBicycle } from '../jaipur.js';
 import { playerPos } from '../village.js';
 import { sfx } from '../audio.js';
+import { CITY } from '../lookmode.js';
 import { rng } from '../world.js';
 import {
   makeShell, partition, zone, addThing, addCollider, addBox, addFootprint, addNpc, clickable, plate, lamp, sofa, armchair, coffeeTable, plant,
@@ -631,7 +632,7 @@ export function buildHome(origin) {
     c.fillText(`${PROJECTS.mentor.metrics[0][0]} sessions`, 24, h * 0.42);
     c.fillStyle = '#ffffff';
     c.font = `500 ${h * 0.13}px ${FONT.sans}`;
-    c.fillText('One-to-one mentoring on ADPList', 24, h * 0.68);
+    fillFit(c, 'One-to-one mentoring on ADPList', 24, h * 0.68, CITY && w - 48);
   });
   adp.position.set(-4.18, 2.4, -1.0);
   adp.rotation.y = -Math.PI / 2;
@@ -701,7 +702,7 @@ export function buildHome(origin) {
     c.font = `700 ${h * 0.45}px ${FONT.sans}`;
     c.textAlign = 'center';
     c.textBaseline = 'middle';
-    fillFit(c, 'RECOGNITION · find all four on the island', w / 2, h / 2 + 2, w - 30);
+    fillFit(c, CITY ? 'RECOGNITION' : 'RECOGNITION · find all four on the island', w / 2, h / 2 + 2, w - 30);
   });
   plaque.position.set(0, 3.1, 0.02);
   cab.add(plaque);
@@ -710,7 +711,7 @@ export function buildHome(origin) {
     const pts = [[0, 0], [0.2, 0], [0.07, 0.08], [0.06, 0.32], [0.22, 0.45], [0.25, 0.72], [0, 0.6]].map(([x, y]) => new THREE.Vector2(x, y));
     cup.add(new THREE.Mesh(new THREE.LatheGeometry(pts, 20), GOLD));
     cup.position.set(-1.25 + k * 0.83, 0.95, 0.46);
-    cup.visible = false;
+    cup.visible = CITY; // (on the island they're won by finding them)
     cup.userData.dynamic = true;
     cab.add(cup);
     cups.push(cup);
@@ -738,7 +739,7 @@ export function buildHome(origin) {
     c.font = `700 ${h * 0.38}px ${FONT.sans}`;
     c.textAlign = 'center';
     c.textBaseline = 'middle';
-    c.fillText('✉️  Write to Vibhor', w / 2, h / 2 + 2);
+    fillFit(c, '✉️  Write to Vibhor', w / 2, h / 2 + 2, CITY && w - 30);
   });
   note.position.set(0, 1.85, -0.45);
   wd.add(note);

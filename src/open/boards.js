@@ -2,6 +2,7 @@
 // waiting for more (src/content/slots). From afar they all share one small sheet; the full picture loads
 // as you come near and is let go again once you've left.
 import * as THREE from 'three';
+import { TEXTURE_CAP } from '../compat.js';
 import list from '../content/open-boards.json';
 import { PROJECTS } from '../data.js';
 import { canvasTexture } from '../materials.js';
@@ -169,7 +170,8 @@ export function createBoards(scene, C) {
     try {
       const blob = await (await fetch(b.src)).blob();
       const probe = await createImageBitmap(blob);
-      const k = Math.min(1, (b.fit ? 1600 : 1024) / Math.max(probe.width, probe.height));
+      // (never over the renderer's limit: it would shrink it again, and may turn it upside down doing so)
+      const k = Math.min(1, Math.min(b.fit ? 1600 : 1024, TEXTURE_CAP) / Math.max(probe.width, probe.height));
       const img = await createImageBitmap(probe, { resizeWidth: Math.max(1, Math.round(probe.width * k)), resizeHeight: Math.max(1, Math.round(probe.height * k)), resizeQuality: 'high', imageOrientation: 'flipY' });
       const a = probe.width / probe.height;
       probe.close();
@@ -234,7 +236,7 @@ export function createBoards(scene, C) {
       b.mesh.geometry = new THREE.PlaneGeometry(Math.min(b.w, b.h * a), Math.min(b.h, b.w / a));
       b.state = 2;
       held++;
-      behind(b, true);
+      if (!b.frame) behind(b, true);
     }, { once: true });
     el.play().catch(() => {});
     return el;
@@ -255,7 +257,7 @@ export function createBoards(scene, C) {
     b.mesh.geometry = n.mesh.geometry;
     b.tex = n.tex;
     b.state = 2;
-    behind(b, fit);
+    if (!b.frame) behind(b, fit);
   }
   let k = 0;
   function update(camera) {
@@ -274,6 +276,7 @@ export function createBoards(scene, C) {
   }
   return {
     boards, next, left, hang, stand, update, swap, film,
+    release: (b) => (b.ticket = (b.ticket || 0) + 1) && b.state === 2 && drop(b),
     // (pictures shine less at night, so they don't glare)
     night: (n) => {
       const c = 1 - n * 0.22;

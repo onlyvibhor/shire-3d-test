@@ -453,6 +453,8 @@ async function enterRoom(id) {
       room.id = id;
       repairAllNormals(room.group);
       room.interactables.push({ kind: 'exit', label: 'Back to the city', verb: 'Exit', x: room.origin.x + room.exit.x, z: room.origin.z + room.exit.z });
+      // (by the door: be shown round)
+      room.interactables.push({ kind: 'place', id, verb: 'See', label: `${PLACES.find((p) => p.id === id).name}, stop by stop`, x: room.origin.x + room.spawn.x, z: room.origin.z + room.spawn.z - 1.4 });
       rooms[id] = room;
     }
   } catch (e) {
@@ -657,7 +659,7 @@ const chapterPage = (i) => ui.openCareer(CHAPTERS[i], { chapters: CHAPTERS, go: 
 // a place, introduced: as a scene out in the city, on its card indoors
 function tell(id) {
   const p = PLACES.find((q) => q.id === id);
-  if (!game.scenes.place(p)) ui.showPlace(p, { expand: true });
+  if (!game.scenes.room(p) && !game.scenes.place(p)) ui.showPlace(p, { expand: true });
 }
 function act(a) {
   if (!a || entering) return;
@@ -695,7 +697,10 @@ function act(a) {
   } else if (k === 'egg') {
     found('nest');
     ui.toast('<b>👣 Three big eggs in a nest of twigs.</b> One of them wobbles. Best not be here when mum gets back.', 4200);
-  } else if (k === 'screen') ui.openProject(a.screen?.userData?.action?.slug);
+  } else if (k === 'screen') {
+    const slug = a.screen?.userData?.action?.slug;
+    game.scenes.project(slug) || ui.openProject(slug);
+  }
   else if (k === 'link') ui.openWeb(a.url, a.title || a.label);
   else if (k === 'tools' || k === 'playbook' || k === 'leadership') ui.openPlaybook?.();
   else if (k === 'awards') tell('awards');
