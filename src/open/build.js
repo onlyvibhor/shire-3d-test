@@ -243,7 +243,7 @@ export function text(str, { fg = '#fff', bg = null, weight = 800, glow = true, s
   let sh = sheets.find((s) => s.glow === glow && (s.x + w <= SHEET || s.y + RH * 2 <= SHEET));
   if (!sh) {
     const tex = canvasTexture(SHEET, SHEET, (c) => c.clearRect(0, 0, SHEET, SHEET));
-    const mat = glow ? new THREE.MeshBasicMaterial({ map: tex, transparent: true, alphaTest: 0.05, toneMapped: false, side: THREE.DoubleSide }) : new THREE.MeshStandardMaterial({ map: tex, transparent: true, alphaTest: 0.05, roughness: 0.8 });
+    const mat = glow ? new THREE.MeshBasicMaterial({ map: tex, transparent: true, alphaTest: 0.05, toneMapped: false }) : new THREE.MeshStandardMaterial({ map: tex, transparent: true, alphaTest: 0.05, roughness: 0.8 });
     if (glow) mat.color.setScalar(1.25);
     sh = { tex, mat: keep(mat), glow, x: 0, y: 0, c: tex.image.getContext('2d') };
     sheets.push(sh);

@@ -126,6 +126,8 @@ export function createBoards(scene, C) {
     const B = C.B;
     if (frame) {
       B.box(matt('#241a2e'), w + 0.36, h + 0.36, 0.22, 0, -h / 2 - 0.18, -0.15, F);
+      // the back, for boards you can walk round
+      B.box(matt('#b8604f'), w + 0.3, h + 0.3, 0.05, 0, -h / 2 - 0.15, -0.28, F);
       if (frame === 'neon') {
         const n = neon(color);
         for (const s of [-1, 1]) {

@@ -275,9 +275,12 @@ export function dressCity(C) {
     let made2 = 0;
     const xs = D.poly.map((p) => p[0]);
     const zs = D.poly.map((p) => p[1]);
-    for (let x = Math.min(...xs); x < Math.max(...xs); x += 7) for (let z = Math.min(...zs); z < Math.max(...zs); z += 7) {
+    const spots = [];
+    for (let x = Math.min(...xs); x < Math.max(...xs); x += 7) for (let z = Math.min(...zs); z < Math.max(...zs); z += 7) spots.push([r(), x, z]);
+    // (in no order, so they spread over the district)
+    for (const [, x, z] of spots.sort((a, b) => a[0] - b[0])) {
       const R = 6.4;
-      if (made2 > 7 || !inPoly(D.poly, x, z) || !free(x, z, R + 0.6)) continue;
+      if (made2 > 11 || !inPoly(D.poly, x, z) || !free(x, z, R + 0.6)) continue;
       const p = nearRoad(x, z);
       const hs = [0, 1, 2, 3].map((k) => ground(x + Math.cos(k * 1.57) * R, z + Math.sin(k * 1.57) * R));
       const y = Math.max(...hs) + 0.06;
@@ -320,6 +323,27 @@ export function dressCity(C) {
       take(x, z, R);
       made2++;
       count.courts++;
+    }
+    // gardens in what ground is left: a tree or a bed of flowers, and grass round them
+    const petal = ['#ff5f9a', '#ffd34d', '#ff7a2e', '#c69bff', '#ff9ec0', '#fff0a0'];
+    for (const [k, x0, z0] of spots) {
+      const x = x0 + (k - 0.5) * 5;
+      const z = z0 + (r() - 0.5) * 5;
+      if (!inPoly(D.poly, x, z) || !free(x, z, 2.2)) continue;
+      const y = ground(x, z);
+      if (k < 0.42) {
+        B.kit('tree', x, y - 0.05, z, k * 14, 0.75 + r() * 0.5);
+        C.post(x, z, 0.3, y - 1, y + 4);
+      } else if (k < 0.8) {
+        const pet = petal[Math.floor(r() * petal.length)];
+        for (let i = 0; i < 12; i++) {
+          const a = r() * 6.28;
+          const q = Math.sqrt(r()) * 2.4;
+          B.kit(`flower${pet}`, x + Math.cos(a) * q, y, z + Math.sin(a) * q, r() * 6, 0.8 + r() * 0.5);
+        }
+      }
+      for (let i = 0; i < 4; i++) B.kit('tuft', x + (r() - 0.5) * 5, y - 0.03, z + (r() - 0.5) * 5, r() * 6, 0.8 + r() * 0.7);
+      take(x, z, 2.2);
     }
   }
 

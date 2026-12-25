@@ -299,7 +299,7 @@ export function fillStreets(Ctx) {
       } else {
         const H = Math.min(tall, 26);
         const b = roseBlock(B, F, w, d, H, r, { near: 2, board: r() < 0.75, skin: sk, signs: false });
-        for (const q of b.boards) boards.push({ ...q, F, x0: x, z0: z, yaw0: yaw, y0: y, key: D.key });
+        for (const q of b.boards) boards.push({ ...q, y0: y, key: D.key });
         addBlock(x, z, w, d, yaw, y - 2, y + b.top);
         wire(B, F, w, d, Math.min(H, b.top), r, names);
         made.push({ x, z, yaw, w, d, H: b.top, y, key: D.key });

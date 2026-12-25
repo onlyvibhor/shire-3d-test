@@ -441,7 +441,7 @@ export function createTraffic(C, count) {
   return {
     cars, update,
     near(x, y, z, r) {
-      return cars.find((c) => c.on && c.v < 7 && Math.abs(c.y - y) < 2 && Math.hypot(c.x - x, c.z - z) < r) || null;
+      return cars.find((c) => c.on && c.v < 12 && Math.abs(c.y - y) < 2 && Math.hypot(c.x - x, c.z - z) < r) || null;
     },
   };
 }

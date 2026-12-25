@@ -36,7 +36,7 @@ export function buildLand(scene) {
     c.fillStyle = '#f4f4f4';
     c.fillRect(0, 0, w, h);
     const r = rng(9);
-    for (let i = 0; i < 2600; i++) {
+    for (let i = 0; i < 7000; i++) {
       const g = 205 + Math.floor(r() * 50);
       c.fillStyle = `rgba(${g},${g},${g},.55)`;
       const s = 1 + r() * 4;
@@ -185,8 +185,10 @@ export function buildSky(scene) {
           vec2 p = v.xz / (v.y + 0.12) * 1.3 + t * 0.004;
           float k = n(p) * 0.55 + n(p * 2.3) * 0.3 + n(p * 5.1) * 0.15;
           c = mix(c, mix(vec3(1.0), low, 0.35), smoothstep(0.55, 0.85, k) * smoothstep(0.02, 0.2, v.y) * (0.6 - night * 0.5));
-          vec2 g = floor(v.xz / (v.y + 0.4) * 150.0);
-          c += night * step(0.9965, h(g)) * h(g + 3.0) * 0.8;
+          // (a hash without a sine: that one falls into rows on some cards)
+          vec2 q = v.xz / (v.y + 0.4) * 90.0; vec2 g = floor(q);
+          vec3 a = fract(vec3(g.xyx) * vec3(0.1031, 0.1030, 0.0973)); a += dot(a, a.yzx + 33.33); vec3 w = fract((a.xxy + a.yzz) * a.zyx);
+          c += night * step(0.985, w.x) * smoothstep(0.16, 0.02, length(fract(q) - 0.25 - w.yz * 0.5)) * (0.4 + w.y * 0.8);
         }
         gl_FragColor = vec4(c, 1.0);
         #include <colorspace_fragment>
@@ -518,6 +520,22 @@ export function plantLand(Ctx) {
     if (ground(x, z) < 0 - 0.2 || coastZ(x) - z < 40 || riverDist(x, z) < 34 || Math.hypot(x - 705, z + 260) < 150 || !bare(x, z, 4)) continue;
     tree(x, z, 0.8 + r() * 0.9);
   }
+  // wild flowers in drifts, and mounds of bush, over what would be bare
+  const wild = ['#ff5f9a', '#ffd34d', '#ff7a2e', '#c69bff', '#ff9ec0', '#fff0a0'];
+  for (let i = 0; i < 260; i++) {
+    const x = -770 + r() * 1540;
+    const z = -470 + r() * 730;
+    if (districtAt(x, z) || Math.hypot(x - 705, z + 260) < 120 || coastZ(x) - z < 42) continue;
+    const pet = wild[Math.floor(r() * wild.length)];
+    for (let k = 0; k < 16; k++) {
+      const a = r() * 6.28;
+      const q = r() ** 0.7 * 8;
+      const px = x + Math.cos(a) * q;
+      const pz = z + Math.sin(a) * q * 0.6;
+      if (ground(px, pz) < -0.3 || riverDist(px, pz) < 30 || !bare(px, pz, 1)) continue;
+      B.kit(`flower${pet}`, px, ground(px, pz), pz, r() * 6, 0.9 + r() * 0.6);
+    }
+  }
   // flowers in rows, open to walk and drive through
   for (const f of FIELDS) {
     const c = Math.cos(f[4]);
@@ -535,7 +553,7 @@ export function plantLand(Ctx) {
   for (let i = 0; i < 2600; i++) {
     const x = -780 + r() * 1560;
     const z = -480 + r() * 740;
-    if (districtAt(x, z) || ground(x, z) < 0 || coastZ(x) - z < 34 || fieldAt(x, z) || !bare(x, z, 0.6)) continue;
+    if (districtAt(x, z) || ground(x, z) < -0.3 || riverDist(x, z) < 30 || coastZ(x) - z < 34 || fieldAt(x, z) || !bare(x, z, 0.6)) continue;
     B.kit('tuft', x, ground(x, z) - 0.03, z, r() * 6, 1 + r() * 0.8);
   }
   // the beach

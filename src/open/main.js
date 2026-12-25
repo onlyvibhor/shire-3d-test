@@ -37,6 +37,8 @@ import { createBoards, SLOTS } from './boards.js';
 import { createGarage, createDriver, createTraffic, createPeople } from './life.js';
 import { createCityMap } from './map.js';
 
+const NIGHT_SEA = new THREE.Color('#16406e');
+
 document.title = 'Vibhor Mathur · The open city';
 document.body.classList.add('is-city');
 document.getElementById('map-title').textContent = 'Vibhor’s city';
@@ -122,11 +124,9 @@ function placePictures() {
   const take = (key, tall = null) => bd.next(C.pool[key], tall) || any.reduce((a, k) => a || bd.next(C.pool[k], tall), null) || bd.next([...new Set(bd.unused().map((u) => u.slug))], tall);
   let n = 0;
   const cols = ['#22e0ee', '#ff4f9e', '#ffb02e', '#a56bff', '#4dffb0'];
-  const v = new THREE.Vector3();
   for (const q of streets.boards) {
-    v.set(q.x, q.y, q.z).applyMatrix4(q.F);
     n++;
-    bd.hang({ x: v.x, y: v.y, z: v.z, yaw: q.yaw0 + q.yaw, w: q.w, h: q.h, ground: q.y0 }, n % 6 === 0 ? null : take(q.key, false), { color: cols[n % 5] });
+    bd.hang({ x: q.x, y: q.y, z: q.z, yaw: q.yaw, w: q.w, h: q.h, ground: q.y0 }, n % 6 === 0 ? null : take(q.key, false), { color: cols[n % 5] });
   }
   // along every road, facing whoever is coming
   let k = 0;
@@ -533,7 +533,12 @@ function applyTime() {
   scene.environment = envNow;
   scene.environmentIntensity = T.env;
   for (const m of NIGHT_GLOWS) if (m.userData?.base !== undefined || m.userData?.glowBase !== undefined) m.emissiveIntensity = (m.userData.glowBase ?? m.userData.base) * (0.25 + T.night * 0.75);
+  land.water.envMapIntensity = 1.1 - T.night * 0.9;
+  land.water.color.set('#2fa6bd').lerp(NIGHT_SEA, T.night);
+  land.water.roughness = 0.16 + T.night * 0.22;
+  land.water.normalScale.setScalar(0.35 - T.night * 0.22);
   M.road.envMapIntensity = 0.6 - T.night * 0.45;
+  M.tower.envMapIntensity = 1.7 - T.night * 1.25;
   C.boards.night(T.night);
   effects.night(T.night);
   const h = Math.floor(T.hour);
