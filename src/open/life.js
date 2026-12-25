@@ -114,6 +114,7 @@ export function createDriver(C, fx, sfx) {
       const got = Math.round((skill.points * skill.chain) / 5) * 5;
       if (got >= 50) {
         skill.banked = got;
+        C.onBank?.(got);
         skill.record = got > skill.best;
         skill.flash = t + 2.2;
         if (skill.record) {

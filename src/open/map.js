@@ -97,7 +97,21 @@ function draw(k) {
   return cv;
 }
 
-export function createCityMap({ places, stops, getState, onTravel, onOpen, onClose }) {
+// races are flags, viewpoints a kite shape, work a small square
+function icon(c, x, y, color, kind, r) {
+  c.beginPath();
+  if (kind === 'view') c.moveTo(x, y - r * 1.4), c.lineTo(x + r, y), c.lineTo(x, y + r * 1.4), c.lineTo(x - r, y);
+  else if (kind === 'race') c.moveTo(x - r, y + r * 1.3), c.lineTo(x - r, y - r * 1.3), c.lineTo(x + r * 1.2, y - r * 0.4), c.lineTo(x - r * 0.5, y + r * 0.4), c.lineTo(x - r * 0.5, y + r * 1.3);
+  else c.rect(x - r * 0.7, y - r * 0.7, r * 1.4, r * 1.4);
+  c.closePath();
+  c.fillStyle = color;
+  c.strokeStyle = '#2a1838';
+  c.lineWidth = r * 0.42;
+  c.stroke();
+  c.fill();
+}
+
+export function createCityMap({ marks = () => [], places, stops, getState, onTravel, onOpen, onClose }) {
   const small = draw(0.75);
   const el = document.createElement('div');
   el.id = 'mapview';
@@ -108,7 +122,7 @@ export function createCityMap({ places, stops, getState, onTravel, onOpen, onClo
   el.innerHTML = `<div class="mapview__card" style="width:min(1080px,96vw);max-width:none">
       <header class="mapview__head"><div><b>The open city</b><span>Pick a place to go there</span></div><button class="close" data-close aria-label="Close map">×</button></header>
       <div class="mapview__body" style="grid-template-columns:minmax(0,1fr) 210px"><canvas id="mv-canvas" width="${Math.round(W * 0.8)}" height="${Math.round(HH * 0.8)}" style="width:100%;height:auto;border-radius:16px;cursor:pointer"></canvas><ul id="mv-list" class="mapview__list" style="max-height:62vh;overflow:auto"></ul></div>
-      <p class="mapview__foot">Pink roads are flyovers. White roads are avenues.</p></div>`;
+      <p class="mapview__foot">Pink roads are flyovers. Flags are races, diamonds are viewpoints. Sync one and the work around it shows up.</p></div>`;
   document.body.appendChild(el);
   const cv = el.querySelector('canvas');
   const c = cv.getContext('2d');
@@ -137,6 +151,10 @@ export function createCityMap({ places, stops, getState, onTravel, onOpen, onClo
       c.strokeText(p.name, x, y - 15);
       c.fillStyle = '#fff';
       c.fillText(p.name, x, y - 15);
+    }
+    for (const [mx, mz, color, r, kind] of marks()) {
+      const [a, b] = px(mx, mz);
+      icon(c, a, b, color, kind, r + 3);
     }
     const [x, y] = px(s.x, s.z);
     c.save();
@@ -190,7 +208,7 @@ export function createCityMap({ places, stops, getState, onTravel, onOpen, onClo
       onOpen?.();
       render();
     },
-    mini(s, marks) {
+    mini(s, marks, extra = [], way = null, wayColor = '#ff4f9e') {
       if (n++ % 4) return;
       const S = 200;
       const k = s.fast ? 0.42 : 0.72;
@@ -202,6 +220,22 @@ export function createCityMap({ places, stops, getState, onTravel, onOpen, onClo
       m.scale(k, k);
       m.translate(-s.x, -s.z);
       m.drawImage(small, BOUNDS.x0, BOUNDS.z0, W, HH);
+      // the way there, and what's about
+      if (way) for (const [w, col] of [[13, '#2a1838'], [8, wayColor]]) {
+        m.strokeStyle = col;
+        m.lineWidth = w;
+        m.lineJoin = m.lineCap = 'round';
+        m.beginPath();
+        way.forEach((p, i) => (i % 3 && i < way.length - 1) || m.lineTo(p[0], p[1]));
+        m.stroke();
+      }
+      for (const [x, z, color, r, kind] of extra) if (Math.abs(x - s.x) < 230 && Math.abs(z - s.z) < 230) {
+        m.save();
+        m.translate(x, z);
+        m.rotate(-s.yaw);
+        icon(m, 0, 0, color, kind, (r + 1) / k);
+        m.restore();
+      }
       for (const p of [...all.map((q) => [q.x, q.z, q.color]), ...marks]) {
         m.fillStyle = p[2];
         m.strokeStyle = '#fff';

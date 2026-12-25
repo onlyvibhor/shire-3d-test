@@ -224,6 +224,8 @@ export class Builder {
           for (const m of ms) this.solid(m.elements[12], m.elements[14], K.geo.boundingBox, m.clone().invert());
         }
         im.name = name;
+        // (where the roof furniture stands, for anything looking for a clear roof)
+        if (/^(pavilion|chhatri|cupola)/.test(name)) for (const m of ms) (this.tops ||= []).push({ x: m.elements[12], y: m.elements[13], z: m.elements[14], r: 3.4 * Math.hypot(m.elements[0], m.elements[2]) });
         im.castShadow = K.shadow;
         im.receiveShadow = true;
         im.computeBoundingSphere();

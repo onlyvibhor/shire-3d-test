@@ -203,6 +203,20 @@ export function createBoards(scene, C) {
     b.state = 0;
     held--;
   }
+  // another picture on the same board, for as long as someone's looking at it
+  async function swap(b, src) {
+    b.src = src;
+    const ticket = (b.ticket = (b.ticket || 0) + 1);
+    const n = { ...b, state: 0, tex: null, mesh: { geometry: null, material: null } };
+    held--;
+    await load(n);
+    if (n.state !== 2 || b.ticket !== ticket) return void (n.state === 2 ? n.tex.dispose() : 0);
+    if (b.state === 2) drop(b), held++;
+    b.mesh.material = n.mesh.material;
+    b.mesh.geometry = n.mesh.geometry;
+    b.tex = n.tex;
+    b.state = 2;
+  }
   let k = 0;
   function update(camera) {
     camera.getWorldPosition(pos);
@@ -219,7 +233,7 @@ export function createBoards(scene, C) {
     if (want && busy < 3 && held + busy < MAX) load(want);
   }
   return {
-    boards, next, left, hang, stand, update,
+    boards, next, left, hang, stand, update, swap,
     // (pictures shine less at night, so they don't glare)
     night: (n) => {
       const c = 1 - n * 0.22;

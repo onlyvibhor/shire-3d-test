@@ -39,6 +39,7 @@ import { buildPlaces } from './places.js';
 import { createBoards, SLOTS } from './boards.js';
 import { createGarage, createDriver, createTraffic, createPeople } from './life.js';
 import { createCityMap } from './map.js';
+import { createGame } from './game.js';
 
 const NIGHT_SEA = new THREE.Color('#16406e');
 
@@ -85,6 +86,7 @@ const state = {
   speed: 0, vy: 0, air: 0, seat: null, pose: null, poseUntil: 0, night: 0, indoor: null, play: null, scope: null, fast: 1, fastUntil: 0, tourIndex: 0,
 };
 let ui = null;
+let game = null;
 const toast = (h, ms = 3000) => ui?.toast(h, ms, { quiet: true });
 const ALIAS = { chime: 'collect', thud: 'bump', camera: 'shutter' };
 const say = (n, o) => sfx(ALIAS[n] || n, o);
@@ -224,12 +226,13 @@ ui = createUI({
     travelTo(PLACES[state.tourIndex].id);
   },
   onTime: () => cycleTime(),
+  onProject: (slug) => game?.studied(slug),
 });
 const quest = createQuest({ scene: world, places: PLACES, ui, camera, groundAt: (x, z) => floorAt(x, z, 60, 0), travelTo: (id) => travelTo(id), openProject: (s) => ui.openProject(s), openWeb: (u, t) => ui.openWeb(u, t) });
 ui.addOverlay({ isOpen: quest.isOpen, close: quest.closeChooser });
 ui.attachQuest(quest);
 ui.onCampaigns(quest.shipped(), quest.total);
-const map = createCityMap({ places: PLACES, stops: STOPS, getState: () => ({ x: state.pos.x, z: state.pos.z, heading: driver.S.on ? driver.S.heading : state.heading }), onTravel: (id) => travelTo(id) });
+const map = createCityMap({ marks: () => game?.marks() || [], places: PLACES, stops: STOPS, getState: () => ({ x: state.pos.x, z: state.pos.z, heading: driver.S.on ? driver.S.heading : state.heading }), onTravel: (id) => travelTo(id) });
 ui.addOverlay({ isOpen: map.isOpen, close: map.close });
 
 // ---------- you ----------
@@ -366,7 +369,7 @@ const KEYS_CAR = '<kbd>W</kbd><kbd>S</kbd> go, brake <kbd>A</kbd><kbd>D</kbd> st
 const bar = document.getElementById('ridebar');
 const barKeys = bar.querySelector('.ridebar__keys');
 const speedEl = document.getElementById('ride-speed');
-function getIn(v) {
+function getIn(v, quiet = false) {
   moves.stop();
   player.root.rotation.z = 0;
   state.seat = null;
@@ -377,7 +380,8 @@ function getIn(v) {
   sfx('door');
   document.body.classList.add('is-riding');
   barKeys.innerHTML = v.spec.id === 'cycle' || v.spec.id === 'moto' ? KEYS_CAR.replace('handbrake', 'hop').replace('get out', 'get off') : KEYS_CAR;
-  toast(v.spec.toast || `<b>${v.spec.icon} ${v.spec.name}.</b> Pedal with <kbd>W</kbd>, <kbd>E</kbd> to get off.`, 4200);
+  if (!quiet) toast(v.spec.toast || `<b>${v.spec.icon} ${v.spec.name}.</b> Pedal with <kbd>W</kbd>, <kbd>E</kbd> to get off.`, 4200);
+  if (v.spec.id !== 'cycle' && !quiet) game?.check('drive');
   state.yaw = v.heading + Math.PI;
   state.pitch = 0.2;
 }
@@ -645,7 +649,9 @@ function act(a) {
   if (!a || entering) return;
   if (!['enter', 'exit', 'project', 'call'].includes(a.kind)) sfx('interact');
   const k = a.kind;
-  if (k === 'project') ui.openProject(a.slug);
+  game?.did(a);
+  if (k === 'game') a.fn();
+  else if (k === 'project') game?.present(a.slug) || ui.openProject(a.slug);
   else if (k === 'getin') getIn(a.v);
   else if (k === 'steal') {
     const c = a.c;
@@ -714,6 +720,7 @@ addEventListener('keydown', (e) => {
   if (state.mode === 'intro') return void ((k === 'enter' || k === ' ') && document.getElementById('btn-enter')?.click());
   if (state.scope && (k === 'e' || k === 'escape')) return void (state.scope = null);
   if (state.play && k === 'e' && state.play.free) return endPlay(true);
+  if (game?.frozen) return;
   if (k === 'escape') {
     if (!ui.closeOverlays()) ui.hidePlace();
   } else if (k === 'e' || k === 'enter') act(near);
@@ -727,7 +734,8 @@ addEventListener('keydown', (e) => {
   else if (k === 'c') cycleCam();
   else if (k === 'v') mouseLook();
   else if (k === 'q' && !driver.S.on) toast((state.stroll = !state.stroll) ? '<b>🚶 Strolling.</b> <kbd>Q</kbd> to pick up the pace.' : '<b>🏃 Back to a jog.</b>', 1400);
-  else if (k === 'backspace' && driver.S.on) driver.reset();
+  else if (k === 'backspace') game?.back() || (driver.S.on && driver.reset());
+  else if (k === 'p' && lastPlace) ui.showPlace(PLACES.find((p) => p.id === lastPlace), { expand: true });
   else if (k === 'j') ui.toggleJournal();
   else if (k === 'i') ui.openAbout();
   else if (k === 'h') ui.toggleHire(true);
@@ -1089,6 +1097,7 @@ function proximity(t) {
   else if (state.scope) near = { kind: 'call', verb: 'Step back from', label: 'the telescope', fn: () => (state.scope = null) };
   else if (state.seat) near = null;
   else near = reachFor();
+  if (!state.seat && !state.scope) near = game?.near() || near;
   ui.prompt(near);
   let line = null;
   if (!state.indoor && !driver.S.on) {
@@ -1110,8 +1119,8 @@ function proximity(t) {
     }
     if ((here?.id || null) !== lastPlace) {
       lastPlace = here?.id || null;
-      if (here && !driver.S.on && !state.play) ui.showPlace(here, { auto: true });
-      else ui.hidePlace({ auto: true });
+      ui.hidePlace({ auto: true });
+      if (here && !driver.S.on && !state.play) ui.markVisited(here.id);
     }
     const D = districtAt(P.x, P.z);
     document.getElementById('map-sub').textContent = D ? D.name : coastZ(P.x) - P.z < 40 ? 'The coast' : 'Open country';
@@ -1300,6 +1309,8 @@ function createEffects() {
         beam.scale.x = beam.scale.z = 1 + Math.sin(t * 3) * 0.12;
         if (d < 7) {
           say('trophy');
+          game?.check('delivery');
+          game?.xp(80, 'Order delivered');
           api.confetti(job.x, job.z, '#ffd45e', 50);
           toast(`<b>📦 Delivered to ${job.p.name}</b> in ${job.t.toFixed(1)} s. Thirty-minute promise, kept.`.replace(' Thirty-minute promise, kept.', ''), 3600);
           job = null;
@@ -1502,6 +1513,7 @@ function tick(dt) {
         wheel: stick.active ? -stick.x : pad.lx ? -pad.lx : null,
         handbrake: has(' ') || !!pad.held[0], boost: has('shift') || !!pad.held[2], hop: has(' ') || !!pad.held[0], rewind: has('r') || !!pad.held[3],
       };
+      if (game?.hold) Object.assign(inp, { throttle: 0, steer: 0, wheel: null, boost: false, rewind: false, hop: false, brake: driver.D.u > 0.6 ? 1 : 0, handbrake: Math.abs(driver.D.u) < 3 });
       const stuck = driver.update(dt, inp, t);
       if (stuck) driver.reset();
       state.pos.set(driver.S.x, driver.S.y, driver.S.z);
@@ -1520,7 +1532,8 @@ function tick(dt) {
         if (t - looked > 2) state.yaw += Math.atan2(Math.sin(state.heading + Math.PI - state.yaw), Math.cos(state.heading + Math.PI - state.yaw)) * Math.min(1, dt * 1.2);
       }
       if (p.t >= p.dur) endPlay(true);
-    } else walk(dt);
+    } else if (!game?.hold) walk(dt);
+    else state.speed = 0;
   } else if (!driver.S.on) state.speed *= 0.8;
 
   Object.assign(P, { x: state.pos.x, y: state.pos.y, z: state.pos.z, speed: state.speed, indoor: !!state.indoor, driving: driver.S.on, free: state.mode === 'walk' && !state.play && !modal && !state.indoor, night: state.night });
@@ -1570,6 +1583,7 @@ function tick(dt) {
     land.update(t);
     sky.t.value = t;
   }
+  game?.update(t, dt, { modal, blocked: modal || game.film });
   aim(dt, t);
   fx.update(dt, renderer.domElement.height, state.night);
   proximity(t);
@@ -1578,7 +1592,7 @@ function tick(dt) {
   if (!state.indoor) {
     C.B.update(camera.position.x, camera.position.z, state.scope ? 1.8 : 1);
     C.boards.update(camera);
-    map.mini({ x: state.pos.x, z: state.pos.z, yaw: state.yaw, heading: driver.S.on ? driver.S.heading : state.heading, fast: driver.S.on }, effects.mark());
+    map.mini({ x: state.pos.x, z: state.pos.z, yaw: state.yaw, heading: driver.S.on ? driver.S.heading : state.heading, fast: driver.S.on }, effects.mark(), game?.marks(), game?.way(), game?.wayColor());
     // the shadow moves on in strides, on its own grid, so its edges never crawl
     const sx = state.shot ? state.shot.look[0] : P.x;
     const sz = state.shot ? state.shot.look[2] : P.z;
@@ -1627,7 +1641,14 @@ void DISTRICTS;
 
 // the controls, as they are here
 document.getElementById('keys').innerHTML = `<div><kbd>WASD</kbd> move <kbd>Shift</kbd> sprint <kbd>Space</kbd> jump, vault, climb <kbd>S</kbd> climb down <kbd>Q</kbd> stroll <kbd>V</kbd> mouse look</div>
-  <div><kbd>E</kbd> use, get in <kbd>B</kbd> bring my ride <kbd>C</kbd> camera <kbd>R</kbd> rewind (driving) <kbd>L</kbd> time <kbd>O</kbd> map <kbd>J</kbd> journal <kbd>H</kbd> hire · or plug in a controller</div>`;
+  <div><kbd>E</kbd> use, get in <kbd>B</kbd> bring my ride <kbd>C</kbd> camera <kbd>R</kbd> rewind (driving) <kbd>L</kbd> time <kbd>O</kbd> map <kbd>J</kbd> missions <kbd>P</kbd> about here <kbd>H</kbd> hire · or plug in a controller</div>`;
+
+C.onBank = (n) => game?.bank(n);
+game = createGame({
+  C, ui, map, world, camera, state, driver, player, projects: PROJECTS, places: PLACES, quest, getIn, getOut, putAt, travelTo, startPlay, sfx: say,
+  hidden: () => LISTED.map((e) => ({ found: have.has(e.id), title: e.title, hint: e.hint })),
+  trophies: { get size() { return cups.filter((c) => c.taken).length; }, total: cups.length },
+});
 
 applyTime();
 await step('Hanging the pictures', 0.7);
@@ -1635,7 +1656,7 @@ repairAllNormals(scene);
 C.B.update(camera.position.x, camera.position.z);
 tick(0.016);
 await finishLoading({ renderer, scene, camera, render: () => renderer.render(scene, camera) });
-window.__city = { player, moves, phys, dressed, streets, C, state, driver, map, scene, camera, renderer, ui, act, putAt, travelTo, tick, enterRoom, leaveRoom, getIn, getOut, floorAt, collide, ground, PLACES, STOPS, keys, setMode, cycleTime, time: (i) => ((timeI = i), applyTime()), get near() { return near; } };
+window.__city = { game, player, moves, phys, dressed, streets, C, state, driver, map, scene, camera, renderer, ui, act, putAt, travelTo, tick, enterRoom, leaveRoom, getIn, getOut, floorAt, collide, ground, PLACES, STOPS, keys, setMode, cycleTime, time: (i) => ((timeI = i), applyTime()), get near() { return near; } };
 renderer.setAnimationLoop(frame);
 hideLoader();
 ui.ready();

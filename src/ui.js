@@ -9,7 +9,7 @@ import { goLandscape, resetStick } from './touch.js';
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 
-export function createUI({ owner, pillars, places, projects, awards, contact, favourites, tools = [], awardList = [], onEnter, onTour, onOverview, onTravel, onTourStep, onExitTour, onTime, onWalk, onRide, onPromptTap, onBriefs, onHomeVisit, onExitRoom, onPlan }) {
+export function createUI({ owner, pillars, places, projects, awards, contact, favourites, tools = [], awardList = [], onEnter, onTour, onOverview, onTravel, onTourStep, onExitTour, onTime, onWalk, onRide, onPromptTap, onBriefs, onHomeVisit, onExitRoom, onPlan, onProject }) {
   const visited = new Set();
   const viewed = new Set();
   const trophies = new Set();
@@ -51,7 +51,7 @@ export function createUI({ owner, pillars, places, projects, awards, contact, fa
   document.querySelectorAll('[data-hire-full]').forEach((b) => b.addEventListener('click', () => openAbout('contact')));
   $('#btn-brief-intro').addEventListener('click', () => {
     onEnter();
-    setTimeout(() => openJournal('campaigns'), 250);
+    setTimeout(() => (CITY ? api : { openJournal }).openJournal('campaigns'), 250);
   });
 
   // ----- The rail: every in-game control in one place -----
@@ -597,6 +597,7 @@ export function createUI({ owner, pillars, places, projects, awards, contact, fa
     projects,
     places,
     onOpen: (slug) => {
+      onProject?.(slug);
       if (!viewed.has(slug)) {
         viewed.add(slug);
         renderMissions();
@@ -1246,7 +1247,7 @@ export function createUI({ owner, pillars, places, projects, awards, contact, fa
     if (m === 'overview') toast('<b>Bird’s-eye view.</b> Drag to orbit, scroll to zoom, click a label to fly in.', 4500);
     if (m === 'walk' && !setMode.welcomed) {
       setMode.welcomed = true;
-      toast(CITY ? '<b>Welcome to the open city.</b><br>Take any car. Sprint with <kbd>Shift</kbd>, and press <kbd>Space</kbd> at a wall to climb to its roof. <kbd>O</kbd> opens the map, <kbd>L</kbd> changes the light, <kbd>J</kbd> is your journal.' : '<b>Welcome to the village.</b><br>Walk up to a billboard to open a project. Your <b>Journal</b> (<kbd>J</kbd>) holds missions, campaign briefs and the island’s secrets.', 7000);
+      toast(CITY ? '<b>Welcome to the open city.</b><br>Take any car. Sprint with <kbd>Shift</kbd>, and press <kbd>Space</kbd> at a wall to climb to its roof. <kbd>J</kbd> has your missions and races, <kbd>O</kbd> the map.' : '<b>Welcome to the village.</b><br>Walk up to a billboard to open a project. Your <b>Journal</b> (<kbd>J</kbd>) holds missions, campaign briefs and the island’s secrets.', 7000);
     }
   }
   // Cards that lean towards the pointer
@@ -1270,7 +1271,7 @@ export function createUI({ owner, pillars, places, projects, awards, contact, fa
   }
 
   const api = {
-    setGuide, placeLabel, addLabel, showPlace, hidePlace, toast, toggleHire, toggleMissions, closeOverlays, modalOpen, setMode, setTourProgress,
+    markVisited, setGuide, placeLabel, addLabel, showPlace, hidePlace, toast, toggleHire, toggleMissions, closeOverlays, modalOpen, setMode, setTourProgress,
     ready, openProject, openWeb, openSplash, openAbout, openJournal, toggleJournal, stepGallery, prompt, speech, thoughts, collectTrophy, visited, setClock, setTimeMode, showInfo, fade, setIndoor,
     addOverlay: (o) => overlays.push(o),
     openHome,
