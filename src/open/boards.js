@@ -169,7 +169,7 @@ export function createBoards(scene, C) {
     try {
       const blob = await (await fetch(b.src)).blob();
       const probe = await createImageBitmap(blob);
-      const k = Math.min(1, 1024 / Math.max(probe.width, probe.height));
+      const k = Math.min(1, (b.fit ? 1600 : 1024) / Math.max(probe.width, probe.height));
       const img = await createImageBitmap(probe, { resizeWidth: Math.max(1, Math.round(probe.width * k)), resizeHeight: Math.max(1, Math.round(probe.height * k)), resizeQuality: 'high', imageOrientation: 'flipY' });
       const a = probe.width / probe.height;
       probe.close();
@@ -179,12 +179,13 @@ export function createBoards(scene, C) {
       t.anisotropy = 4;
       // (fills its board, cropped from the middle)
       const f = b.w / b.h;
-      if (a > f) (t.repeat.x = f / a), (t.offset.x = (1 - f / a) / 2);
+      if (b.fit); // (or the whole of it, for a story)
+      else if (a > f) (t.repeat.x = f / a), (t.offset.x = (1 - f / a) / 2);
       else (t.repeat.y = a / f), (t.offset.y = (1 - a / f) / 2);
       t.needsUpdate = true;
       b.tex = t;
       b.mesh.material = keep(new THREE.MeshBasicMaterial({ map: t, color: farMat.color }));
-      b.mesh.geometry = new THREE.PlaneGeometry(b.w, b.h);
+      b.mesh.geometry = b.fit ? new THREE.PlaneGeometry(Math.min(b.w, b.h * a), Math.min(b.h, b.w / a)) : new THREE.PlaneGeometry(b.w, b.h);
       b.state = 2;
       held++;
     } catch {
@@ -204,18 +205,57 @@ export function createBoards(scene, C) {
     held--;
   }
   // another picture on the same board, for as long as someone's looking at it
-  async function swap(b, src) {
+  // what shows round a picture that doesn't fill its board
+  const mat = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ color: '#1a0b22' }));
+  mat.visible = false;
+  scene.add(mat);
+  function behind(b, on) {
+    mat.visible = on;
+    if (!on) return;
+    mat.position.set(b.x - Math.sin(b.yaw) * 0.02, b.y, b.z - Math.cos(b.yaw) * 0.02);
+    mat.rotation.y = b.yaw;
+    mat.scale.set(b.w, b.h, 1);
+  }
+  // a clip, played on the board
+  function film(b, url) {
+    const el = document.createElement('video');
+    Object.assign(el, { src: url, muted: true, loop: true, playsInline: true });
+    const ticket = (b.ticket = (b.ticket || 0) + 1);
+    el.addEventListener('playing', () => {
+      if (b.ticket !== ticket) return;
+      const a = el.videoWidth / el.videoHeight;
+      const t = new THREE.VideoTexture(el);
+      t.colorSpace = THREE.SRGBColorSpace;
+      if (b.state === 2) drop(b);
+      b.src = url;
+      b.fit = true;
+      b.tex = t;
+      b.mesh.material = keep(new THREE.MeshBasicMaterial({ map: t }));
+      b.mesh.geometry = new THREE.PlaneGeometry(Math.min(b.w, b.h * a), Math.min(b.h, b.w / a));
+      b.state = 2;
+      held++;
+      behind(b, true);
+    }, { once: true });
+    el.play().catch(() => {});
+    return el;
+  }
+  async function swap(b, src, fit = false) {
     b.src = src;
+    b.fit = fit;
     const ticket = (b.ticket = (b.ticket || 0) + 1);
     const n = { ...b, state: 0, tex: null, mesh: { geometry: null, material: null } };
-    held--;
+    // (its own picture may still be on the way)
+    while (b.state === 1) await new Promise((r) => setTimeout(r, 40));
+    if (b.ticket !== ticket) return;
     await load(n);
-    if (n.state !== 2 || b.ticket !== ticket) return void (n.state === 2 ? n.tex.dispose() : 0);
-    if (b.state === 2) drop(b), held++;
+    if (n.state !== 2) return;
+    if (b.ticket !== ticket) return void (n.tex.dispose(), n.mesh.material.dispose(), n.mesh.geometry.dispose(), held--);
+    if (b.state === 2) drop(b);
     b.mesh.material = n.mesh.material;
     b.mesh.geometry = n.mesh.geometry;
     b.tex = n.tex;
     b.state = 2;
+    behind(b, fit);
   }
   let k = 0;
   function update(camera) {
@@ -233,7 +273,7 @@ export function createBoards(scene, C) {
     if (want && busy < 3 && held + busy < MAX) load(want);
   }
   return {
-    boards, next, left, hang, stand, update, swap,
+    boards, next, left, hang, stand, update, swap, film,
     // (pictures shine less at night, so they don't glare)
     night: (n) => {
       const c = 1 - n * 0.22;

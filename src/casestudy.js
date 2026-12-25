@@ -321,18 +321,21 @@ function block(b) {
   }
 }
 
+// a project's page, whatever it was written as
+export function caseOf(slug, projects = PROJECT_META) {
+  const meta = projects[slug];
+  if (!meta) return null;
+  if (SYNTH[slug]) return SYNTH[slug]();
+  const repo = REPO[meta.repo || slug];
+  if (repo) return repo;
+  return { title: meta.title, client: meta.client, year: meta.year, role: meta.role, tagline: meta.tagline, cover: { image: meta.images[0] }, sections: [{ type: 'text', label: 'Summary', body: meta.summary }] };
+}
+
 export function createCaseStudy({ projects, places, onOpen }) {
   const root = document.getElementById('case');
   const order = places.flatMap((p) => p.projects);
 
-  function resolve(slug) {
-    const meta = projects[slug];
-    if (!meta) return null;
-    if (SYNTH[slug]) return SYNTH[slug]();
-    const repo = REPO[meta.repo || slug];
-    if (repo) return repo;
-    return { title: meta.title, client: meta.client, year: meta.year, role: meta.role, tagline: meta.tagline, cover: { image: meta.images[0] }, sections: [{ type: 'text', label: 'Summary', body: meta.summary }] };
-  }
+  const resolve = (slug) => caseOf(slug, projects);
 
   function open(slug) {
     const p = resolve(slug);

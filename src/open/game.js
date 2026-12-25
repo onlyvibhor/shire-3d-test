@@ -11,7 +11,7 @@ import { createPhoto, SLOTS } from './photo.js';
 import { createFestival } from './festival.js';
 import { registerPose } from '../characters.js';
 import { CARS, MOTO } from '../carspecs.js';
-import same from '../content/bb-same.json'; // hoarding picture -> the same one in its case study
+import { createScenes } from './scenes.js';
 import './game.css';
 
 const KEY = 'shire-city-game';
@@ -37,9 +37,9 @@ registerPose('dive', (p, { hips, chest, head, armL, armR, legL, legR }) => {
   legL.knee.rotation.x = legR.knee.rotation.x = 0.1;
 }, [0.6, 0.6]);
 
-export function createGame({ C, ui, map, world, camera, renderer, scene, owner, setTime, state, driver, player, projects, places, quest, getIn, getOut, leaveRoom, putAt, travelTo, startPlay, sfx, hidden, trophies }) {
+export function createGame({ C, ui, map, world, camera, renderer, scene, owner, setTime, state, driver, player, projects, places, quest, getIn, getOut, leaveRoom, putAt, travelTo, spotFor, startPlay, sfx, hidden, trophies }) {
   // ---------- what's been done ----------
-  const save = { xp: 0, tasks: [], chapters: [], badges: [], work: [], spotted: [], synced: [], races: {}, ghosts: {}, duels: {}, shots: [], bank: 0, shipped: 0, track: 'arrive' };
+  const save = { xp: 0, tasks: [], chapters: [], badges: [], work: [], spotted: [], synced: [], races: {}, ghosts: {}, duels: {}, shots: [], told: [], bank: 0, shipped: 0, track: 'arrive' };
   try {
     Object.assign(save, JSON.parse(localStorage.getItem(KEY) || '{}'));
   } catch {
@@ -136,7 +136,7 @@ export function createGame({ C, ui, map, world, camera, renderer, scene, owner, 
   }
   function nextShout() {
     // (nothing across the road while you race: it keeps)
-    if (races.run || spotNow || pan) return void ((showing = 1), setTimeout(nextShout, 700));
+    if (races.run || scenes.on || pan) return void ((showing = 1), setTimeout(nextShout, 700));
     const b = queue.shift();
     if (!b) return void (showing = 0);
     showing = 1;
@@ -233,7 +233,7 @@ export function createGame({ C, ui, map, world, camera, renderer, scene, owner, 
   // ---------- the card in the middle ----------
   let cardKeys = null;
   function showCard(html, keys = {}) {
-    closeSpot(true);
+    scenes.close(true);
     card.innerHTML = `<div class="gcard__in">${html}</div>`;
     card.classList.add('is-open');
     cardKeys = keys;
@@ -574,81 +574,33 @@ export function createGame({ C, ui, map, world, camera, renderer, scene, owner, 
   }
 
   // ---------- the work, presented ----------
-  let spotNow = null; // { slug, b, k, t, from, pos, look, pics }
-  function present(slug) {
-    let b = null;
-    let bd = 26;
-    for (const q of C.boards.boards) {
-      if (q.slug !== slug) continue;
-      const d = Math.hypot(q.x - state.pos.x, q.y - state.pos.y - 2, q.z - state.pos.z);
-      const front = (state.pos.x - q.x) * Math.sin(q.yaw) + (state.pos.z - q.z) * Math.cos(q.yaw);
-      if (front > 0 && d < bd) (bd = d), (b = q);
-    }
-    const p = projects[slug];
-    if (!b || state.indoor) return false;
-    const fov = 42;
-    const asp = innerWidth / innerHeight;
-    // the board sits in the upper two thirds, clear of the words
-    const D = Math.max((b.h / 2 / Math.tan((fov * Math.PI) / 360)) * 2, (b.w / 2 / (Math.tan((fov * Math.PI) / 360) * asp)) * 1.3);
-    const nx = Math.sin(b.yaw);
-    const nz = Math.cos(b.yaw);
-    let dist = D;
-    // (no further back than there's room)
-    for (let d = 1.5; d < D; d += 0.5) if (collide(b.x + nx * d, b.z + nz * d, 0.25, b.y - 0.4, 0.8, 0.1).hit) {
-      dist = Math.max(3, d - 0.6);
-      break;
-    }
-    // (short of room: a wider lens instead)
-    const wide = Math.min(78, (Math.atan((D / dist) * Math.tan((fov * Math.PI) / 360)) * 360) / Math.PI);
-    const drop = b.h * 0.34;
-    spotNow = { slug, b, k: 0, t: 0, from: camera.position.clone(), q: camera.quaternion.clone(), f0: camera.fov, fov: wide, nx, nz, dist, drop, src: b.src, pics: [b.src, ...p.images.filter((q) => q !== same[b.src] && q !== b.src)] };
-    spot.innerHTML = `<div class="gs__w"><h2>${esc(p.title)}</h2><p class="gs__c">${esc(p.client)}, ${esc(p.year)}. ${esc(p.role)}</p><p class="gs__t">${esc(p.tagline)}</p></div>
-      <ul class="gs__n">${(p.metrics || []).slice(0, 4).map((m) => `<li><b data-v="${esc(m[0])}">${esc(m[0])}</b><span>${esc(m[1])}</span></li>`).join('')}</ul>
-      <div class="gs__k"><button class="btn" data-read>Read the case study <kbd>E</kbd></button>${spotNow.pics.length > 1 ? `<button class="btn btn--ghost" data-pic>Next picture <kbd>→</kbd></button>` : ''}<button class="btn btn--ghost" data-off>Walk on <kbd>Esc</kbd></button></div>`;
-    spot.classList.add('is-on');
-    document.body.classList.add('is-film');
-    player.root.visible = false;
-    sfx('project');
-    studied(slug);
-    return true;
-  }
-  // numbers run up to where they stand
-  function runUp(k) {
-    for (const b of spot.querySelectorAll('[data-v]')) {
-      const m = b.dataset.v.match(/^([^\d]*)([\d,.]+)(.*)$/);
-      if (!m) continue;
-      const v = parseFloat(m[2].replace(/,/g, ''));
-      const dec = (m[2].split('.')[1] || '').length;
-      b.textContent = k >= 1 ? b.dataset.v : `${m[1]}${(v * k).toLocaleString('en-US', { minimumFractionDigits: dec, maximumFractionDigits: dec })}${m[3]}`;
-    }
-  }
-  function picture(d) {
-    const s = spotNow;
-    if (!s || s.pics.length < 2) return;
-    s.k = (s.k + d + s.pics.length) % s.pics.length;
-    C.boards.swap(s.b, s.pics[s.k]);
-    sfx('shutter');
-  }
-  function closeSpot(quiet = false) {
-    if (!spotNow) return;
-    const s = spotNow;
-    spotNow = null;
-    if (s.k) C.boards.swap(s.b, s.src);
-    state.shot = null;
-    spot.classList.remove('is-on');
-    document.body.classList.remove('is-film');
-    player.root.visible = true;
-    if (!quiet) sfx('close');
-  }
-  spot.addEventListener('click', (e) => {
-    if (e.target.closest('[data-read]')) read();
-    else if (e.target.closest('[data-pic]')) picture(1);
-    else if (e.target.closest('[data-off]')) closeSpot();
+  const scenes = createScenes({
+    C, ui, camera, renderer, scene, state, player, projects, places, owner, spotFor, sfx, el: spot,
+    onStudied: (slug) => studied(slug),
+    onStory: (slug) => {
+      if (save.told.includes(slug)) return;
+      save.told.push(slug);
+      keep();
+      xp(40, `${projects[slug].title}, start to finish`);
+      badges();
+    },
+    onClose: (what, id) => (what === 'go' ? travelTo(id, () => scenes.place(places.find((p) => p.id === id))) : api.onLeaveTour?.()),
   });
-  function read() {
-    const s = spotNow?.slug;
-    closeSpot(true);
-    if (s) ui.openProject(s);
+  const present = (slug) => scenes.project(slug);
+  // from the menu: go and stand in front of it, and let it play
+  function visit(slug) {
+    const spots = C.acts.filter((q) => q.kind === 'project' && q.slug === slug && C.boards.boards.some((b) => b.slug === slug && Math.hypot(b.x - q.x, b.z - q.z) < 6));
+    const near = (q) => Math.hypot(q.x - state.pos.x, q.z - state.pos.z);
+    const at = spots.sort((p, q) => near(p) - near(q))[0];
+    if (!at || races.run) return ui.openProject(slug);
+    closeMenu();
+    const go = () => {
+      enter();
+      const b = scenes.nearest(slug, at.x, (at.y || 0) + 3, at.z, 12);
+      putAt(at.x + Math.sin(b.yaw) * 2.5, at.z + Math.cos(b.yaw) * 2.5, [b.x, b.z], (at.y ?? 0) + 1.5);
+      scenes.project(slug, b);
+    };
+    if (ui.fade(go) === false) go();
   }
   function studied(slug) {
     if (!projects[slug] || seen(slug)) return;
@@ -797,7 +749,7 @@ export function createGame({ C, ui, map, world, camera, renderer, scene, owner, 
   function openMenu(which) {
     if (which) tab = which;
     if (races.run) return;
-    closeSpot(true);
+    scenes.close(true);
     photo.close();
     draw();
     if (!menu.classList.contains('is-open')) sfx('open');
@@ -881,7 +833,7 @@ export function createGame({ C, ui, map, world, camera, renderer, scene, owner, 
     if (d.race) return go(d.race);
     if (d.festival !== undefined) return festive();
     if (d.poster !== undefined) return closeMenu(), void showPoster();
-    if (d.open) return ui.openProject(d.open);
+    if (d.open) return visit(d.open);
     if (d.brief) return closeMenu(), quest.start(d.brief);
     if (d.drop !== undefined) return quest.cancel(), draw();
     closeMenu();
@@ -894,16 +846,17 @@ export function createGame({ C, ui, map, world, camera, renderer, scene, owner, 
   quest.openChooser = () => openMenu('missions');
   ui.addOverlay({ isOpen: () => menu.classList.contains('is-open') && !reading(), close: closeMenu });
   ui.addOverlay({ isOpen: () => card.classList.contains('is-open') && !reading(), close: closeCard });
-  ui.addOverlay({ isOpen: () => !!spotNow, close: () => closeSpot() });
+  ui.addOverlay({ isOpen: () => !!scenes.on, close: () => scenes.leave() });
   addEventListener('keydown', (e) => {
     if (e.ctrlKey || e.metaKey || e.altKey || reading()) return;
     const k = e.key.toLowerCase();
     const eat = () => (e.stopImmediatePropagation(), e.preventDefault());
-    if (spotNow) {
-      if (k === 'e' || k === 'enter') return eat(), read();
-      if (k === 'arrowright' || k === 'd') return eat(), picture(1);
-      if (k === 'arrowleft' || k === 'a') return eat(), picture(-1);
-      if (k === 'escape' || 'ws '.includes(k)) return eat(), closeSpot();
+    if (scenes.on) {
+      // (a film over the scene: Esc shuts the film)
+      const web = document.querySelector('#webpop.is-open');
+      if (web) return k === 'escape' ? (eat(), web.querySelector('[data-close]').click()) : 0;
+      // (a focused button keeps its own Enter; Space holds the scene)
+      if (!e.repeat && scenes.press(k)) return eat();
     } else if (card.classList.contains('is-open')) {
       if ((k === 'e' || k === 'enter') && !e.repeat) return eat(), cardKeys?.enter ? cardKeys.enter() : closeCard();
       if (k === 'arrowright' || k === 'd') return eat(), cardKeys?.side?.(1);
@@ -956,21 +909,8 @@ export function createGame({ C, ui, map, world, camera, renderer, scene, owner, 
     photo.update(t);
     if (!modal) festival.update(t, dt);
     // ----- the camera, when it's telling you something
-    if (spotNow) {
-      const s = spotNow;
-      s.t += dt;
-      const u = Math.min(1, s.t / 1.1);
-      const e = 1 - (1 - u) ** 3;
-      const sway = Math.sin(t * 0.35) * 0.05 * s.dist;
-      const x = s.b.x + s.nx * s.dist + s.nz * sway;
-      const z = s.b.z + s.nz * s.dist - s.nx * sway;
-      const y = s.b.y - s.drop * 0.25;
-      state.shot = { pos: [s.from.x + (x - s.from.x) * e, s.from.y + (y - s.from.y) * e, s.from.z + (z - s.from.z) * e], look: null, fov: s.f0 + (s.fov - s.f0) * e };
-      const f = v3.set(0, 0, -s.dist).applyQuaternion(s.q).add(s.from);
-      state.shot.look = [f.x + (s.b.x - f.x) * e, f.y + (s.b.y - s.drop - f.y) * e, f.z + (s.b.z - f.z) * e];
-      if (s.t < 2.4) runUp(Math.max(0, Math.min(1, (s.t - 0.5) / 1.2)) ** 0.5);
-      player.root.visible = false;
-    } else if (pan) {
+    if (scenes.on) scenes.update(dt);
+    else if (pan) {
       pan.t += dt;
       const u = Math.min(1, pan.t / pan.dur);
       const e = u * u * (3 - 2 * u);
@@ -1053,9 +993,9 @@ export function createGame({ C, ui, map, world, camera, renderer, scene, owner, 
   const enter = () => state.mode === 'intro' && api.onEnter?.();
   const api = {
     addTab, turn, areaTitle, redraw: draw, menuOpen: () => menu.classList.contains('is-open') && !reading(),
-    save, races, views, photo, festival, festive, showPoster, DUELS, update, openMenu, closeMenu, present, sync, leap, check, xp, go, chapterDone, CHAPTERS, RACES, targetOf,
+    save, races, views, photo, festival, festive, showPoster, DUELS, update, openMenu, closeMenu, present, scenes, visit, sync, leap, check, xp, go, chapterDone, CHAPTERS, RACES, targetOf,
     get film() {
-      return !!(spotNow || pan);
+      return !!(scenes.on || pan);
     },
     get hold() {
       return races.held || stopping > 0 || !!pan;

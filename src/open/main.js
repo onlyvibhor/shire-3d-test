@@ -322,13 +322,14 @@ function spotFor(id) {
   }
   return [x + Math.sin(best) * (NODE_R + 1.3), z + Math.cos(best) * (NODE_R + 1.3), [x, z]];
 }
-function travelTo(id) {
+function travelTo(id, then) {
   const [x, z, look] = spotFor(id);
   const go = () => {
     if (state.mode !== 'walk') setMode('walk');
     const keep = driver.S.on && !STOPS.find((s) => s.id === id)?.to ? driver.car : null;
     putAt(x, z, look);
     if (keep) void keep;
+    then?.();
   };
   if (ui.fade(go) === false) go();
 }
@@ -344,7 +345,8 @@ function goTour() {
   const p = PLACES[state.tourIndex];
   const [x, z, look] = spotFor(p.id);
   putAt(x, z, look);
-  ui.showPlace(p, { tour: true, index: state.tourIndex, total: PLACES.length });
+  const at = { tour: true, index: state.tourIndex, total: PLACES.length };
+  if (!game?.scenes.place(p, { ...at, onNext: () => tourStep(1) })) ui.showPlace(p, at);
   ui.setTourProgress((state.tourIndex + 1) / PLACES.length);
 }
 function tourStep(d) {
@@ -651,6 +653,11 @@ const eat = (label) => {
   sfx('sip');
   toast(`<b>${label[0].toUpperCase()}${label.slice(1)}.</b> That hit the spot. You’re a bit quicker for a while.`, 2600);
 };
+// a place, introduced: as a scene out in the city, on its card indoors
+function tell(id) {
+  const p = PLACES.find((q) => q.id === id);
+  if (!game.scenes.place(p)) ui.showPlace(p, { expand: true });
+}
 function act(a) {
   if (!a || entering) return;
   if (!['enter', 'exit', 'project', 'call'].includes(a.kind)) sfx('interact');
@@ -670,10 +677,9 @@ function act(a) {
   } else if (k === 'getout') getOut();
   else if (k === 'career') ui.openCareer(a.id);
   else if (k === 'chapter') ui.openCareer(CHAPTERS[a.index], { chapters: CHAPTERS, go: () => travelTo('hq'), visit: travelTo });
-  else if (k === 'place') ui.showPlace(PLACES.find((p) => p.id === a.id), { expand: true });
+  else if (k === 'place') tell(a.id);
   else if (k === 'hire' || k === 'contact') ui.toggleHire(true, true);
-  else if (k === 'home') ui.showPlace(PLACES.find((p) => p.id === 'home'), { expand: true });
-  else if (k === 'fun') ui.showPlace(PLACES.find((p) => p.id === 'fun'), { expand: true });
+  else if (k === 'home' || k === 'fun') tell(k);
   else if (k === 'toast') ui.toast(a.text, 5500);
   else if (k === 'poster') ui.toast(`<b>${a.item.title}</b> ${a.item.year ? `(${a.item.year})` : ''}<br>${a.item.note || ''}`, 6000);
   else if (k === 'food') eat(a.label);
@@ -691,7 +697,7 @@ function act(a) {
   } else if (k === 'screen') ui.openProject(a.screen?.userData?.action?.slug);
   else if (k === 'link') ui.openWeb(a.url, a.title || a.label);
   else if (k === 'tools' || k === 'playbook' || k === 'leadership') ui.openPlaybook?.();
-  else if (k === 'awards') ui.showPlace(PLACES.find((p) => p.id === 'awards'), { expand: true });
+  else if (k === 'awards') tell('awards');
   else if (k === 'briefs') quest.openChooser();
   else if (k === 'kick') a.kick?.(state.heading);
 }
@@ -742,7 +748,7 @@ addEventListener('keydown', (e) => {
   else if (k === 'v') mouseLook();
   else if (k === 'q' && !driver.S.on) toast((state.stroll = !state.stroll) ? '<b>🚶 Strolling.</b> <kbd>Q</kbd> to pick up the pace.' : '<b>🏃 Back to a jog.</b>', 1400);
   else if (k === 'backspace') game?.back() || (driver.S.on && driver.reset());
-  else if (k === 'p' && lastPlace) ui.showPlace(PLACES.find((p) => p.id === lastPlace), { expand: true });
+  else if (k === 'p' && lastPlace) tell(lastPlace);
   else if (k === 'j') ui.toggleJournal();
   else if (k === 'g' && !driver.S.on) game.photo.open();
   else if (k === 'i') ui.openAbout();
@@ -810,7 +816,7 @@ canvas.addEventListener('pointerup', (e) => {
   ray.setFromCamera(new THREE.Vector2((e.clientX / innerWidth) * 2 - 1, -(e.clientY / innerHeight) * 2 + 1), camera);
   ray.far = 70;
   const h = ray.intersectObjects(C.boards.boards.filter((b) => b.mesh.visible && b.slug && Math.hypot(b.x - state.pos.x, b.z - state.pos.z) < 75).map((b) => b.mesh), false)[0];
-  if (h) ui.openProject(h.object.userData.board.slug);
+  if (h) game.scenes.project(h.object.userData.board.slug, h.object.userData.board);
 });
 canvas.addEventListener('pointercancel', () => (drag = null));
 canvas.addEventListener('wheel', (e) => {
@@ -1655,7 +1661,7 @@ document.getElementById('keys').innerHTML = `<div><kbd>WASD</kbd> move <kbd>Shif
 
 C.onBank = (n) => game?.bank(n);
 game = createGame({
-  C, ui, map, world, camera, renderer, scene, owner: OWNER, state, driver, player, projects: PROJECTS, places: PLACES, quest, getIn, getOut, leaveRoom, putAt, travelTo, startPlay, sfx: say,
+  C, ui, map, world, camera, renderer, scene, owner: OWNER, state, driver, player, projects: PROJECTS, places: PLACES, quest, getIn, getOut, leaveRoom, putAt, spotFor, travelTo, startPlay, sfx: say,
   setTime(i) {
     const was = timeI;
     timeI = i;
@@ -1672,6 +1678,7 @@ shell = createShell({
   getCam: () => camI, setCam: (i) => ((camI = i), (state.dist = CAMS[i][1])),
 });
 game.onEnter = () => setMode('walk');
+game.onLeaveTour = () => setMode('walk');
 timeI = 2; // the title screen, over the city by night
 
 applyTime();
