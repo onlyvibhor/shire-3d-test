@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { floorAt, collide } from './phys.js';
 import { beatsOf, holds, from } from './stories.js';
+import { chapterBeats, SET } from './career.js';
 import './scenes.css';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
@@ -10,7 +11,7 @@ const still = matchMedia('(prefers-reduced-motion: reduce)');
 const FOV = 42;
 const T = Math.tan((FOV * Math.PI) / 360);
 
-export function createScenes({ C, ui, camera, renderer, scene, state, player, projects, places, owner, spotFor, sfx, el, onStudied, onStory, onClose }) {
+export function createScenes({ C, ui, camera, renderer, scene, state, player, projects, places, chapters, owner, spotFor, sfx, el, onStudied, onStory, onClose }) {
   let S = null; // the scene that's on
   let paused = false;
   const pos = new THREE.Vector3();
@@ -43,6 +44,11 @@ export function createScenes({ C, ui, camera, renderer, scene, state, player, pr
     if (side && dist < D * 0.85) return front(b, 0, near);
     const drop = b.h * 0.4;
     return { pos: [b.x + nx * dist, b.y - drop * 0.25, b.z + nz * dist], look: [b.x, b.y - drop, b.z], fov: Math.min(78, (Math.atan((D / dist) * T) * 360) / Math.PI) };
+  }
+  // the nearest hoarding of a project with room to stand back from it, or else simply the nearest
+  function roomy(slug, x, z, max) {
+    const near = C.boards.boards.filter((b) => b.slug === slug).map((b) => ({ b, d: Math.hypot(b.x - x, b.y - 4, b.z - z) })).filter((q) => q.d < max).sort((p, q) => p.d - q.d);
+    return (near.find((q) => front(q.b).fov < 52) || near[0])?.b || null;
   }
   // How much of a board that view really shows: drawn very small, the board in one flat colour, and counted.
   // (trees, wires and arches have no walls to ask)
@@ -175,28 +181,33 @@ export function createScenes({ C, ui, camera, renderer, scene, state, player, pr
     onStudied(slug);
     return true;
   }
-  // a place: what it is, what I do there, and what we made
-  function place(p, { tour = false, index = 0, total = 0, onNext } = {}) {
-    if (state.indoor || !p) return false;
+  // three looks at a place
+  function around(p) {
     const wide = Math.atan2(state.pos.x - p.x, state.pos.z - p.z);
-// a square is seen from the air; a front door or a single hoarding from the street
-    let air;
+    // a square is seen from the air; a front door or a single hoarding from the street
     const own = C.boards.boards.find((b) => p.id === 'brand' && Math.hypot(b.x - p.x, b.z - p.z) < 1);
     if (own) {
       const good = views(own);
-      air = [0, 1, 2].map((i) => good[i % good.length]);
       if (!own.state) C.boards.swap(own, own.src);
-    } else if (p.id === 'home') {
+      return [0, 1, 2].map((i) => good[i % good.length]);
+    }
+    if (p.id === 'home') {
       const [sx, sz] = spotFor(p.id);
       const out = Math.atan2(sx - p.x, sz - p.z);
-      air = [round(p, 22, 7.5, out, 0.5), round(p, 21, 5, out + 0.5, 0.5), round(p, 25, 10, out - 0.4, 0.5)];
-    } else air = [round(p, 58, 26, wide), round(p, 34, 9, wide + 1.3), round(p, 42, 16, wide - 1.5)];
+      return [round(p, 22, 7.5, out, 0.5), round(p, 21, 5, out + 0.5, 0.5), round(p, 25, 10, out - 0.4, 0.5)];
+    }
+    return [round(p, 58, 26, wide), round(p, 34, 9, wide + 1.3), round(p, 42, 16, wide - 1.5)];
+  }
+  // a place: what it is, what I do there, and what we made
+  function place(p, { tour = false, index = 0, total = 0, onNext } = {}) {
+    if (state.indoor || !p) return false;
+    const air = around(p);
     const beats = [{ title: true, head: p.name, label: tour ? `Stop ${index + 1} of ${total}` : '', text: p.lead, chips: p.makes, shot: air[0], nums: [], pics: [] }];
     const how = { hq: 'What I do', lab: 'What happens here', home: 'About me', fun: 'After hours' }[p.id] || 'How I work with this team';
     p.how.forEach((t, i) => beats.push({ label: how, head: t, long: true, shot: air[(i + 1) % 3], pics: [] }));
     if (p.id === 'home' || p.id === 'hq') beats.push({ label: '', head: '', nums: owner.numbers.map((n) => [n.value, n.label]), big: true, shot: air[0], pics: [] });
     for (const slug of p.projects) {
-      const b = nearest(slug, p.x, 4, p.z, 220);
+      const b = roomy(slug, p.x, p.z, 220);
       const q = projects[slug];
       if (b && q) beats.push({ label: 'Work shipped together', head: q.title, sub: q.client, text: q.tagline, nums: (q.metrics || []).slice(0, 2), board: b, slug, pics: [] });
     }
@@ -205,6 +216,20 @@ export function createScenes({ C, ui, camera, renderer, scene, state, player, pr
     ui.markVisited(p.id);
     ui.hidePlace();
     return begin({ kind: 'place', p, beats, tour, next, onNext, more: index + 1 < total });
+  }
+
+  // a chapter of the career, from its arch on the story wall
+  function chapter(k) {
+    const c = chapters[k];
+    const p = places.find((q) => q.id === SET[c?.id]);
+    if (state.indoor || !p) return false;
+    const arch = (i) => {
+      const a = C.acts.find((q) => q.kind === 'chapter' && q.index === i);
+      return { pos: [a.view[0], a.y + 2.5, a.view[1]], look: [a.x, a.y + 1.1, a.z], fov: 50 };
+    };
+    const beats = chapterBeats(chapters, k, { projects, arch, air: around(p), board: (slug) => roomy(slug, p.x, p.z, Infinity) });
+    ui.hidePlace();
+    return begin({ kind: 'chapter', c, i: k, p, beats, more: k + 1 < chapters.length });
   }
 
   // ---------- a beat ----------
@@ -229,11 +254,11 @@ export function createScenes({ C, ui, camera, renderer, scene, state, player, pr
     const nums = (b.nums || []).slice(0, 6);
     const last = s.k === s.beats.length - 1;
     const list = nums.length ? `<ul class="gs__n${b.big ? ' is-big' : ''}">${nums.map((m) => `<li><b data-v="${esc(m[0])}">${esc(m[0])}</b><span>${esc(m[1])}</span></li>`).join('')}</ul>` : '';
-    const alone = !b.head && !b.quote; // (numbers by themselves take the words' place)
+    const alone = !b.head && !b.quote && !b.tale; // (numbers by themselves take the words' place)
     const words = b.quote
       ? `<blockquote>${esc(b.quote)}</blockquote>${b.who ? `<p class="gs__c">${esc(b.who)}</p>` : ''}`
-      : `${b.label ? `<p class="gs__c">${esc(b.label)}</p>` : ''}${b.head ? `<h2 class="${b.long ? 'is-long' : ''}">${esc(b.head)}</h2>` : ''}${b.sub ? `<p class="gs__r">${esc(b.sub)}</p>` : ''}${alone ? list : ''}`;
-    const side = `${b.text ? `<p class="gs__t">${esc(b.text)}</p>` : ''}${b.items ? `<ol class="gs__i">${b.items.map((i) => `<li>${esc(i)}</li>`).join('')}</ol>` : ''}${b.rows ? `<dl class="gs__d">${b.rows.map((r) => `<div><dt>${r[0]}</dt><dd>${esc(r[1])}</dd></div>`).join('')}</dl>` : ''}${b.chips?.length ? `<p class="gs__h">${b.chips.map(esc).join(', ')}</p>` : ''}
+      : `${b.label ? `<p class="gs__c">${esc(b.label)}</p>` : ''}${b.tale ? `<p class="gs__o">${esc(b.tale)}</p>` : ''}${b.head ? `<h2 class="${b.long ? 'is-long' : ''}">${esc(b.head)}</h2>` : ''}${b.sub ? `<p class="gs__r">${esc(b.sub)}</p>` : ''}${alone ? list : ''}`;
+    const side = `${b.text ? `<p class="gs__t">${esc(b.text)}</p>` : ''}${b.items ? `<ol class="gs__i${b.plain ? ' is-plain' : ''}">${b.items.map((i) => `<li>${esc(i)}</li>`).join('')}</ol>` : ''}${b.rows ? `<dl class="gs__d">${b.rows.map((r) => `<div><dt>${r[0]}</dt><dd>${esc(r[1])}</dd></div>`).join('')}</dl>` : ''}${b.chips?.length ? `<p class="gs__h">${b.chips.map(esc).join(', ')}</p>` : ''}
       ${alone ? '' : list}<p class="gs__p" aria-live="polite"></p>`;
     const keys = [];
     if (s.kind === 'project') {
@@ -244,28 +269,38 @@ export function createScenes({ C, ui, camera, renderer, scene, state, player, pr
     } else {
       if (!last) keys.push(key('next', 'Next', '→', false));
       if (b.slug) keys.push(key('story', 'Play its story', 'E', !last));
-      if (last && !s.tour) {
+      if (s.kind === 'chapter') {
+        if (last && s.more) keys.unshift(key('chapter', 'Play this chapter', 'N', false));
+        else if (s.more) keys.push(key('chapter', 'Next chapter', 'N'));
+        else if (last) keys.push(key('hire', 'Work with me', '', false));
+        if (s.c.visit && last) keys.push(key('visit', 'Visit the Hall of Fame'));
+      } else if (last && !s.tour) {
         if (s.p.id === 'home') keys.push(key('hire', 'Write to me', '', false));
         keys.push(key('go', `Go to ${esc(s.next.name)}`, 'N'));
       }
       if (s.tour) keys.push(s.more ? key('stop', 'Next stop', 'N', !last) : '');
-      if (!b.slug) keys.push(key('page', 'All about this place', 'E'));
+      if (!b.slug) keys.push(key('page', s.kind === 'chapter' ? 'Read it as a page' : 'All about this place', 'E'));
     }
     if (!last) keys.push(`<button class="btn btn--ghost" data-do="hold" aria-pressed="${paused}">${paused ? 'Play' : 'Pause'} <kbd>Space</kbd></button>`);
     keys.push(key('off', s.tour ? 'Explore from here' : 'Walk on', 'Esc'));
     // (a button that had the focus hands it to its successor)
     const had = el.contains(document.activeElement) ? document.activeElement.dataset.do : null;
     el.innerHTML = `<ol class="gs__b" aria-hidden="true">${s.beats.map((_, i) => `<li><u style="transform:scaleX(${i < s.k ? 1 : 0})"></u></li>`).join('')}</ol>
-      <div class="gs__w">${words}</div><div class="gs__s">${side}</div><div class="gs__k">${keys.join('')}</div>`;
+      ${b.rail && s.kind === 'chapter' ? `<ol class="gs__y" aria-label="Chapters">${chapters.map((c, i) => `<li><button data-ch="${i}" style="--c:${c.color}"${i === s.i ? ' aria-current="true"' : ''} aria-label="Chapter ${c.n}, ${esc(c.years)}: ${esc(c.title)}"><b>${esc(c.years)}</b><span>${esc(c.title)}</span></button></li>`).join('')}</ol>` : ''}<div class="gs__w">${words}</div><div class="gs__s">${side}</div><div class="gs__k">${keys.join('')}</div>`;
     if (had) (el.querySelector(`[data-do="${had}"]`) || el.querySelector('[data-do]')).focus();
     s.bar = el.querySelectorAll('.gs__b u')[s.k];
     el.classList.remove('is-beat');
     void el.offsetWidth;
     el.classList.add('is-beat');
     runUp(0);
+    const on = el.querySelector('.gs__y [aria-current]');
+    if (on) on.closest('ol').scrollLeft = on.offsetLeft - on.closest('ol').offsetLeft - 60;
+    // (the next hoarding's picture, fetched ahead)
+    const ahead = s.beats[s.k + 1]?.board;
+    if (ahead && ahead !== b.board && !ahead.state) new Image().src = ahead.src;
     if (b.pics.length) picture(0);
     else stopFilm();
-    if (last && s.kind === 'project' && !s.told) (s.told = true), onStory(s.slug);
+    if (last && s.kind !== 'place' && !s.told) (s.told = true), onStory(s.kind === 'project' ? s.slug : `chapter-${s.c.id}`, s.kind === 'project' ? projects[s.slug].title : s.c.title);
   }
   let filmed = null;
   function stopFilm() {
@@ -330,15 +365,18 @@ export function createScenes({ C, ui, camera, renderer, scene, state, player, pr
     else if (what === 'page') {
       if (s.kind === 'project') return close(true), ui.openProject(s.slug);
       close(true);
+      if (s.kind === 'chapter') return onClose?.('chapter', s.i);
       ui.showPlace(s.p, { expand: true });
     } else if (what === 'story') {
       const { slug, board } = s.beat;
       const back = { ...s };
       close(true);
       project(slug, board);
-      S.back = back; // (and then on with the place)
+      S.back = back; // (and then on from there)
     } else if (what === 'go') close(true), onClose?.('go', s.next.id);
     else if (what === 'stop') close(true), s.onNext?.();
+    else if (what === 'chapter') chapter(s.i + 1);
+    else if (what === 'visit') close(true), onClose?.('go', s.c.visit);
     else if (what === 'hire') close(true), ui.openAbout('contact');
   }
   doIt.sync = () => {
@@ -346,6 +384,8 @@ export function createScenes({ C, ui, camera, renderer, scene, state, player, pr
     if (b) (b.firstChild.textContent = paused ? 'Play ' : 'Pause '), b.setAttribute('aria-pressed', paused);
   };
   el.addEventListener('click', (e) => {
+    const ch = e.target.closest('[data-ch]');
+    if (ch) return void chapter(+ch.dataset.ch);
     const b = e.target.closest('[data-do]');
     if (b) doIt(b.dataset.do);
   });
@@ -356,7 +396,7 @@ export function createScenes({ C, ui, camera, renderer, scene, state, player, pr
     if (k === ' ') return doIt('hold'), true;
     if (k === 'escape' || k === 's' || k === 'w') return leave(), true;
     if (k === 'f' && has('film')) return doIt('film'), true;
-    if (k === 'n') return has('stop') ? doIt('stop') : has('go') && doIt('go'), true;
+    if (k === 'n') return has('stop') ? doIt('stop') : has('chapter') ? doIt('chapter') : has('go') && doIt('go'), true;
     if (k === 'e') return doIt(has('story') ? 'story' : 'page'), true;
     return false;
   }
@@ -367,9 +407,10 @@ export function createScenes({ C, ui, camera, renderer, scene, state, player, pr
     if (!s) return;
     // back to the place it was opened from
     if (s.back) {
-      const { p, k, tour, onNext, more, beats, next } = s.back;
+      const back = s.back;
+      const { k } = back;
       close(true);
-      begin({ kind: 'place', p, beats, tour, next, onNext, more });
+      begin(back);
       return show(k);
     }
     close();
@@ -412,6 +453,7 @@ export function createScenes({ C, ui, camera, renderer, scene, state, player, pr
     if (go && s.done >= s.long) {
       if (s.k < s.beats.length - 1) return show(s.k + 1);
       if (s.tour && s.more) return doIt('stop');
+      if (s.kind === 'chapter' && s.more) return chapter(s.i + 1);
     }
     // ----- the camera: settles on its mark, then keeps drifting a little
     const q = s.shot;
@@ -432,5 +474,5 @@ export function createScenes({ C, ui, camera, renderer, scene, state, player, pr
     state.shot = { pos: pos.toArray(), look: look.toArray(), fov: s.f };
   }
 
-  return { project, place, update, close, leave, press, step, nearest, show, get on() { return S; } };
+  return { project, place, chapter, update, close, leave, press, step, nearest, show, get on() { return S; } };
 }

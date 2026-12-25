@@ -23,7 +23,7 @@ export function createShell({ game, ui, map, state, camera, times, getTime, setT
       <figure><img src="${OWNER.portrait}" alt="Portrait of Vibhor Mathur"><figcaption>${esc(about.portrait_caption)}</figcaption></figure>
       <div><h2>${esc(OWNER.name)}</h2><p class="gm-me__r">${esc(OWNER.role)}</p><p>${esc(OWNER.tagline)}</p>
         <ul class="gm-me__n">${about.numbers.map((n) => `<li><b>${esc(n.value)}</b><span>${esc(n.label)}</span></li>`).join('')}</ul>
-        <div class="gd__b"><button class="btn" data-shell="about">The whole story</button><button class="btn btn--ghost" data-shell="hire">Work with me</button><button class="btn btn--ghost" data-go="home">Go to my home</button></div></div>
+        <div class="gd__b"><button class="btn" data-shell="career">Play my story</button><button class="btn btn--ghost" data-shell="about">Read it</button><button class="btn btn--ghost" data-shell="hire">Work with me</button><button class="btn btn--ghost" data-go="home">Go to my home</button></div></div>
       <section><h3>${esc(about.timeline.label)}</h3><ol class="gm-me__p">${about.timeline.items.map((q) => `<li><em>${esc(q.years)}</em><b>${esc(q.org)}</b><span>${esc(q.role)}</span></li>`).join('')}</ol></section>
       <section><h3>${esc(about.recognition.label)}</h3><ul class="gm-me__w">${about.recognition.items.map((q) => `<li><b>${esc(q.name)}</b><span>${esc(q.detail)}</span><em>${esc([q.work, q.year].filter(Boolean).join(', '))}</em></li>`).join('')}</ul></section>
     </div>`]);
@@ -43,6 +43,7 @@ export function createShell({ game, ui, map, state, camera, times, getTime, setT
   };
   game.onShell = (what, v) => {
     if (what === 'about') return ui.openAbout();
+    if (what === 'career') return game.tellCareer(0);
     if (what === 'hire') return ui.openAbout('contact');
     if (what === 'mute') (startAudio(), toggleMute());
     if (what === 'time') setTime(+v);

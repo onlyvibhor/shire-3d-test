@@ -207,8 +207,8 @@ export function buildPlaces(C) {
       rosePart(q.B, 'cupola', 0, 4.15, 0, 0, 0.8, q.F);
       q.B.box(neon(c.color), 2.3, 0.07, 0.07, 0, 3.55, 0.37, q.F);
       sign(q.B, text(c.years, { fg: c.color, bg: '#1d1430' }), 0.42, 0, 3.05, 0.38, q.F, { max: 2.4 });
-      sign(q.B, text(c.title, { fg: '#5b2a24', glow: false }), 0.5, 0, 2.3, 0.38, q.F, { max: 2.3 });
-      q.act(0, 0, 1.5, { kind: 'chapter', index: i, verb: 'Read', label: `${c.years}: ${c.title}`, r: 1.5 });
+      sign(q.B, text(c.title, { fg: '#ffe9c4', bg: '#1d1430', glow: false }), 0.46, 0, 2.4, 0.38, q.F, { max: 2.3 });
+      q.act(0, 0, 1.5, { kind: 'chapter', index: i, view: q.at(0, 8), verb: 'Read', label: `${c.years}: ${c.title}`, r: 1.5 });
     });
     pool(s, 0, 6.4, 1.8);
     sign(B, text('The story so far', { fg: '#ffe9c4', bg: '#2a1838' }), 0.8, 0, 6.2, -3.1, s.F, {});

@@ -67,7 +67,7 @@ export function beatsOf(slug, meta, onBoard) {
 
 // how long a beat holds: time to read it, or to see its pictures
 export function holds(b) {
-  const words = [b.head, b.text, b.quote, ...(b.items || []), ...(b.nums || []).flat()].join(' ').split(/\s+/).filter(Boolean).length;
+  const words = [b.head, b.text, b.quote, b.tale, ...(b.items || []), ...(b.nums || []).flat()].join(' ').split(/\s+/).filter(Boolean).length;
   return Math.max(3.6, 2.2 + words * 0.31, from(b, b.pics.length));
 }
 // ...and when its nth picture goes up

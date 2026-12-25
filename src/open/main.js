@@ -653,6 +653,7 @@ const eat = (label) => {
   sfx('sip');
   toast(`<b>${label[0].toUpperCase()}${label.slice(1)}.</b> That hit the spot. You’re a bit quicker for a while.`, 2600);
 };
+const chapterPage = (i) => ui.openCareer(CHAPTERS[i], { chapters: CHAPTERS, go: (k) => game.tellCareer(k), visit: travelTo });
 // a place, introduced: as a scene out in the city, on its card indoors
 function tell(id) {
   const p = PLACES.find((q) => q.id === id);
@@ -675,8 +676,8 @@ function act(a) {
     getIn(v);
     driver.D.u = c.v;
   } else if (k === 'getout') getOut();
-  else if (k === 'career') ui.openCareer(a.id);
-  else if (k === 'chapter') ui.openCareer(CHAPTERS[a.index], { chapters: CHAPTERS, go: () => travelTo('hq'), visit: travelTo });
+  else if (k === 'career') game.scenes.chapter(CHAPTERS.findIndex((c) => c.id === a.id)) || ui.openCareer(a.id);
+  else if (k === 'chapter') game.scenes.chapter(a.index) || chapterPage(a.index);
   else if (k === 'place') tell(a.id);
   else if (k === 'hire' || k === 'contact') ui.toggleHire(true, true);
   else if (k === 'home' || k === 'fun') tell(k);
@@ -1661,7 +1662,7 @@ document.getElementById('keys').innerHTML = `<div><kbd>WASD</kbd> move <kbd>Shif
 
 C.onBank = (n) => game?.bank(n);
 game = createGame({
-  C, ui, map, world, camera, renderer, scene, owner: OWNER, state, driver, player, projects: PROJECTS, places: PLACES, quest, getIn, getOut, leaveRoom, putAt, spotFor, travelTo, startPlay, sfx: say,
+  C, ui, map, world, camera, renderer, scene, owner: OWNER, state, driver, player, projects: PROJECTS, career: CHAPTERS, places: PLACES, quest, getIn, getOut, leaveRoom, putAt, spotFor, travelTo, startPlay, sfx: say,
   setTime(i) {
     const was = timeI;
     timeI = i;
@@ -1678,6 +1679,7 @@ shell = createShell({
   getCam: () => camI, setCam: (i) => ((camI = i), (state.dist = CAMS[i][1])),
 });
 game.onEnter = () => setMode('walk');
+game.onChapterPage = (i) => chapterPage(i);
 game.onLeaveTour = () => setMode('walk');
 timeI = 2; // the title screen, over the city by night
 

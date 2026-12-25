@@ -37,7 +37,7 @@ registerPose('dive', (p, { hips, chest, head, armL, armR, legL, legR }) => {
   legL.knee.rotation.x = legR.knee.rotation.x = 0.1;
 }, [0.6, 0.6]);
 
-export function createGame({ C, ui, map, world, camera, renderer, scene, owner, setTime, state, driver, player, projects, places, quest, getIn, getOut, leaveRoom, putAt, travelTo, spotFor, startPlay, sfx, hidden, trophies }) {
+export function createGame({ C, ui, map, world, camera, renderer, scene, owner, setTime, state, driver, player, projects, places, career, quest, getIn, getOut, leaveRoom, putAt, travelTo, spotFor, startPlay, sfx, hidden, trophies }) {
   // ---------- what's been done ----------
   const save = { xp: 0, tasks: [], chapters: [], badges: [], work: [], spotted: [], synced: [], races: {}, ghosts: {}, duels: {}, shots: [], told: [], bank: 0, shipped: 0, track: 'arrive' };
   try {
@@ -577,15 +577,28 @@ export function createGame({ C, ui, map, world, camera, renderer, scene, owner, 
   const scenes = createScenes({
     C, ui, camera, renderer, scene, state, player, projects, places, owner, spotFor, sfx, el: spot,
     onStudied: (slug) => studied(slug),
-    onStory: (slug) => {
-      if (save.told.includes(slug)) return;
-      save.told.push(slug);
+    onStory: (id, name) => {
+      if (save.told.includes(id)) return;
+      save.told.push(id);
       keep();
-      xp(40, `${projects[slug].title}, start to finish`);
+      xp(40, `${name}, start to finish`);
       badges();
     },
-    onClose: (what, id) => (what === 'go' ? travelTo(id, () => scenes.place(places.find((p) => p.id === id))) : api.onLeaveTour?.()),
+    chapters: career,
+    onClose: (what, id) => (what === 'chapter' ? api.onChapterPage?.(id) : what === 'go' ? travelTo(id, () => scenes.place(places.find((p) => p.id === id))) : api.onLeaveTour?.()),
   });
+  // the career from its wall in the plaza, wherever you are now
+  function tellCareer(i = 0) {
+    const a = C.acts.find((q) => q.kind === 'chapter' && q.index === i);
+    if (races.run) races.quit(true);
+    closeMenu();
+    const go = () => {
+      enter();
+      putAt(a.view[0], a.view[1], [a.x, a.z], a.y + 1.5);
+      scenes.chapter(i);
+    };
+    if (ui.fade(go) === false) go();
+  }
   const present = (slug) => scenes.project(slug);
   // from the menu: go and stand in front of it, and let it play
   function visit(slug) {
@@ -993,7 +1006,7 @@ export function createGame({ C, ui, map, world, camera, renderer, scene, owner, 
   const enter = () => state.mode === 'intro' && api.onEnter?.();
   const api = {
     addTab, turn, areaTitle, redraw: draw, menuOpen: () => menu.classList.contains('is-open') && !reading(),
-    save, races, views, photo, festival, festive, showPoster, DUELS, update, openMenu, closeMenu, present, scenes, visit, sync, leap, check, xp, go, chapterDone, CHAPTERS, RACES, targetOf,
+    save, races, views, photo, festival, festive, showPoster, DUELS, update, openMenu, closeMenu, present, scenes, visit, tellCareer, sync, leap, check, xp, go, chapterDone, CHAPTERS, RACES, targetOf,
     get film() {
       return !!(scenes.on || pan);
     },

@@ -30,3 +30,11 @@ body.is-film :is(#tourbar, #panel, #pass, #arrive, #btn-map) { opacity: 0 !impor
 }
 @media (prefers-reduced-motion: reduce) { #gspot.is-beat :is(.gs__w, .gs__s) > * { animation: none; } }
 body.is-film #gbanner { opacity: 0 !important; }
+.gs__o { margin: 0; max-width: 54ch; font: 500 clamp(17px, 1.65vw, 24px)/1.42 var(--sans); text-wrap: pretty; }
+.gs__i.is-plain li { grid-template-columns: 1fr; padding-left: 14px; border-left: 3px solid var(--gold); } .gs__i.is-plain li::before { content: none; }
+/* the nine chapters, to jump between */
+.gs__y { grid-column: 1 / -1; display: flex; gap: 6px; margin: 0 0 8px; padding: 0; list-style: none; overflow-x: auto; scrollbar-width: none; } .gs__y li { flex: 1 0 auto; }
+.gs__y button { width: 100%; padding: 8px 10px; border: 0; border-top: 3px solid var(--c); background: rgba(29, 16, 42, 0.72); color: #fff1dc; text-align: left; cursor: pointer; }
+.gs__y b { display: block; font: 700 13.5px var(--hd); color: var(--c); } .gs__y span { display: block; max-width: 13ch; margin-top: 2px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font: 500 12px var(--sans); }
+.gs__y button:is(:hover, :focus-visible) { background: rgba(80, 48, 104, 0.9); } .gs__y [aria-current] { background: var(--c); } .gs__y [aria-current] :is(b, span) { color: #1d102a; }
+@media (max-width: 760px), (max-height: 520px) { .gs__y span { display: none; } .gs__y button { padding: 5px 8px; min-height: 36px; } }
