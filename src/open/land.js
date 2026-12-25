@@ -94,7 +94,7 @@ export function buildLand(scene) {
         for (let i = 0; i < w; i++) {
           const x = G.x0 + (ci + i + 0.5) * G.step;
           const z = G.z0 + (cj + j + 0.5) * G.step;
-          if (allPits.some((p) => Math.abs(x - p.x) < p.hw && Math.abs(z - p.z) < p.hd)) continue;
+          if (allPits.some((p) => Math.abs(x - p.x) < p.hw + G.step * 0.49 && Math.abs(z - p.z) < p.hd + G.step * 0.49)) continue; // (the paving round the rim covers the rest)
           const a = j * (w + 1) + i;
           ix.push(a, a + w + 1, a + 1, a + 1, a + w + 1, a + w + 2);
         }
