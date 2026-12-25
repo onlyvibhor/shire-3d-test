@@ -576,10 +576,8 @@ export function createTraffic(C, count) {
     }
     c.on = false;
   }
-  for (let i = 0; i < count; i++) {
-    const moto = i % 6 === 5;
-    const spec = moto ? MOTO : pick(bag);
-    const color = pick(spec.colours);
+  function make(i, spec, color) {
+    const moto = spec.id === 'moto';
     const obj = makeRide(spec, color);
     const c = { spec, color, obj, on: false, outer: Math.random() < 0.6, x: 0, y: -99, z: 0, h: 0, v: 0, kx: 0, kz: 0, wait: 0, roll: 0 };
     c.bike = moto;
@@ -622,12 +620,33 @@ export function createTraffic(C, count) {
     };
     C.scene.add(obj);
     cars.push(c);
+    return c;
+  }
+  for (let i = 0; i < count; i++) {
+    const spec = i % 6 === 5 ? MOTO : pick(bag);
+    make(i, spec, pick(spec.colours));
+  }
+  // someone to race: one of these cars, but driven by the race (races.js)
+  const rivals = new Map();
+  function rival(spec, color) {
+    const k = spec.id + color;
+    if (!rivals.has(k)) rivals.set(k, Object.assign(make(90 + rivals.size, spec, color), { rival: true }));
+    return rivals.get(k);
   }
   let first = true;
   const v3 = new THREE.Vector3();
   function update(t, dt, P) {
     for (const c of cars) {
       const far = Math.hypot(c.x - P.x, c.z - P.z);
+      if (c.rival) {
+        c.obj.visible = c.on && far < 420;
+        if (!c.on) continue;
+        c.obj.position.set(c.x, c.y, c.z);
+        c.obj.rotation.set(c.tilt || 0, c.h + (c.spinA || 0), c.bike ? (c.lean || 0) * -3 : 0, 'YXZ');
+        c.obj.userData.spin?.(c.v * dt);
+        if (c.rider && (c.rider.root.visible = far < 75)) animate(c.rider, 'ride', t, c.v);
+        continue;
+      }
       if (c.out) {
         // the one you turned out: up again, shouting, then off on foot
         const p = c.rider;
@@ -740,9 +759,9 @@ export function createTraffic(C, count) {
     first = false;
   }
   return {
-    cars, update,
+    cars, update, rival,
     near(x, y, z, r) {
-      return cars.find((c) => c.on && c.v < 12 && Math.abs(c.y - y) < 2 && Math.hypot(c.x - x, c.z - z) < r) || null;
+      return cars.find((c) => c.on && !c.rival && c.v < 12 && Math.abs(c.y - y) < 2 && Math.hypot(c.x - x, c.z - z) < r) || null;
     },
   };
 }

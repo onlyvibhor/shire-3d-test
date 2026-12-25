@@ -227,3 +227,25 @@ body.is-film :is(#hud, #labels, #gp, #gfeed, #gtrack, #gmark, #prompt, #toast, #
   #gtitle { bottom: 14px; max-width: 46vw; } #gtitle h2 { font-size: 26px; } #gtitle p { display: none; }
   .gs__t { display: none; } #gspot { grid-template-columns: 1fr 1fr; }
 }
+
+/* the camera */
+#gcam { position: fixed; inset: 0; z-index: 13; pointer-events: none; display: none; color: #fff; }
+body.is-photo #gcam { display: block; }
+body.is-photo :is(#hud, #labels, #gp, #gtrack, #gmark, #prompt, #speech, #gtitle, #minimap, #ridebar, #quest, #quest-arrow, #stage) { opacity: 0 !important; pointer-events: none !important; }
+#gcam i { position: absolute; width: 46px; height: 46px; border: 0 solid #fff; }
+#gcam i:nth-of-type(1) { left: max(12vw, calc(50vw - 60vh)); top: 10vh; border-width: 3px 0 0 3px; } #gcam i:nth-of-type(2) { right: max(12vw, calc(50vw - 60vh)); top: 10vh; border-width: 3px 3px 0 0; }
+#gcam i:nth-of-type(3) { left: max(12vw, calc(50vw - 60vh)); bottom: 10vh; border-width: 0 0 3px 3px; } #gcam i:nth-of-type(4) { right: max(12vw, calc(50vw - 60vh)); bottom: 10vh; border-width: 0 3px 3px 0; }
+#gcam p { position: absolute; left: 50%; bottom: calc(10vh + 18px); transform: translateX(-50%); margin: 0; padding: 9px 18px; border-radius: 12px; background: var(--night); font: 600 15px var(--sans); white-space: nowrap; }
+#gcam p.is-on { font: 700 20px var(--hd); } #gcam p:not([data-new=""])::after { content: attr(data-new); margin-left: 12px; font: 600 13px var(--sans); color: var(--gold); }
+#gcam footer { position: absolute; left: 50%; bottom: 2.4vh; transform: translateX(-50%); display: flex; gap: 22px; font: 500 13px var(--sans); white-space: nowrap; text-shadow: 0 1px 6px #000a; } #gcam kbd { background: #fff; color: #1e0e26; border: 0; box-shadow: none; }
+#gcam b { position: absolute; inset: 0; background: #fff; opacity: 0; } #gcam b.is-on { animation: flash 0.4s; } @keyframes flash { 10% { opacity: 0.85; } }
+#gcam button { display: none; } @media (pointer: coarse) { #gcam button { display: block; position: absolute; right: 20px; bottom: 20px; pointer-events: auto; } #gcam footer { display: none; } }
+.gm-ph { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 18px 12px; }
+.gm-ph img, .gm-ph div { display: block; width: 100%; aspect-ratio: 4 / 3; object-fit: cover; border-radius: 14px; background: #2e1639; } .gm-ph div { display: grid; place-items: center; } .gm-ph .emblem { width: 70px; } .gm-ph h3 { margin-top: 9px; font-size: 15px; }
+.gm-po { margin-bottom: 20px; }
+.gp-post { padding: 20px; } .gp-post img { display: block; margin: 0 auto; max-width: 100%; max-height: calc(100dvh - 190px); border-radius: 12px; } .gp-post .gd__b { margin-top: 16px; justify-content: center; }
+/* rivals, festival */
+.gm-ra .emblem { width: 28px; } .gm-ra .is-shut button { cursor: default; background: #29133300; box-shadow: inset 0 0 0 1px rgba(255, 241, 220, 0.14); } .gm-ra .is-shut .gr__map { opacity: 0.4; }
+.gm-fe { display: flex; justify-content: space-between; align-items: center; gap: 16px; margin-top: 14px; padding: 18px 20px; border-radius: 16px; box-shadow: inset 0 0 0 1px rgba(255, 241, 220, 0.18); } .gm-fe p { margin: 4px 0 0; font: 500 14px var(--sans); color: rgba(255, 241, 220, 0.8); } .gm-fe.is-on { background: linear-gradient(90deg, #8d2565, #4a1c5c); box-shadow: none; }
+.gr__v { display: flex; align-items: center; gap: 14px; margin: 20px 0 0; font: 500 15px/1.45 var(--sans); } .gr__v .emblem { width: 46px; } .gr__big > .emblem { width: 86px; } .gr__m[hidden] { display: none; }
+.grc__p { position: relative; overflow: visible; } .grc__p u { border-radius: 2px; } .grc__p em { position: absolute; top: -3px; left: -9px; width: 10px; height: 10px; margin-left: -5px; border-radius: 50%; background: #fff; display: none; } .grc__p em:first-of-type { display: block; } .grc__p em[style*="-9px"] { display: none; }

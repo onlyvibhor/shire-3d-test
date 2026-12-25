@@ -737,6 +737,7 @@ addEventListener('keydown', (e) => {
   else if (k === 'backspace') game?.back() || (driver.S.on && driver.reset());
   else if (k === 'p' && lastPlace) ui.showPlace(PLACES.find((p) => p.id === lastPlace), { expand: true });
   else if (k === 'j') ui.toggleJournal();
+  else if (k === 'g' && !driver.S.on) game.photo.open();
   else if (k === 'i') ui.openAbout();
   else if (k === 'h') ui.toggleHire(true);
   else if (k === 'b' && !driver.S.on) bringRide();
@@ -798,6 +799,7 @@ canvas.addEventListener('pointerup', (e) => {
   const tap = drag.far < 7;
   drag = null;
   if (!tap || state.mode !== 'walk' || state.indoor || ui.modalOpen()) return;
+  if (game.photo.on) return void game.photo.shoot();
   ray.setFromCamera(new THREE.Vector2((e.clientX / innerWidth) * 2 - 1, -(e.clientY / innerHeight) * 2 + 1), camera);
   ray.far = 70;
   const h = ray.intersectObjects(C.boards.boards.filter((b) => b.mesh.visible && b.slug && Math.hypot(b.x - state.pos.x, b.z - state.pos.z) < 75).map((b) => b.mesh), false)[0];
@@ -805,7 +807,7 @@ canvas.addEventListener('pointerup', (e) => {
 });
 canvas.addEventListener('pointercancel', () => (drag = null));
 canvas.addEventListener('wheel', (e) => {
-  if (state.scope) state.scope.fov = Math.max(6, Math.min(40, state.scope.fov + e.deltaY * 0.02));
+  if (state.scope) state.scope.fov = Math.max(6, Math.min(state.scope.max || 40, state.scope.fov + e.deltaY * 0.02));
   else state.dist = Math.max(2.4, Math.min(16, state.dist * (1 + e.deltaY * 0.001)));
 }, { passive: true });
 const CAMS = [['Close', 3.2], ['Standard', 5], ['Far', 9]];
@@ -1094,6 +1096,7 @@ function proximity(t) {
   const P = state.pos;
   if (driver.S.on) near = Math.abs(driver.S.v) < 5 ? { kind: 'getout', verb: 'Get out of', label: driver.car.spec.short } : null;
   else if (state.play) near = state.play.free ? { kind: 'call', verb: 'Get off', label: 'early', fn: () => endPlay(true) } : null;
+  else if (state.scope?.photo) near = null;
   else if (state.scope) near = { kind: 'call', verb: 'Step back from', label: 'the telescope', fn: () => (state.scope = null) };
   else if (state.seat) near = null;
   else near = reachFor();
@@ -1641,11 +1644,17 @@ void DISTRICTS;
 
 // the controls, as they are here
 document.getElementById('keys').innerHTML = `<div><kbd>WASD</kbd> move <kbd>Shift</kbd> sprint <kbd>Space</kbd> jump, vault, climb <kbd>S</kbd> climb down <kbd>Q</kbd> stroll <kbd>V</kbd> mouse look</div>
-  <div><kbd>E</kbd> use, get in <kbd>B</kbd> bring my ride <kbd>C</kbd> camera <kbd>R</kbd> rewind (driving) <kbd>L</kbd> time <kbd>O</kbd> map <kbd>J</kbd> missions <kbd>P</kbd> about here <kbd>H</kbd> hire · or plug in a controller</div>`;
+  <div><kbd>E</kbd> use, get in <kbd>G</kbd> camera to take photos <kbd>B</kbd> bring my ride <kbd>C</kbd> view <kbd>R</kbd> rewind (driving) <kbd>L</kbd> time <kbd>O</kbd> map <kbd>J</kbd> missions <kbd>P</kbd> about here <kbd>H</kbd> hire · or plug in a controller</div>`;
 
 C.onBank = (n) => game?.bank(n);
 game = createGame({
-  C, ui, map, world, camera, state, driver, player, projects: PROJECTS, places: PLACES, quest, getIn, getOut, putAt, travelTo, startPlay, sfx: say,
+  C, ui, map, world, camera, renderer, scene, owner: OWNER, state, driver, player, projects: PROJECTS, places: PLACES, quest, getIn, getOut, putAt, travelTo, startPlay, sfx: say,
+  setTime(i) {
+    const was = timeI;
+    timeI = i;
+    applyTime();
+    return was;
+  },
   hidden: () => LISTED.map((e) => ({ found: have.has(e.id), title: e.title, hint: e.hint })),
   trophies: { get size() { return cups.filter((c) => c.taken).length; }, total: cups.length },
 });

@@ -113,6 +113,8 @@ export const BADGES = [
   { id: 'racer', name: 'Street racer', icon: 'flag', color: '#ff4f9e', text: 'Win a medal in every race', n: 9, of: (s) => Object.values(s.races).filter((r) => r.medal >= 0).length },
   { id: 'gold', name: 'Rose gold', icon: 'medal', color: '#ffcf4a', text: 'Win five golds', n: 5, of: (s) => Object.values(s.races).filter((r) => r.medal === 2).length },
   { id: 'style', name: 'Sideways', icon: 'drift', color: '#ff7a3c', text: 'Bank 1,000 points in one go', n: 1000, of: (s) => s.bank },
+  { id: 'rivals', name: 'Unbeaten', icon: 'crown', color: '#ff4f9e', text: 'Beat every rival', n: 9, of: (s) => Object.values(s.duels).filter((d) => d.won).length },
+  { id: 'camera', name: 'Good eye', icon: 'camera', color: '#22d3e0', text: 'Fill the shot list', n: 9, of: (s) => s.shots.length },
   { id: 'studio', name: 'Shipped it', icon: 'folder', color: '#4d8bff', text: 'Ship every campaign', n: CAMPAIGNS.length, of: (s) => s.shipped },
 ];
 
@@ -143,7 +145,9 @@ const I = {
   flag: 'M5 21V4M5 5h13l-2.5 4L18 13H5',
   medal: 'M8 3l4 7 4-7M12 10a5 5 0 1 0 0 10a5 5 0 1 0 0-10M12 13v4',
   drift: 'M3 17c4 0 4-9 9-9s5 9 9 9M3 21c5 0 5-6 9-6',
+  camera: 'M3 8h4l2-3h6l2 3h4v11H3zM12 10a3.5 3.5 0 1 0 0 7a3.5 3.5 0 1 0 0-7',
   folder: 'M3 7a1.5 1.5 0 0 1 1.5-1.500H9l2 2h8.500A1.5 1.5 0 0 1 21 9v9a1.5 1.5 0 0 1-1.5 1.500h-15A1.5 1.5 0 0 1 3 18z',
 };
+export const iconPath = (k) => I[k];
 const FRAME = 'M50 4c5 7 10 9 17 9 2 8 7 13 15 15 0 8 3 13 8 18v46c0 9-6 14-14 14H24c-8 0-14-5-14-14V46c5-5 8-10 8-18 8-2 13-7 15-15 7 0 12-2 17-9z';
 export const emblem = (icon, color, on = true) => `<svg class="emblem${on ? ' is-on' : ''}" viewBox="0 0 100 110" style="--c:${color}" aria-hidden="true"><path class="em-a" d="${FRAME}"/><path class="em-b" d="${FRAME}" transform="translate(9 9.9) scale(.82)"/><g transform="translate(27 35) scale(1.920)"><path class="em-i" d="${I[icon]}"/></g></svg>`;

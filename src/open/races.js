@@ -15,10 +15,23 @@ export const RACES = [
   { id: 'coast', name: 'Coast road', sub: 'The whole shoreline in one go', kind: 'drive', nodes: ['cw', 'cb', 'cp', 'cs', 'cf', 'ce'], color: '#4fd1a5', cars: ['roadster', 'hyper', 'volt', 'moto', 'dune'] },
   { id: 'hill', name: 'Hilltop climb', sub: 'Hairpins from the forest to the telescope', kind: 'drive', nodes: ['forest', 'hilltop'], color: '#8bd15a', cars: ['volt', 'roadster', 'drift', 'moto', 'dune'] },
   { id: 'neon', name: 'Neon sprint', sub: 'Art to AI to the dunes', kind: 'drive', nodes: ['art', 'ai', 'dunes'], color: '#a56bff', cars: ['roadster', 'hyper', 'volt', 'drift', 'moto'] },
-  { id: 'drift', name: 'Sixty seconds sideways', sub: 'Every slide scores. Chain them.', kind: 'score', secs: 60, at: ['cb', 'cp'], goals: [1500, 3500, 6500], color: '#ff7a3c', cars: ['drift', 'roadster', 'hyper'] },
-  { id: 'stunt', name: 'Stunt minute', sub: 'Air time, near misses and anything that falls over', kind: 'score', secs: 60, spot: [664, -262, 2.6], goals: [400, 1200, 2600], color: '#ffd34d', cars: ['moto', 'dune', 'drift'] },
+  { id: 'drift', name: 'Sixty seconds sideways', sub: 'Every slide scores. Chain them.', kind: 'score', secs: 60, at: ['cb', 'cp'], goals: [1000, 2500, 5000], color: '#ff7a3c', cars: ['drift', 'roadster', 'hyper'] },
+  { id: 'stunt', name: 'Stunt minute', sub: 'Air time, near misses and anything that falls over', kind: 'score', secs: 60, spot: [664, -262, 2.6], goals: [300, 900, 1800], color: '#ffd34d', cars: ['moto', 'dune', 'drift'] },
   { id: 'roofs', name: 'Rooftop run', sub: 'On foot, roof to roof', kind: 'foot', node: 'plaza', color: '#ff7eb0' },
 ];
+// a rival for every part of town, once you've played its chapter: `pace` is how close to a clean run they get
+const ALL_CARS = ['roadster', 'volt', 'drift', 'dune', 'hyper', 'moto'];
+export const DUELS = [
+  { id: 'd-grofers', chapter: 'grofers', name: 'Mirchi', nodes: ['grofers', 'plaza', 'social'], car: 'dune', paint: '#e2402f', color: '#ff9f3c', pace: 1.36, sub: 'Bazaar to the carnival' },
+  { id: 'd-films', chapter: 'films', name: 'Clapper', nodes: ['films', 'razorpay', 'awards'], car: 'volt', paint: '#1f9d78', color: '#4fd1a5', pace: 1.32, sub: 'Film quarter to the Hall of Fame' },
+  { id: 'd-art', chapter: 'art', name: 'Rang', nodes: ['art', 'awards', 'plaza'], car: 'drift', paint: '#f04f78', color: '#ff6f61', pace: 1.28, sub: 'Art quarter to the plaza' },
+  { id: 'd-social', chapter: 'social', name: 'Chakkar', nodes: ['social', 'plaza', 'cp', 'cb'], car: 'roadster', paint: '#ffd27a', color: '#ffd34d', pace: 1.25, sub: 'The big wheel to the beach' },
+  { id: 'd-razorpay', chapter: 'razorpay', name: 'Rocket', nodes: ['razorpay', 'ai', 'art'], car: 'hyper', paint: '#12b5c9', color: '#4d8bff', pace: 1.2, sub: 'Towers to the art quarter' },
+  { id: 'd-ai', chapter: 'ai', name: 'Glitch', nodes: ['ai', 'dunes', 'he'], car: 'volt', paint: '#a56bff', color: '#a56bff', pace: 1.17, sub: 'The lab to the end of the highway' },
+  { id: 'd-mentorship', chapter: 'mentorship', name: 'Guru', nodes: ['mentorship', 'grofers', 'fields', 'forest'], car: 'dune', paint: '#4f9b3a', color: '#8bd15a', pace: 1.14, sub: 'Through the fields to the forest' },
+  { id: 'd-awards', chapter: 'awards', name: 'Taj', nodes: ['awards', 'razorpay', 'social', 'plaza'], car: 'roadster', paint: '#fbf3e4', color: '#ffcf4a', pace: 1.11, sub: 'Three sides of the old town' },
+  { id: 'd-legend', chapter: 'legend', name: 'Rani', nodes: ['hw', 'he'], car: 'hyper', paint: '#e6a51e', color: '#ff4f9e', pace: 1.06, sub: 'The whole Rose Highway' },
+].map((d) => ({ ...d, kind: 'drive', duel: true, cars: ALL_CARS }));
 export const MEDALS = ['bronze', 'silver', 'gold'];
 export const clockTime = (t) => (!Number.isFinite(t) ? '–' : `${Math.floor(t / 60)}:${(t % 60).toFixed(2).padStart(5, '0')}`);
 const spec = (id) => (id === 'moto' ? MOTO : CARS.find((c) => c.id === id));
@@ -92,7 +105,9 @@ export function createRaces(C, { world, state, driver, getIn, getOut, putAt, fad
 
   // ---------- where each one starts ----------
   const roofs = findRoofs(C, NODES.plaza);
-  for (const r of RACES) {
+  const ALL = [...RACES, ...DUELS];
+  const open = (r) => !r.duel || G.save.chapters.includes(r.chapter);
+  for (const r of ALL) {
     if (r.kind === 'drive') {
       r.path = line(r.nodes, !!r.laps);
       r.len = r.path.at(-1).s;
@@ -103,6 +118,7 @@ export function createRaces(C, { world, state, driver, getIn, getOut, putAt, fad
       // (every roundabout costs you a little more than the sums say)
       const extra = 1.6 * (r.laps ? r.nodes.length * r.laps : r.nodes.length - 2);
       r.goals = [1.42, 1.18, 1.03].map((k) => Math.round((par + extra) * k));
+      if (r.duel) r.secs = (par + extra) * r.pace;
       r.start = r.path[r.laps ? 6 : 2];
       r.dist = r.len * (r.laps || 1);
       const N = Math.max(3, Math.round(r.len / (r.kind === 'drive' && r.len > 900 ? 190 : 110)));
@@ -132,7 +148,7 @@ export function createRaces(C, { world, state, driver, getIn, getOut, putAt, fad
     }
     // the sign you walk or drive up to: on the pavement by the start
     if (r.kind === 'drive' || r.at) {
-      const p = r.kind === 'drive' ? r.path[r.laps ? 8 : 4] : line(r.at)[6];
+      const p = r.kind === 'drive' ? r.path[r.duel ? 9 : r.laps ? 8 : 4] : line(r.at)[6];
       const o = p.half * 0.55 + 3.6;
       r.sign = { x: p.x + Math.cos(p.h) * o, z: p.z - Math.sin(p.h) * o, y: p.y };
     } else if (r.kind === 'score') r.sign = { x: r.start.x, z: r.start.z, y: r.start.y };
@@ -142,7 +158,7 @@ export function createRaces(C, { world, state, driver, getIn, getOut, putAt, fad
       r.sign.y = floorAt(r.sign.x, r.sign.z, 20, 0);
     }
   }
-  const signs = RACES.map((r) => {
+  const signs = ALL.map((r) => {
     const g = new THREE.Group();
     const m = glow(r.color, 0.9);
     const ring = new THREE.Mesh(new THREE.TorusGeometry(2.1, 0.06, 6, 40).rotateX(Math.PI / 2), m);
@@ -213,6 +229,70 @@ export function createRaces(C, { world, state, driver, getIn, getOut, putAt, fad
     return a[0] + (b[0] - a[0]) * Math.max(0, Math.min(1, (s - a[5]) / (b[5] - a[5] || 1))) - t;
   }
 
+  // ---------- the rival ----------
+  let rival = null; // { c: a car of the traffic's making, s, off }
+  function rivalFor(r) {
+    const c = C.traffic.rival(spec(r.car), r.paint);
+    rival = { c, r, s: r.start.s, k: 2, off: -3.7, v: 0, done: false };
+    Object.assign(c, { on: true, kx: 0, kz: 0, ox: 0, oz: 0, spinA: 0, spinV: 0, wait: 0, tilt: 0 });
+    seat(0);
+  }
+  function seat(dt) {
+    const { c, r } = rival;
+    const P = r.path;
+    while (rival.k < P.length - 2 && P[rival.k + 1].s <= rival.s) rival.k++;
+    const a = P[rival.k];
+    const b = P[Math.min(P.length - 1, rival.k + 1)];
+    const u = Math.max(0, Math.min(1, (rival.s - a.s) / (b.s - a.s || 1)));
+    const dh = Math.atan2(Math.sin(b.h - a.h), Math.cos(b.h - a.h));
+    const h = a.h + dh * u;
+    // knocked about, and back on the line
+    c.kx *= 1 - Math.min(1, dt * 2.4);
+    c.kz *= 1 - Math.min(1, dt * 2.4);
+    c.ox = c.ox * (1 - Math.min(1, dt * 1.1)) + c.kx * dt;
+    c.oz = c.oz * (1 - Math.min(1, dt * 1.1)) + c.kz * dt;
+    c.spinA = ((c.spinA || 0) + (c.spinV || 0) * dt) * (1 - Math.min(1, dt * 2.4));
+    c.spinV = (c.spinV || 0) * (1 - Math.min(1, dt * 3));
+    c.x = a.x + (b.x - a.x) * u + Math.cos(h) * rival.off + c.ox;
+    c.z = a.z + (b.z - a.z) * u - Math.sin(h) * rival.off + c.oz;
+    c.y = a.y + (b.y - a.y) * u;
+    c.h = h;
+    c.v = rival.v;
+    c.tilt += (-Math.atan2(b.y - a.y, b.s - a.s || 1) - c.tilt) * Math.min(1, dt * 6);
+    c.lean = (c.lean || 0) + (dh * rival.v * 0.05 - (c.lean || 0)) * Math.min(1, dt * 4);
+  }
+  function chase(dt) {
+    if (!rival) return;
+    const { c, r } = rival;
+    const P = r.path;
+    if (!(run?.count > 0)) {
+      const i = Math.min(P.length - 2, rival.k);
+      const base = ((P[i + 1].s - P[i].s) / Math.max(0.01, r.T[i + 1] - r.T[i])) * (r.par / r.secs);
+      // never out of sight, either way
+      const ahead = run ? rival.s - run.s : 0;
+      let want = rival.done ? 0 : base * (1 + Math.max(-0.12, Math.min(0.1, -ahead / 260)));
+      if (c.wait > 0) (c.wait -= dt * 1.6), (want *= 0.45);
+      rival.v += Math.max(-14 * dt, Math.min(12 * dt, want - rival.v));
+      rival.s = Math.min(r.len - 3, rival.s + rival.v * dt);
+      // round whatever's in the way
+      const sx = Math.sin(c.h);
+      const sz = Math.cos(c.h);
+      const list = C.traffic.cars.filter((o) => o !== c && o.on && Math.abs(o.x - c.x) < 34 && Math.abs(o.z - c.z) < 34).map((o) => [o.x, o.z]);
+      list.push([state.pos.x, state.pos.z]);
+      const free = (off) => list.every(([x, z]) => {
+        const dx = x - c.x;
+        const dz = z - c.z;
+        const f = dx * sx + dz * sz;
+        const l = dx * sz - dz * sx + rival.off;
+        return f < -4.5 || f > 8 + rival.v * 0.9 || Math.abs(l - off) > 2.5;
+      });
+      const half = P[rival.k].half;
+      const to = [0, -3.4, 2.2, -half * 0.45 - 3].find(free) ?? rival.off;
+      rival.off += Math.max(-4.4 * dt, Math.min(4.4 * dt, to - rival.off));
+    }
+    seat(dt);
+  }
+
   // ---------- a run ----------
   let run = null;
   const place = (g, p, r, gold = false) => {
@@ -263,13 +343,14 @@ export function createRaces(C, { world, state, driver, getIn, getOut, putAt, fad
     for (const c of C.traffic.cars) if (c.on && Math.hypot(c.x - p.x, c.z - p.z) < 40) (c.on = false), (c.y = -99);
   }
   function start(id, car) {
-    const r = RACES.find((q) => q.id === id);
+    const r = ALL.find((q) => q.id === id);
     quit(true);
     const go = () => {
       run = { r, car: car || r.cars?.[0], t: 0, count: 3.4, i: 0, k: 0, s: 0, lap: 0, laps: [], splits: [], tape: [], tapeT: 0, score: 0, off: 0, tick: 4 };
       if (r.cars) G.save.car = run.car;
       lineUp();
-      ghostFor(r, run.car);
+      if (r.duel) rivalFor(r);
+      else ghostFor(r, run.car);
       show();
       document.body.classList.add('is-racing');
       G.onRace?.('line', run);
@@ -281,6 +362,8 @@ export function createRaces(C, { world, state, driver, getIn, getOut, putAt, fad
     spotMark.visible = false;
     if (ghost) ghost.obj.visible = false;
     ghost = null;
+    if (rival) rival.c.on = false;
+    rival = null;
     document.body.classList.remove('is-racing');
   }
   function quit(quiet = false) {
@@ -293,6 +376,15 @@ export function createRaces(C, { world, state, driver, getIn, getOut, putAt, fad
   }
   function finish() {
     const r = run.r;
+    if (r.duel) {
+      const d = (G.save.duels[r.id] ||= {});
+      const res = { r, car: run.car, duel: true, won: !run.beaten, time: run.t, by: run.gap, first: !d.won, old: d.best };
+      if (res.won) (d.won = true), (d.best = Math.min(d.best ?? 1e9, +run.t.toFixed(2)));
+      d.tries = (d.tries || 0) + 1;
+      run = null;
+      clear();
+      return G.onRace?.('done', res);
+    }
     const res = { r, car: run.car, laps: run.laps, splits: run.splits };
     const old = G.save.races[r.id] || {};
     let medal = -1;
@@ -340,12 +432,13 @@ export function createRaces(C, { world, state, driver, getIn, getOut, putAt, fad
   function update(t, dt, paused) {
     for (const s of signs) {
       const d = Math.hypot(s.g.position.x - state.pos.x, s.g.position.z - state.pos.z);
-      s.g.visible = !run && d < 420;
+      s.g.visible = !run && d < 420 && open(s.r);
       if (!s.g.visible) continue;
       s.small.rotation.y = s.flag.rotation.y = t * 0.9;
       s.g.children[0].scale.setScalar(1 + Math.sin(t * 3) * 0.05);
     }
     if (!run || paused) return;
+    if (rival) chase(dt);
     const r = run.r;
     if (run.count > 0) {
       run.count -= dt;
@@ -395,7 +488,13 @@ export function createRaces(C, { world, state, driver, getIn, getOut, putAt, fad
       const L = Math.hypot(next.x - prev.x, next.z - prev.z);
       run.s = run.i * 100 + 100 * Math.max(0, 1 - Math.hypot(next.x - P.x, next.z - P.z) / L);
     }
-    run.gap = gap(run.t, run.s);
+    if (rival) {
+      run.gap = (run.s - rival.s) / Math.max(12, rival.v, Math.abs(driver.S.v));
+      run.them = rival.s;
+      if (!run.beaten && rival.s >= r.gates.at(-1).s) (run.beaten = run.t), sfx('time');
+      if (run.s > 0 && rival.s >= r.len - 4) rival.done = true;
+      if (run.beaten && run.t - run.beaten > 12) return finish();
+    } else run.gap = gap(run.t, run.s);
     ghostAt(run.t);
     run.tapeT -= dt;
     if (run.tapeT <= 0 && run.tape.length < 2400) (run.tapeT = 0.2), run.tape.push([Math.round(run.t * 10), ...where(), Math.round(run.s)]);
@@ -413,7 +512,10 @@ export function createRaces(C, { world, state, driver, getIn, getOut, putAt, fad
     }
   }
   return {
-    start, quit, update, signs,
+    start, quit, update, signs, open,
+    get rival() {
+      return rival;
+    },
     get run() {
       return run;
     },
@@ -433,7 +535,7 @@ export function createRaces(C, { world, state, driver, getIn, getOut, putAt, fad
     },
     near(x, y, z, r) {
       if (run) return null;
-      for (const q of RACES) if (Math.hypot(q.sign.x - x, q.sign.z - z) < r && Math.abs(q.sign.y - y) < 3) return q;
+      for (const q of ALL) if (open(q) && Math.hypot(q.sign.x - x, q.sign.z - z) < r && Math.abs(q.sign.y - y) < 3) return q;
       return null;
     },
   };

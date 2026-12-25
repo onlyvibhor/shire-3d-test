@@ -5,8 +5,10 @@ import * as THREE from 'three';
 import { DISTRICTS, inPoly, roadGap } from './plan.js';
 import { floorAt, collide } from './phys.js';
 import { route } from './gps.js';
-import { createRaces, RACES, MEDALS, clockTime, carName, roofOf } from './races.js';
+import { createRaces, RACES, DUELS, MEDALS, clockTime, carName, roofOf } from './races.js';
 import { CHAPTERS, BADGES, LEVELS, levelNeed, levelOf, emblem } from './missions.js';
+import { createPhoto, SLOTS } from './photo.js';
+import { createFestival } from './festival.js';
 import { registerPose } from '../characters.js';
 import { CARS, MOTO } from '../carspecs.js';
 import same from '../content/bb-same.json'; // hoarding picture -> the same one in its case study
@@ -35,9 +37,9 @@ registerPose('dive', (p, { hips, chest, head, armL, armR, legL, legR }) => {
   legL.knee.rotation.x = legR.knee.rotation.x = 0.1;
 }, [0.6, 0.6]);
 
-export function createGame({ C, ui, map, world, camera, state, driver, player, projects, places, quest, getIn, getOut, putAt, travelTo, startPlay, sfx, hidden, trophies }) {
+export function createGame({ C, ui, map, world, camera, renderer, scene, owner, setTime, state, driver, player, projects, places, quest, getIn, getOut, putAt, travelTo, startPlay, sfx, hidden, trophies }) {
   // ---------- what's been done ----------
-  const save = { xp: 0, tasks: [], chapters: [], badges: [], work: [], spotted: [], synced: [], races: {}, ghosts: {}, bank: 0, shipped: 0, track: 'arrive' };
+  const save = { xp: 0, tasks: [], chapters: [], badges: [], work: [], spotted: [], synced: [], races: {}, ghosts: {}, duels: {}, shots: [], bank: 0, shipped: 0, track: 'arrive' };
   try {
     Object.assign(save, JSON.parse(localStorage.getItem(KEY) || '{}'));
   } catch {
@@ -60,6 +62,7 @@ export function createGame({ C, ui, map, world, camera, state, driver, player, p
   };
   addEventListener('pagehide', () => dirty && write());
   const G = { save, onRace };
+  const raceOf = (id) => RACES.find((q) => q.id === id) || DUELS.find((q) => q.id === id);
   const chapter = (id) => CHAPTERS.find((c) => c.id === id);
   const placeOf = (c) => places.find((p) => p.id === c.at);
   const poolOf = (c) => (c.pool === 'plaza' ? [] : C.pool[c.pool]).filter((s) => projects[s]);
@@ -200,6 +203,8 @@ export function createGame({ C, ui, map, world, camera, state, driver, player, p
       xp(400, c.name);
       C.confetti(state.pos.x, state.pos.z, c.color, 60, state.pos.y + 2.4);
       if (c.id === 'legend') C.fireworks(state.pos.x, state.pos.y + 30, state.pos.z);
+      const d = DUELS.find((q) => q.chapter === c.id);
+      if (d) paintMarks(), shout({ art: emblem('flag', d.color), head: 'A rival turns up', name: d.name, text: d.sub, color: d.color, sound: 'horn' });
       chapterDone(c, next);
     });
   }
@@ -212,7 +217,7 @@ export function createGame({ C, ui, map, world, camera, state, driver, player, p
       <h2>${esc(c.name)}</h2>
       <p class="gd__s">${esc(story(c))}</p>
       ${list.length ? `<ul class="gd__n">${list.map((s) => `<li><button data-open="${s}"><b>${esc(projects[s].metrics[0][0])}</b><span>${esc(projects[s].metrics[0][1])}</span><em>${esc(projects[s].title)}</em></button></li>`).join('')}</ul>` : ''}
-      <div class="gd__b">${next ? `<button class="btn" data-ok>Next: ${esc(next.name)}</button>` : '<button class="btn" data-ok>Back to the city</button>'}<button class="btn btn--ghost" data-badges>See your badges</button></div></div>`);
+      <div class="gd__b">${next ? `<button class="btn" data-ok>Next: ${esc(next.name)}</button>` : '<button class="btn" data-festival>Start the night festival</button>'}<button class="btn btn--ghost" data-badges>See your badges</button></div></div>`);
     sfx('goal');
   }
 
@@ -235,6 +240,8 @@ export function createGame({ C, ui, map, world, camera, state, driver, player, p
     const b = e.target.closest('button');
     if (!b) return void (e.target === card && closeCard());
     if (b.dataset.open) return ui.openProject(b.dataset.open);
+    if (b.dataset.festival !== undefined) return festive();
+    if (b.dataset.save !== undefined) return savePoster();
     if (b.dataset.badges !== undefined) return closeCard(), openMenu('badges');
     if (b.dataset.car) return cardKeys?.car?.(b.dataset.car);
     if (b.dataset.race) return go(b.dataset.race);
@@ -247,16 +254,18 @@ export function createGame({ C, ui, map, world, camera, state, driver, player, p
   const medalDot = (m) => `<i class="gm-medal" data-m="${m}"></i>`;
   const goalText = (r, g) => (r.kind === 'score' ? num(g) : clockTime(g).replace(/\.00$/, ''));
   function go(id) {
-    const r = RACES.find((q) => q.id === id);
+    const r = raceOf(id);
+    if (!races.open(r)) return;
     closeMenu();
     let car = r.cars?.includes(driver.S.on ? driver.car.spec.id : save.car) ? (driver.S.on ? driver.car.spec.id : save.car) : r.cars?.[0];
-    const mine = save.races[id];
+    const mine = r.duel ? save.duels[id] : save.races[id];
     const draw = () => {
       const sp = car && (car === 'moto' ? MOTO : CARS.find((q) => q.id === car));
       showCard(`<div class="gr" style="--c:${r.color}">
-        <header><svg viewBox="0 0 200 120" class="gr__map">${miniTrack(r)}</svg><div><h2>${esc(r.name)}</h2><p>${esc(r.sub)}</p>
-        <p class="gr__f">${r.kind === 'score' ? '60 seconds' : `${(r.dist / 1000).toFixed(r.dist < 1000 ? 2 : 1)} km`}${mine?.best !== undefined ? ` · your best ${r.kind === 'score' ? num(mine.best) : clockTime(mine.best)}` : ''}</p></div></header>
-        <ul class="gr__m">${[2, 1, 0].map((m) => `<li class="${(mine?.medal ?? -1) >= m ? 'is-won' : ''}">${medalDot(m)}<span>${MEDALS[m]}</span><b>${goalText(r, r.goals[m])}</b></li>`).join('')}</ul>
+        <header><svg viewBox="0 0 200 120" class="gr__map">${miniTrack(r)}</svg><div><h2>${r.duel ? `Race ${esc(r.name)}` : esc(r.name)}</h2><p>${esc(r.sub)}</p>
+        <p class="gr__f">${r.kind === 'score' ? '60 seconds' : `${(r.dist / 1000).toFixed(r.dist < 1000 ? 2 : 1)} km`}${mine?.best !== undefined ? `, your best ${r.kind === 'score' ? num(mine.best) : clockTime(mine.best)}` : ''}</p></div></header>
+        ${r.duel ? `<p class="gr__v">${emblem('flag', r.color)}<span><b>${esc(r.name)}</b> drives the ${esc(carName(r.car))}. ${mine?.won ? 'You\'ve beaten them once already.' : 'First to the last arch wins.'}</span></p>` : ''}
+        <ul class="gr__m"${r.duel ? ' hidden' : ''}>${[2, 1, 0].map((m) => `<li class="${(mine?.medal ?? -1) >= m ? 'is-won' : ''}">${medalDot(m)}<span>${MEDALS[m]}</span><b>${goalText(r, r.goals[m])}</b></li>`).join('')}</ul>
         ${r.cars ? `<div class="gr__c">${r.cars.map((q) => `<button data-car="${q}" class="${q === car ? 'is-on' : ''}">${esc(carName(q))}</button>`).join('')}</div><p class="gr__t">${esc(sp.trait)}</p>` : '<p class="gr__t">Sprint, jump, climb. Every roof has a way up.</p>'}
         <div class="gd__b"><button class="btn" data-start>Start <kbd>E</kbd></button><button class="btn btn--ghost" data-ok>Not now <kbd>Esc</kbd></button></div></div>`, {
         car: (q) => ((car = q), draw()),
@@ -294,6 +303,17 @@ export function createGame({ C, ui, map, world, camera, state, driver, player, p
     } else if (ev === 'quit') {
       count.className = '';
       areaTitle('Race over', `${d.r.name}. The start is where you left it.`, d.r.color);
+    } else if (ev === 'done' && d.duel) {
+      const p = state.pos;
+      sfx(d.won ? 'trophy' : 'time');
+      if (d.won) C.confetti(p.x, p.z, d.r.color, 90, p.y + 3);
+      stopping = 1.6;
+      later(1.6, () => {
+        xp(d.won ? (d.first ? 300 : 60) : 30, d.won ? `Beat ${d.r.name}` : `Raced ${d.r.name}`);
+        badges();
+        write();
+        if (!card.classList.contains('is-open')) duelResult(d);
+      });
     } else if (ev === 'done') {
       const won = Math.max(0, d.medal - d.was);
       const pay = (d.r.kind === 'score' ? 20 : 30) + (won ? [0, 100, 220, 400][d.medal + 1] - [0, 100, 220, 400][d.was + 1] : 0) + (d.better && d.old !== undefined ? 60 : 0);
@@ -308,6 +328,14 @@ export function createGame({ C, ui, map, world, camera, state, driver, player, p
         if (!card.classList.contains('is-open')) result(d);
       });
     }
+  }
+  function duelResult(d) {
+    const { r } = d;
+    const next = DUELS.find((q) => races.open(q) && !save.duels[q.id]?.won);
+    showCard(`<div class="gr gr--end" style="--c:${r.color}">
+      <div class="gr__big">${emblem(d.won ? 'crown' : 'flag', r.color, d.won)}<div><h2>${d.won ? 'You won' : `${esc(r.name)} won`}</h2><p>${esc(r.sub)}</p></div></div>
+      <ul class="gr__s"><li><span>Your time</span><b>${clockTime(d.time)}</b></li><li${d.won ? ' class="is-new"' : ''}><span>${d.won ? 'Ahead by' : 'Behind by'}</span><b>${Math.abs(d.by || 0).toFixed(1)} s</b></li></ul>
+      <div class="gd__b"><button class="btn" data-start>${d.won ? 'Race again' : 'Try again'} <kbd>E</kbd></button>${next && next !== r ? `<button class="btn btn--ghost" data-race="${next.id}">Next rival: ${esc(next.name)}</button>` : ''}<button class="btn btn--ghost" data-ok>Drive on</button></div></div>`, { enter: () => (closeCard(), races.start(r.id, d.car)) });
   }
   function result(d) {
     const { r } = d;
@@ -351,6 +379,8 @@ export function createGame({ C, ui, map, world, camera, state, driver, player, p
       const s = run.score + driver.skill.points * driver.skill.chain;
       const m = r.goals.findIndex((g) => s < g);
       gapEl.innerHTML = m < 0 ? `${medalDot(2)} Gold` : `${medalDot(m)} ${num(r.goals[m])}`;
+    } else if (r.duel) {
+      gapEl.innerHTML = run.beaten ? `${esc(r.name)} is home. Finish within ${Math.ceil(12 - run.t + run.beaten)}` : run.gap === undefined ? esc(r.name) : `<b class="${run.gap >= 0 ? 'up' : 'down'}">${Math.abs(run.gap).toFixed(1)} s</b> ${run.gap >= 0 ? 'ahead of' : 'behind'} ${esc(r.name)}`;
     } else if (run.gap !== null && run.gap !== undefined && run.t > 2) {
       const own = !!save.ghosts?.[r.id];
       gapEl.innerHTML = `<b class="${run.gap >= 0 ? 'up' : 'down'}">${run.gap >= 0 ? '−' : '+'}${Math.abs(run.gap).toFixed(1)}</b> ${own ? 'on your best' : 'on the silver pace car'}`;
@@ -360,6 +390,7 @@ export function createGame({ C, ui, map, world, camera, state, driver, player, p
     }
     const total = score ? r.secs : r.path ? r.dist : r.gates.length * 100;
     q[2].children[0].style.transform = `scaleX(${Math.min(1, (score ? run.t : run.s) / total)})`;
+    q[2].children[1].style.left = run.them ? `${(100 * run.them) / r.dist}%` : '-9px';
     q[3].textContent = run.count > 0 ? '' : run.wrong > 1 ? 'Wrong way' : run.missed ? 'Missed a gate. Hold R to rewind, or Backspace for the last one.' : run.off > 0.5 ? `Back in a car: ${Math.ceil(10 - run.off)}` : '';
   }
 
@@ -478,6 +509,57 @@ export function createGame({ C, ui, map, world, camera, state, driver, player, p
         xp(25, 'Leap into the marigolds');
       },
     });
+  }
+
+  // ---------- the camera, and the poster it makes ----------
+  const photo = createPhoto({ C, state, camera, renderer, scene, projects, owner, sfx, onShot(slot, s, first) {
+    if (!slot) return ui.toast('<b>Nice, but whose is it?</b> Get a whole hoarding in the frame.', 2200);
+    if (!save.shots.includes(slot)) save.shots.push(slot), keep();
+    xp(first ? 60 : 5, first ? `Photographed ${s.title}` : 'Another angle');
+    if (s.slug) {
+      if (!save.spotted.includes(s.slug)) save.spotted.push(s.slug);
+    }
+    if (first && photo.count() === SLOTS.length) later(1.2, () => (photo.close(), showPoster()));
+    badges();
+  } });
+  let sheet = null;
+  async function showPoster() {
+    sheet = await photo.poster();
+    if (!sheet) return;
+    showCard(`<div class="gp-post"><img src="${sheet.toDataURL('image/jpeg', 0.85)}" alt="A poster of your photographs from the city"><div class="gd__b"><button class="btn" data-save>Save the poster <kbd>E</kbd></button><button class="btn btn--ghost" data-ok>Close</button></div></div>`, { enter: () => savePoster() });
+    sfx('goal');
+  }
+  function savePoster() {
+    sheet?.toBlob((b) => {
+      if (!b) return;
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(b);
+      a.download = `${owner.name.toLowerCase().replace(/\s+/g, '-')}-city-poster.png`;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+    }, 'image/png');
+  }
+
+  // ---------- the festival ----------
+  const festival = createFestival({ C, world, state, putAt, setTime, sfx, story: [
+    { words: owner.name.toUpperCase().split(' '), color: '#ff4f9e' },
+    { words: ['GROFERS'], icon: 'basket', color: '#ff9f3c' },
+    { words: ['RAZORPAY'], icon: 'tower', color: '#4d8bff' },
+    { icon: 'reel', color: '#4fd1a5' },
+    { words: ['AI LAB'], icon: 'chip', color: '#a56bff' },
+    { icon: 'cup', color: '#ffcf4a' },
+    { icon: 'eagle', color: '#35f0ff' },
+    { words: ['CITY', 'LEGEND'], color: '#ff4f9e' },
+  ] });
+  const unlocked = () => CHAPTERS.every((c) => save.chapters.includes(c.id));
+  function festive() {
+    if (!unlocked() && !festival.on) return;
+    closeCard();
+    closeMenu();
+    photo.close();
+    if (driver.S.on) getOut();
+    if (festival.on) return void festival.stop();
+    if (ui.fade(() => festival.start()) === false) festival.start();
   }
 
   // ---------- the work, presented ----------
@@ -704,6 +786,7 @@ export function createGame({ C, ui, map, world, camera, state, driver, player, p
     if (which) tab = which;
     if (races.run) return;
     closeSpot(true);
+    photo.close();
     draw();
     if (!menu.classList.contains('is-open')) sfx('open');
     menu.classList.add('is-open');
@@ -722,11 +805,17 @@ export function createGame({ C, ui, map, world, camera, state, driver, player, p
         <ul>${c.tasks.map((t) => `<li class="${doneTask(c, t) ? 'is-done' : ''}">${esc(t.text)}${t.n ? ` (${countOf(c, t)}/${t.n})` : ''}</li>`).join('')}</ul></div>
         <div class="gm-side"><i class="gm-bar"><u style="transform:scaleX(${n / c.tasks.length})"></u></i>${done ? '' : btn(`data-track="${c.id}"`, save.track === c.id ? 'On this one' : 'Play this', save.track === c.id)}${btn(`data-go="${c.at}"`, 'Go there')}</div></li>`;
     }).join('')}</ol>
+    <div class="gm-fe${unlocked() ? ' is-on' : ''}"><div><h3>The night festival</h3><p>${unlocked() ? 'Drones, lanterns and fireworks over the beach.' : `Finish all ten chapters and the city throws one. ${CHAPTERS.length - save.chapters.length} to go.`}</p></div>${unlocked() ? btn('data-festival', festival.on ? 'End it' : 'Start it', false) : ''}</div>
     <h3 class="gm-h">Real briefs</h3><p class="gm-p">Carry one to every team it went through.</p><ul class="gm-br">${quest.briefs().map((b) => `<li style="--c:${b.color}"><div><h3>${esc(b.title)}</h3><p>${esc(b.client)}, ${esc(b.year)}. ${b.stops} stops${b.done ? '. Shipped' : ''}</p></div>${btn(b.active ? 'data-drop' : `data-brief="${b.id}"`, b.active ? 'Drop it' : b.done ? 'Run it again' : 'Take it')}</li>`).join('')}</ul>`],
     races: ['Races', () => `${Object.values(save.races).filter((r) => r.medal >= 0).length}/${RACES.length}`, () => `<ul class="gm-ra">${RACES.map((r) => {
       const m = save.races[r.id];
       return `<li style="--c:${r.color}"><button data-race="${r.id}"><svg viewBox="0 0 200 120" class="gr__map">${miniTrack(r)}</svg><h3>${esc(r.name)}</h3><p>${esc(r.sub)}</p><footer>${[0, 1, 2].map((k) => `<i class="gm-medal${(m?.medal ?? -1) >= k ? '' : ' is-off'}" data-m="${k}"></i>`).join('')}<b>${m?.best !== undefined ? (r.kind === 'score' ? num(m.best) : clockTime(m.best)) : 'Not run yet'}</b></footer></button></li>`;
+    }).join('')}</ul><h3 class="gm-h">Rivals</h3><p class="gm-p">Finish a chapter and its rival comes looking for you. First to the last arch wins.</p><ul class="gm-ra">${DUELS.map((r) => {
+      const d = save.duels[r.id];
+      const ok = races.open(r);
+      return `<li style="--c:${r.color}" class="${ok ? '' : 'is-shut'}"><button ${ok ? `data-race="${r.id}"` : 'disabled'}><svg viewBox="0 0 200 120" class="gr__map">${miniTrack(r)}</svg><h3>${esc(r.name)}</h3><p>${esc(ok ? r.sub : `Finish ${chapter(r.chapter).name}`)}</p><footer>${emblem('crown', r.color, !!d?.won)}<b>${d?.won ? clockTime(d.best) : ok ? 'Waiting' : 'Locked'}</b></footer></button></li>`;
     }).join('')}</ul>`],
+    photos: ['Photos', () => `${photo.count()}/${SLOTS.length}`, () => photo.tab()],
     work: ['The work', () => `${save.work.length}/${Object.keys(projects).length}`, () => {
       const used = new Set();
       return [...CHAPTERS.filter((c) => c.pool !== 'plaza'), null].map((c) => {
@@ -765,6 +854,8 @@ export function createGame({ C, ui, map, world, camera, state, driver, player, p
     }
     if (d.go) return closeMenu(), travelTo(d.go);
     if (d.race) return go(d.race);
+    if (d.festival !== undefined) return festive();
+    if (d.poster !== undefined) return closeMenu(), void showPoster();
     if (d.open) return ui.openProject(d.open);
     if (d.brief) return closeMenu(), quest.start(d.brief);
     if (d.drop !== undefined) return quest.cancel(), draw();
@@ -797,7 +888,11 @@ export function createGame({ C, ui, map, world, camera, state, driver, player, p
       const names = Object.keys(TABS);
       const i = names.indexOf(tab);
       if (k === 'arrowright' || k === 'arrowleft') return eat(), (tab = names[(i + (k === 'arrowright' ? 1 : -1) + names.length) % names.length]), sfx('click'), draw();
-    } else if (pan && k === 'escape') return eat(), void (pan.t = pan.dur);
+    } else if (photo.on) {
+      if ((k === 'e' || k === 'enter' || k === ' ') && !e.repeat) return eat(), void photo.shoot();
+      if (k === 'escape' || k === 'g') return eat(), photo.close();
+    } else if (festival.on && k === 'escape') return eat(), void festival.stop();
+    else if (pan && k === 'escape') return eat(), void (pan.t = pan.dur);
     else if (races.run && k === 'escape') return eat(), void races.quit();
   }, true);
 
@@ -806,7 +901,7 @@ export function createGame({ C, ui, map, world, camera, state, driver, player, p
   function paintMarks() {
     marks = [];
     for (const v of views) marks.push([v.x, v.z, save.synced.includes(v.c.id) ? '#ffffff' : v.c.color, 4, 'view', v.c.name]);
-    for (const r of RACES) marks.push([r.sign.x, r.sign.z, r.color, 5, 'race', r.name]);
+    for (const r of [...RACES, ...DUELS.filter((q) => races.open(q))]) marks.push([r.sign.x, r.sign.z, r.color, 5, 'race', r.name]);
     for (const v of views) if (save.synced.includes(v.c.id)) {
       const pool = new Set(poolOf(v.c));
       const had = new Set();
@@ -834,6 +929,8 @@ export function createGame({ C, ui, map, world, camera, state, driver, player, p
     document.body.classList.toggle('game-on', on && !state.indoor);
     races.update(t, dt, modal || !on);
     drawRace();
+    photo.update(t);
+    if (!modal) festival.update(t, dt);
     // ----- the camera, when it's telling you something
     if (spotNow) {
       const s = spotNow;
@@ -929,7 +1026,7 @@ export function createGame({ C, ui, map, world, camera, state, driver, player, p
   drawTrack();
   paintMarks();
   return {
-    save, races, views, update, openMenu, closeMenu, present, sync, leap, check, xp, go, chapterDone, CHAPTERS, RACES, targetOf,
+    save, races, views, photo, festival, festive, showPoster, DUELS, update, openMenu, closeMenu, present, sync, leap, check, xp, go, chapterDone, CHAPTERS, RACES, targetOf,
     get film() {
       return !!(spotNow || pan);
     },
@@ -945,7 +1042,7 @@ export function createGame({ C, ui, map, world, camera, state, driver, player, p
       const P = state.pos;
       if (driver.S.on ? Math.abs(driver.S.v) < 9 : true) {
         const r = races.near(P.x, P.y, P.z, driver.S.on ? 6.5 : 2.6);
-        if (r) return { kind: 'game', verb: 'Race', label: r.name, fn: () => go(r.id) };
+        if (r) return { kind: 'game', verb: r.duel ? 'Challenge' : 'Race', label: r.name, fn: () => go(r.id) };
       }
       if (driver.S.on) return null;
       for (const v of views) {
