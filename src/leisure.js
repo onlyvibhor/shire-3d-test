@@ -1,9 +1,10 @@
 // Three more places on the open land of the Pink City island (?look=pink only), each with people
 // in it and something for you to do:
-//   - an open-air theatre whose screen shows the island live from a sky camera; take a seat
+//   - an open-air theatre showing his films; take a seat
 //   - a mango grove with Teej swings (jhulas) hung with marigolds; the free swing is yours
 //   - a kite terrace for Makar Sankranti; stand on the mat and fly one
 // Built by buildQuarters (quarters.js); positions and level ground come from QUARTERS in world.js.
+import { AREAS, areaAction } from './areas.js';
 import * as THREE from 'three';
 import { groundAt, walkY, rng } from './world.js';
 import { box } from './city.js';
@@ -115,24 +116,17 @@ function theatre(scene, B, m, T, ctx) {
   {
     const g = new THREE.PlaneGeometry(9, 2.25);
     g.translate(0, SC.y + SC.h * 0.62, SC.z + 0.51);
-    B.put(signMat('OPEN-AIR THEATRE', '#1d1b22', '#ffd34d'), g, F);
+    B.put(signMat('VIBHOR’S FILMS', '#1d1b22', '#ffd34d'), g, F);
     const g2 = new THREE.PlaneGeometry(6.4, 1.1);
     g2.translate(0, SC.y + SC.h * 0.3, SC.z + 0.51);
-    B.put(signMat('LIVE FROM THE SKY CAMERA', '#e8577a', '#fbf3e4'), g2, F);
+    B.put(signMat('STOP MOTION · AI SHORTS', '#e8577a', '#fbf3e4'), g2, F);
   }
   for (let x = -SC.w / 2; x <= SC.w / 2; x += 2) {
     const p = toWorld(F, x, SC.z + 0.3);
     colliders.push({ x: p.x, z: p.z, r: 0.8 });
   }
-  // the screen itself: its own mesh, so it can be hidden while the sky camera renders
-  const rtW = 384;
-  const rt = new THREE.WebGLRenderTarget(rtW, Math.round((rtW * 9) / 16), { type: THREE.HalfFloatType });
-  rt.texture.colorSpace = THREE.LinearSRGBColorSpace;
-  const screen = new THREE.Mesh(new THREE.PlaneGeometry(SC.w, SC.h), keep(new THREE.MeshBasicMaterial({ map: rt.texture })));
-  screen.position.copy(toWorld(F, 0, SC.z + 0.12, SC.y + SC.h / 2));
-  screen.rotation.y = yaw + Math.PI;
-  screen.userData.decor = true;
-  scene.add(screen);
+  // the screen itself: his films go up on it once the gallery is ready (areas.js)
+  const cinema = { pos: toWorld(F, 0, SC.z + 0.12, SC.y + SC.h / 2), yaw: yaw + Math.PI, w: SC.w, h: SC.h };
 
   // the rows: six tiers in an arc round the stage, each a step higher
   const rows = 6;
@@ -182,7 +176,7 @@ function theatre(scene, B, m, T, ctx) {
   const rand = rng(306);
   const mine = [seats.find((s) => s.k === 1 && Math.abs(s.th) < 0.2), seats.find((s) => s.k === 2 && s.th > 0.3), seats.find((s) => s.k === 3 && s.th < -0.3)].filter(Boolean);
   for (const s of mine) {
-    info.push({ kind: 'sit', label: 'Watch the screen', verb: 'Sit down', x: s.x, z: s.z, seat: { x: s.x, z: s.z, heading: s.heading, y: s.top - SIT + (groundAt(s.x, s.z) - walkY(s.x, s.z)), pose: 'sit', msg: '<b>🎬 Now showing: the island, live.</b> The sky camera cuts between the whole island, the neon towers, this audience and you. Move to get up.' } });
+    info.push({ kind: 'sit', label: 'Watch the screen', verb: 'Sit down', x: s.x, z: s.z, seat: { x: s.x, z: s.z, heading: s.heading, y: s.top - SIT + (groundAt(s.x, s.z) - walkY(s.x, s.z)), pose: 'sit', msg: '<b>🎬 Now showing: Vibhor’s films.</b> AI shorts and stop motion. Move to get up.' } });
   }
   const free = seats.filter((s) => !mine.includes(s));
   const crowd = [];
@@ -196,49 +190,13 @@ function theatre(scene, B, m, T, ctx) {
   }
   people.push(...crowd.map((c) => c.p));
   const sign = toWorld(F, 7.8, 3.4);
-  info.push({ kind: 'toast', label: 'The open-air theatre', verb: 'Read', x: sign.x, z: sign.z, text: '<b>🎬 The open-air theatre.</b> The screen shows the island live from a sky camera: the whole island, the neon towers, the audience, and whoever is walking about. Take one of the free seats.' });
+  info.push({ ...areaAction('theatre', 'the open-air cinema'), x: sign.x, z: sign.z });
 
-  // the sky camera: a cut every seven seconds
-  const cam = new THREE.PerspectiveCamera(52, 16 / 9, 0.5, 1400);
-  const look = new THREE.Vector3();
-  const audience = toWorld(F, 0, -2, 2);
-  const fromStage = toWorld(F, 0, SC.z - 1, 4.2);
-  let frame = 0;
   return {
     zone: { x: T.x, z: T.z, rad: 13.5 },
-    update(t, o) {
-      const near = o.pos && Math.hypot(o.pos.x - T.x, o.pos.z - T.z) < 90;
+    cinema,
+    update(t) {
       for (const c of crowd) animate(c.p, Math.sin(t * 0.13 + c.ph) > 0.93 ? 'cheer' : 'sit', t + c.ph);
-      if (!o.renderer || !o.live || !near || frame++ % 4) return;
-      const shot = Math.floor(t / 7) % 4;
-      const u = t * 0.05;
-      if (shot === 0) {
-        cam.position.set(Math.cos(u) * 240, 120, Math.sin(u) * 240);
-        look.set(0, 4, 0);
-      } else if (shot === 1) {
-        // past the neon towers on the 0 degree avenue
-        const a = Math.sin(t * 0.08) * 0.25;
-        cam.position.set(Math.cos(a) * 196, 38, Math.sin(a) * 196);
-        look.set(250, 60, Math.sin(a) * 60);
-      } else if (shot === 2) {
-        cam.position.copy(fromStage);
-        look.copy(audience);
-      } else {
-        const p = o.pos;
-        cam.position.set(p.x + Math.cos(u * 3) * 9, p.y + 9, p.z + Math.sin(u * 3) * 9);
-        look.set(p.x, p.y + 1, p.z);
-      }
-      cam.lookAt(look);
-      const r = o.renderer;
-      const shadows = r.shadowMap.autoUpdate;
-      r.shadowMap.autoUpdate = false;
-      screen.visible = false;
-      const prev = r.getRenderTarget();
-      r.setRenderTarget(rt);
-      r.render(o.scene, cam);
-      r.setRenderTarget(prev);
-      screen.visible = true;
-      r.shadowMap.autoUpdate = shadows;
     },
   };
 }
@@ -353,7 +311,7 @@ function grove(scene, B, m, G, ctx) {
   }
   people.push(...picnic);
   const sign = toWorld(F, 1.8, -10.5);
-  info.push({ kind: 'toast', label: 'The mango grove', verb: 'Read', x: sign.x, z: sign.z, text: '<b>🌿 Teej in the mango grove.</b> In the monsoon month of Sawan, Jaipur hangs swings from the trees, decks them in flowers and swings to songs for Teej. One of the jhulas is free.' });
+  info.push({ ...areaAction('grove', 'the mango grove'), x: sign.x, z: sign.z });
 
   const tmp = new THREE.Vector3();
   return {
@@ -448,7 +406,7 @@ function kiteTerrace(scene, B, m, K, ctx) {
   const seat = { x: mw.x, z: mw.z, heading: wind, y: TOP + groundAt(mw.x, mw.z) - walkY(mw.x, mw.z), pose: 'kite', msg: '<b>🪁 Kai po che!</b> Your kite is up. Move to reel it in.' };
   info.push({ kind: 'sit', label: 'Fly a kite', verb: 'Fly', x: mw.x, z: mw.z, seat });
   const sign = toWorld(F, -4.6, 2.6);
-  info.push({ kind: 'toast', label: 'The kite stall', verb: 'Read', x: sign.x, z: sign.z, text: '<b>🪁 Makar Sankranti.</b> Every 14 January the rooftops of Jaipur fill with kite flyers from dawn, cutting each other’s strings, and the sky fills with lanterns after dark. Stand on the mat to fly one.' });
+  info.push({ ...areaAction('kites', 'the kite terrace'), x: sign.x, z: sign.z });
   const mine = makeKite(scene, '#ffd34d', '#e8577a');
   mine.kite.visible = mine.line.visible = false;
   const hand = new THREE.Vector3();
@@ -474,10 +432,11 @@ export function buildLeisure(scene, B, m, Q, ctx) {
   const parts = [theatre(scene, B, m, Q.theatre, ctx), grove(scene, B, m, Q.grove, ctx), kiteTerrace(scene, B, m, Q.kites, ctx)];
   return {
     zones: parts.map((p) => p.zone),
+    cinema: parts.find((p) => p.cinema)?.cinema,
     places: [
-      { x: Q.theatre.x, z: Q.theatre.z, name: 'Open-air theatre' },
-      { x: Q.grove.x, z: Q.grove.z, name: 'Mango grove' },
-      { x: Q.kites.x, z: Q.kites.z, name: 'Kite terrace' },
+      { x: Q.theatre.x, z: Q.theatre.z, name: AREAS.theatre.map },
+      { x: Q.grove.x, z: Q.grove.z, name: AREAS.grove.map },
+      { x: Q.kites.x, z: Q.kites.z, name: AREAS.kites.map },
     ],
     update(t, o) {
       for (const p of parts) p.update(t, o);

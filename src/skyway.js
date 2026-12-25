@@ -4,6 +4,7 @@
 // along side streets from the boulevard, and six Jaipur-cyberpunk towers (stepped sandstone tiers,
 // jharokha balconies, neon edges and a gold chhatri crown) stand beside it on podiums you can drive
 // onto over short bridges. All of it is a floor in levels.js, so you can walk, ride and drive on it.
+import { TITLES, HONOURS } from './areas.js';
 import * as THREE from 'three';
 import { groundAt, walkY, SEA_LEVEL } from './world.js';
 import { FLOORS, CORES } from './levels.js';
@@ -374,18 +375,20 @@ function mats() {
 }
 
 // a holographic sign: a word in neon on a dark glass panel
-const WORDS = ['SKYWAY', 'GULABI', 'JHAROKHA', 'AAKASH', 'HAWA', 'CHANDNI', 'NEON HAVELI', 'SITARA', 'PATANG', 'MOR'];
+// (the arches over the road name his work, the towers what it won: areas.js)
 const signCache = new Map();
-function signMat(word, color) {
-  const key = word + color;
+export function signMat(word, color, k = 1) {
+  const key = word + color + k;
   if (signCache.has(key)) return signCache.get(key);
-  const t = canvasTexture(512, 160, (c, w, h) => {
-    c.fillStyle = 'rgba(20,10,40,0.92)';
+  const t = canvasTexture(512 * k, 160, (c, w, h) => {
+    c.fillStyle = '#140a28';
     c.fillRect(0, 0, w, h);
     c.strokeStyle = color;
     c.lineWidth = 8;
     c.strokeRect(10, 10, w - 20, h - 20);
-    c.font = `800 ${word.length > 8 ? 64 : 84}px system-ui, sans-serif`;
+    let size = 84;
+    do c.font = `800 ${size}px system-ui, sans-serif`;
+    while (c.measureText(word).width > w - 56 && (size -= 4) > 28);
     c.textAlign = 'center';
     c.textBaseline = 'middle';
     c.shadowColor = color;
@@ -396,9 +399,19 @@ function signMat(word, color) {
     c.globalAlpha = 0.6;
     c.fillText(word, w / 2, h / 2 + 4);
   });
-  const m = keep(new THREE.MeshBasicMaterial({ map: t, toneMapped: false, side: THREE.DoubleSide }));
+  const m = keep(new THREE.MeshBasicMaterial({ map: t, toneMapped: false }));
   signCache.set(key, m);
   return m;
+}
+
+// the same sign on both sides, so it never reads backwards
+export function sign2(B, mat, w, h, x, y, z, yaw) {
+  for (const s of [0, Math.PI]) {
+    const g = new THREE.PlaneGeometry(w, h);
+    g.rotateY(yaw + s);
+    g.translate(x + Math.sin(yaw + s) * 0.08, y, z + Math.cos(yaw + s) * 0.08);
+    B.put(mat, g);
+  }
 }
 
 // two rails, one quad between each pair of points along them; skip(i) leaves a gap
@@ -428,6 +441,14 @@ function loft(B, mat, n, rail0, rail1, skip = null, uLen = 6) {
   g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
   g.computeVertexNormals();
   B.put(mat, g);
+}
+// where a parapet stops at a gap, its cut end is closed: it's a wall, not two sheets
+function caps(B, mat, n, skip, inner, outer, h, ring = true) {
+  for (let i = ring ? 0 : 1; i < n; i++) {
+    if (!!skip(i) === !!skip((i - 1 + n) % n)) continue;
+    const at = (p, dy) => (k, v) => (p(i, v), (v.y += dy + k * h), v);
+    loft(B, mat, 1, at(inner, 0), at(outer, 0));
+  }
 }
 function put(B, mat, geo, x, y, z, yaw = 0) {
   if (yaw) geo.rotateY(yaw);
@@ -464,6 +485,7 @@ export function buildSkyway(scene, plan, { colliders, lite = false }) {
     loft(B, M.fascia, NR, R(o, 0), R(o, 1.0), gap, 6);
     loft(B, M.sand, NR, R(s * H, 1.0), R(o, 1.0), gap);
     loft(B, M.sand, NR, R(s * H, 0), R(s * H, 1.0), gap);
+    if (gap) caps(B, M.sand, NR, gap, R(s * H, 0), R(o, 0), 1);
     loft(B, M.cyan, NR, R(s * H, 1.01), R(s * (H + 0.09), 1.01), gap);
     loft(B, M.magenta, NR, R(o - s * 0.12, -1.06), R(o, -1.06));
     loft(B, M.white, NR, R(s * (H - 0.45), 0.02), R(s * (H - 0.3), 0.02), gap);
@@ -525,9 +547,8 @@ export function buildSkyway(scene, plan, { colliders, lite = false }) {
     put(B, M.gold, new THREE.TorusGeometry(H + RAIL / 2, 0.26, 6, 32, Math.PI), ca * r, cy, sa * r, -a);
     put(B, M.cyan, new THREE.TorusGeometry(H + RAIL / 2 + 0.38, 0.06, 4, 32, Math.PI), ca * r, cy, sa * r, -a);
     put(B, M.magenta, new THREE.TorusGeometry(H + RAIL / 2 - 0.36, 0.07, 4, 32, Math.PI), ca * r, cy, sa * r, -a);
-    const sign = new THREE.PlaneGeometry(4.2, 1.3);
     // facing along the road, both ways
-    put(B, signMat(WORDS[w++ % WORDS.length], w % 2 ? '#ff3fc8' : '#3ff0ff'), sign, ca * r, cy + H - 1.5, sa * r, -a);
+    sign2(B, signMat(TITLES[w++ % TITLES.length], w % 2 ? '#ff3fc8' : '#3ff0ff'), 5.8, 1.8, ca * r, cy + H - 1.9, sa * r, -a);
   }
 
   // the ramps: a road on a solid sandstone wedge, parapets rising with it, neon along the top
@@ -566,6 +587,7 @@ export function buildSkyway(scene, plan, { colliders, lite = false }) {
     put(B, M.dark, new THREE.BoxGeometry(0.5, 6, 0.5), tx, ty + 3, tz);
     put(B, M.cyan, new THREE.BoxGeometry(0.08, 6, 0.56), tx, ty + 3, tz);
     put(B, signMat('SKYWAY ↑', '#3ff0ff'), new THREE.PlaneGeometry(3.2, 1.0), tx - p.ux * 0.32, ty + 5.4, tz - p.uz * 0.32, Math.atan2(-p.ux, -p.uz));
+    put(B, signMat(TITLES[0], '#ff3fc8'), new THREE.PlaneGeometry(3.2, 1.0), tx + p.ux * 0.32, ty + 5.4, tz + p.uz * 0.32, Math.atan2(p.ux, p.uz));
     colliders.push({ x: tx, z: tz, r: 0.5 });
   }
 
@@ -614,6 +636,18 @@ export function buildSkyway(scene, plan, { colliders, lite = false }) {
     // (and, with the loop, towards the spiral's foot just past it)
     const gap2 = plan.loop ? 1.0 : gap;
     put(B, M.sand, new THREE.CylinderGeometry(PODIUM, PODIUM, 1, 40, 1, true, thB + gap, TAU - gap - gap2), x, y + 0.5, z);
+    {
+      const a0 = thB + gap;
+      const a1 = thB + TAU - gap2;
+      const inR = PODIUM - 0.3;
+      put(B, M.sand, new THREE.CylinderGeometry(inR, inR, 1, 40, 1, true, a0, a1 - a0), x, y + 0.5, z);
+      const rim = (r, dy) => (i, v) => {
+        const th = a0 + ((a1 - a0) * i) / 40;
+        return v.set(x + Math.sin(th) * r, y + dy, z + Math.cos(th) * r);
+      };
+      loft(B, M.sand, 40, rim(inR, 1), rim(PODIUM, 1));
+      for (const e of [0, 40]) loft(B, M.sand, 1, (k, v) => (rim(inR, k)(e, v), v), (k, v) => (rim(PODIUM, k)(e, v), v));
+    }
     put(B, M.cyan, new THREE.CylinderGeometry(PODIUM + 0.03, PODIUM + 0.03, 0.08, 40, 1, true, thB + gap, TAU - gap - gap2), x, y + 1.0, z);
     // three stepped tiers, each ringed with a jharokha band and neon
     const tiers = [
@@ -682,7 +716,9 @@ export function buildSkyway(scene, plan, { colliders, lite = false }) {
     const yaw = Math.atan2(Math.cos(t.a), Math.sin(t.a));
     const sy = y + tiers[0][1] + 1.4 + tiers[1][1] * 0.5;
     const sr = tiers[1][0] + 0.6;
-    put(B, signMat(WORDS[(k * 3 + 1) % WORDS.length], k % 2 ? '#3ff0ff' : '#ff3fc8'), new THREE.PlaneGeometry(9, 2.8), x + Math.cos(t.a) * sr, sy, z + Math.sin(t.a) * sr, yaw);
+    put(B, signMat(HONOURS[k % HONOURS.length], k % 2 ? '#3ff0ff' : '#ff3fc8', 1.5), new THREE.PlaneGeometry(12, 2.5), x + Math.cos(t.a) * sr, sy - 5.0, z + Math.sin(t.a) * sr, yaw);
+    // (a great screen goes above it, and one on the island side: areas.js)
+    t.screen = { y: sy + 1.2, r: sr + 0.3 };
     colliders.push({ x, z, r: PODIUM + 0.4 });
     t.height = ty + 6 - y;
     CORES.push({ x, z, r: CORE + 0.4, y0: y, y1: ty });
@@ -732,6 +768,7 @@ function buildLoop(B, M, plan, colliders) {
     loft(B, M.fascia, NR, R(o, 0), R(o, 1.0), rail, 6);
     loft(B, M.sand, NR, R(sd * H, 1.0), R(o, 1.0), rail);
     loft(B, M.sand, NR, R(sd * H, 0), R(sd * H, 1.0), rail);
+    caps(B, M.sand, NR, rail, R(sd * H, 0), R(o, 0), 1);
     loft(B, M.magenta, NR, R(sd * H, 1.01), R(sd * (H + 0.09), 1.01), rail);
     loft(B, M.cyan, NR, R(o - sd * 0.12, -1.16), R(o, -1.16), side);
     loft(B, M.white, NR, R(sd * (H - 0.4), 0.02), R(sd * (H - 0.26), 0.02), (i) => road(i) || rail(i));
@@ -768,7 +805,7 @@ function buildLoop(B, M, plan, colliders) {
     for (const sd of [-1, 1]) put(B, M.sand, new THREE.CylinderGeometry(0.26, 0.32, 3.2, 8), ca * (r + sd * (H + RAIL / 2)), y + 1.6, sa * (r + sd * (H + RAIL / 2)));
     put(B, M.gold, new THREE.TorusGeometry(H + RAIL / 2, 0.24, 6, 32, Math.PI), ca * r, y + 3.2, sa * r, -a);
     put(B, M.magenta, new THREE.TorusGeometry(H + RAIL / 2 - 0.34, 0.07, 4, 32, Math.PI), ca * r, y + 3.2, sa * r, -a);
-    put(B, signMat(WORDS[w++ % WORDS.length], '#ffc94a'), new THREE.PlaneGeometry(3.6, 1.1), ca * r, y + 3.2 + H - 1.4, sa * r, -a);
+    sign2(B, signMat(TITLES[w++ % TITLES.length], '#ffc94a'), 4.4, 1.38, ca * r, y + 3.2 + H - 1.5, sa * r, -a);
   }
 
   for (const t of towers) {
@@ -814,6 +851,7 @@ function buildLoop(B, M, plan, colliders) {
       loft(B, M.fascia, n, at(sd * o, 0), at(sd * o, 1.0), rail, 6);
       loft(B, M.sand, n, at(sd * W, 1.0), at(sd * o, 1.0), rail);
       loft(B, M.sand, n, at(sd * W, 0), at(sd * W, 1.0), rail);
+      caps(B, M.sand, n, rail, at(sd * W, 0), at(sd * o, 0), 1, false);
       loft(B, sd > 0 ? M.cyan : M.magenta, n, at(sd * W, 1.01), at(sd * (W + 0.09), 1.01), rail);
       loft(B, M.magenta, n, at(sd * (o - 0.1), -0.86), at(sd * o, -0.86));
     }

@@ -31,8 +31,8 @@ function wheel(r, w, tyre, hub, spokes = 6) {
 
 // A two-seat open roadster: a rounded rose-pink body with a cream belt line, gold trim, a glass
 // windscreen, round lamps and a little chhatri-shaped bonnet ornament.
-export function makeCar(color = '#e88a9a') {
-  const made = rideModel('car', color);
+export function makeCar(color = '#e88a9a', model = 'car') {
+  const made = rideModel(model, color);
   if (made) return made;
   const g = new THREE.Group();
   g.name = 'car';
@@ -87,6 +87,9 @@ export function makeCar(color = '#e88a9a') {
     wheels.push(w);
   }
   const front = wheels.slice(0, 2);
+  // (without the models, the other cars are this one in other proportions)
+  const shape = { hyper: [1.06, 0.78, 1.12], jeep: [1.05, 1.3, 0.95], hatch: [0.95, 1.12, 0.82], auto: [0.72, 1.2, 0.7] }[model];
+  if (shape) for (const o of g.children) (o.scale.multiply(new THREE.Vector3(...shape)), o.position.multiply(new THREE.Vector3(...shape)));
   let spin = 0;
   g.userData.spin = (d) => {
     spin += d / 0.36;

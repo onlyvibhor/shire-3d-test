@@ -803,3 +803,39 @@ body.quest-on #toast { top: 132px; }
   body.on-road #prompt, body.is-indoor #prompt { left: calc(50% + 84px); max-width: calc(100vw - 720px); }
   body.on-road #ridebar { left: calc(50% + 84px); }
 }
+
+/* ---------- The dials and the running score, in the Pink City's cars ---------- */
+#dash { position: fixed; right: 284px; bottom: 18px; width: 180px; height: 180px; z-index: 11; opacity: 0; transform: translateY(14px); pointer-events: none; transition: opacity 0.35s, transform 0.35s; color: #fff; border-radius: 50%; background: radial-gradient(circle, rgba(20, 20, 28, 0.86) 0 62%, rgba(20, 20, 28, 0.7) 100%); }
+#dash.is-on { opacity: 1; transform: none; }
+#dash svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+#dash path { fill: none; stroke-linecap: round; }
+#dash .d-back { stroke: rgba(255, 255, 255, 0.16); stroke-width: 7; }
+#dash .d-red { stroke: rgba(255, 64, 84, 0.65); stroke-width: 7; }
+#dash .d-rev { stroke: #ffd27a; stroke-width: 7; stroke-dasharray: 100 200; stroke-dashoffset: 100; }
+#dash.is-electric .d-rev { stroke: #6ff0c8; }
+#dash.is-electric .d-red, #dash.is-electric .d-tick { display: none; }
+#dash.is-red .d-rev { stroke: #ff5a68; }
+#dash .d-tick path { stroke: rgba(255, 255, 255, 0.55); stroke-width: 2; }
+#dash .d-bback, #dash .d-boost { stroke-width: 4; display: none; }
+#dash.has-boost .d-bback, #dash.has-boost .d-boost { display: inline; }
+#dash .d-bback { stroke: rgba(255, 255, 255, 0.14); }
+#dash .d-boost { stroke: #57c8ff; stroke-dasharray: 100 200; stroke-dashoffset: 100; }
+#dash.is-boosting .d-boost { stroke: #ff7ad9; }
+.d-in { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; line-height: 1; }
+.d-speed { font: 700 50px var(--display); letter-spacing: -0.04em; font-variant-numeric: tabular-nums; }
+.d-in small { font: 500 11px var(--sans); opacity: 0.7; margin-top: 2px; }
+.d-gear { font: 700 20px var(--display); font-style: normal; margin-top: 10px; min-width: 30px; text-align: center; padding: 4px 8px; border-radius: 8px; background: rgba(255, 255, 255, 0.13); }
+.d-name { position: absolute; right: 186px; bottom: 74px; white-space: nowrap; text-align: right; font: 600 14px var(--display); text-shadow: 0 1px 8px rgba(0, 0, 0, 0.75); }
+.d-name small { display: block; font: 500 11.5px var(--sans); opacity: 0.9; margin-top: 3px; }
+body.is-driving #ridebar b { display: none; }
+body.is-driving #ridebar { left: 108px; transform: none; max-width: calc(100vw - 600px); animation: keys-fade 1.2s 14s forwards; }
+body.is-driving.on-road #ridebar { display: none; }
+body.is-driving #ridebar .ridebar__keys { line-height: 1.9; }
+@keyframes keys-fade { to { opacity: 0; } }
+#skill { position: fixed; left: 50%; top: 21%; transform: translate(-50%, 10px); z-index: 11; pointer-events: none; opacity: 0; transition: opacity 0.25s, transform 0.25s; text-align: center; color: #fff; text-shadow: 0 2px 16px rgba(0, 0, 0, 0.6); }
+#skill.is-on { opacity: 1; transform: translate(-50%, 0); }
+#skill span { display: block; font: 600 15px var(--sans); }
+#skill b { display: block; font: 700 42px/1.05 var(--display); letter-spacing: -0.03em; font-variant-numeric: tabular-nums; }
+#skill.is-won b { color: #ffd27a; }
+@media (max-width: 1080px) { .d-name { display: none; } }
+@media (max-width: 900px), (max-height: 480px) { #dash { width: 116px; height: 116px; right: 50%; bottom: 10px; margin-right: -58px; } .d-speed { font-size: 30px; } .d-in small { font-size: 8px; } .d-gear { font-size: 12px; margin-top: 4px; padding: 2px 6px; min-width: 20px; } #skill b { font-size: 28px; } #skill { top: 15%; } body.is-driving #ridebar { display: none; } }

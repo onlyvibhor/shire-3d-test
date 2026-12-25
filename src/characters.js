@@ -743,6 +743,27 @@ function pose(p, action, t, speed = 0) {
       armR.shoulder.rotation.z = 1.2;
       armL.elbow.rotation.x = armR.elbow.rotation.x = -0.5;
       break;
+    case 'fall':
+      // a long way down: arms out, legs cycling
+      chest.rotation.x = 0.25;
+      head.rotation.x = 0.2;
+      legL.hip.rotation.x = -0.5 + Math.sin(ph * 9) * 0.45;
+      legR.hip.rotation.x = -0.5 - Math.sin(ph * 9) * 0.45;
+      legL.knee.rotation.x = legR.knee.rotation.x = 0.8;
+      armL.shoulder.rotation.z = -1.7 + Math.sin(ph * 11) * 0.3;
+      armR.shoulder.rotation.z = 1.7 + Math.sin(ph * 11 + 1) * 0.3;
+      break;
+    case 'land':
+      // down in a crouch, one hand to the ground
+      hips.position.y = 0.55;
+      chest.rotation.x = 0.7;
+      legL.hip.rotation.x = -1.75;
+      legL.knee.rotation.x = 1.9;
+      legR.hip.rotation.x = -0.75;
+      legR.knee.rotation.x = 1.75;
+      armR.shoulder.rotation.x = -0.9;
+      armL.shoulder.rotation.set(0.7, 0, -0.6);
+      break;
     case 'coffee': {
       const sip = Math.max(0, Math.sin(ph * 0.7)) ** 6;
       armR.shoulder.rotation.x = -0.5 - sip * 0.9;

@@ -3,6 +3,7 @@
 //   - outside it: a lake palace like Jal Mahal with ghats round the water, a stunt park for the
 //     motorcycle, and a palace of winds (Hawa Mahal's honeycomb of windows) on the bazaar avenue
 // Positions and levelled ground come from QUARTERS in world.js.
+import { AREAS, areaAction } from './areas.js';
 import * as THREE from 'three';
 import { QUARTERS, rng, groundAt } from './world.js';
 import { Buckets, box, strip, makeRamp } from './city.js';
@@ -109,7 +110,7 @@ function stepwell(B, m, W, colliders, info) {
     }
   }
   const p = toWorld(F, 0, h + 3);
-  info.push({ kind: 'toast', label: 'The stepwell', verb: 'Look down', x: p.x, z: p.z, text: '<b>🪜 A stepwell, like Chand Baori at Abhaneri near Jaipur.</b> Thirteen storeys of zigzag steps lead down to the water, built so people could reach it however low it fell in the dry months.' });
+  info.push({ ...areaAction('stepwell', 'the stepwell'), x: p.x, z: p.z });
   return { x: W.x, z: W.z, rad: h * 1.45 + 1 };
 }
 
@@ -195,7 +196,7 @@ function garden(B, m, G, colliders, info, sprays) {
     colliders.push({ x: p.x, z: p.z, r: 0.35 });
   }
   const p = toWorld(F, 0, h + 3);
-  info.push({ kind: 'toast', label: 'The charbagh garden', verb: 'Read', x: p.x, z: p.z, text: '<b>🌿 A charbagh: a Mughal garden in four.</b> Channels of water cross in the middle, for the four rivers of paradise, round a pavilion open to the breeze. Jaipur’s own is at Sisodia Rani ka Bagh.' });
+  info.push({ ...areaAction('garden', 'the garden'), x: p.x, z: p.z });
   return { x: G.x, z: G.z, rad: h * 1.45 + 1 };
 }
 
@@ -294,7 +295,7 @@ function lake(B, m, L, colliders, info, lotus) {
   boat.userData.noFit = true;
   lotus.boat = { g: boat, L, W };
   const p = new THREE.Vector3(L.x - Math.cos((L.deg * Math.PI) / 180) * (L.r + 4.4), 0, L.z - Math.sin((L.deg * Math.PI) / 180) * (L.r + 4.4));
-  info.push({ kind: 'toast', label: 'The palace in the lake', verb: 'Look out', x: p.x, z: p.z, text: '<b>🏯 Like Jal Mahal, in Jaipur’s Man Sagar lake.</b> When the lake fills, four of its five storeys sit under the water, and only the top floor and its chhatris show.' });
+  info.push({ ...areaAction('lake', 'the palace in the lake'), x: p.x, z: p.z });
   return { x: L.x, z: L.z, rad: L.r + 6.5 };
 }
 
@@ -340,7 +341,7 @@ function signTexture(text, bg, fg) {
   g.fillStyle = bg;
   g.fillRect(0, 0, 512, 128);
   g.fillStyle = fg;
-  g.font = '900 72px system-ui, sans-serif';
+  g.font = `900 ${text.length > 12 ? 52 : 72}px system-ui, sans-serif`;
   g.textAlign = 'center';
   g.textBaseline = 'middle';
   g.fillText(text, 256, 68);
@@ -407,9 +408,9 @@ function stunt(scene, B, m, S, colliders, info) {
   }
   const sign = new THREE.PlaneGeometry(9.6, 2.4);
   sign.translate(0, 6.6, 0);
-  B.put(signTexture('STUNT PARK', '#1d1b22', '#ffd34d'), sign, G);
+  B.put(signTexture('BACK IN THE RING', '#1d1b22', '#ffd34d'), sign, G);
   const p = toWorld(G, 0, 3);
-  info.push({ kind: 'toast', label: 'The stunt park', verb: 'Read', x: p.x, z: p.z, text: '<b>🏍️ The stunt park.</b> Bring the café racer: ride round the ring anticlockwise and take the four ramps one after another. The big one is on the far side. Hold <kbd>Shift</kbd> for speed.' });
+  info.push({ kind: 'toast', label: 'The stunt park', verb: 'Read', x: p.x, z: p.z, text: '<b>🏍️ The stunt park.</b> Named after Back in the Ring. Bring the motorcycle: ride round the ring anticlockwise and take the four ramps one after another. The big one is on the far side. Hold <kbd>Shift</kbd> to boost.' });
   return { x: S.x, z: S.z, rad: R + 3 };
 }
 
@@ -450,7 +451,7 @@ function hawa(B, m, H, colliders, info) {
     colliders.push({ x: p.x, z: p.z, r: 2.6 });
   }
   const p = toWorld(F, 0, 4);
-  info.push({ kind: 'toast', label: 'The palace of winds', verb: 'Look up', x: p.x, z: p.z, text: '<b>🪟 Like Hawa Mahal, the Palace of Winds.</b> 953 little windows, so the royal women could watch the street festivals unseen while the breeze kept them cool. It is only one room deep.' });
+  info.push({ ...areaAction('hawa', 'the palace of windows'), x: p.x, z: p.z });
   return { x: H.x, z: H.z, rad: 14 };
 }
 
@@ -512,13 +513,14 @@ export function buildQuarters(scene, { colliders, interactables, trees }) {
     if (n) o.instanceMatrix.needsUpdate = true;
   });
   return {
+    cinema: leisure.cinema,
     zones,
     places: [
-      { x: Q.stepwell.x, z: Q.stepwell.z, name: 'Stepwell' },
-      { x: Q.garden.x, z: Q.garden.z, name: 'Charbagh' },
-      { x: Q.lake.x, z: Q.lake.z, name: 'Lake palace' },
-      { x: Q.stunt.x, z: Q.stunt.z, name: 'Stunt park' },
-      { x: Q.hawa.x, z: Q.hawa.z, name: 'Palace of winds' },
+      { x: Q.stepwell.x, z: Q.stepwell.z, name: AREAS.stepwell.map },
+      { x: Q.garden.x, z: Q.garden.z, name: AREAS.garden.map },
+      { x: Q.lake.x, z: Q.lake.z, name: AREAS.lake.map },
+      { x: Q.stunt.x, z: Q.stunt.z, name: AREAS.stunt.map },
+      { x: Q.hawa.x, z: Q.hawa.z, name: AREAS.hawa.map },
       ...leisure.places,
     ],
     update(t, o = {}) {

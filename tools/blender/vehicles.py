@@ -2,7 +2,7 @@
 Each is split into the parts the game moves or paints: *_paint (tinted per vehicle), *_trim, *_glass,
 *_wheel, the steering half (*_fpaint, *_ftrim), the crank; *_lo_* are light copies for the distance.
 Modelled in the game's own axes (y up, z forward) and turned at the end.
-Run: python vehicles.py [preview]  ->  public/assets/city/ride.glb + ride-*.webp
+Run: python vehicles.py [cars] [preview]  ->  public/assets/city/ride.glb + ride-*.webp (or cars.glb: cars.py)
 Then compress it: npx gltf-transform meshopt ride.glb ride.glb --level medium"""
 import sys, os, math
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -788,9 +788,13 @@ def cycle():
     gather('cycle_pedal')
 
 
-car()
-moto()
-cycle()
+SET = 'cars' if 'cars' in sys.argv else 'ride'
+if SET == 'cars':  # the rest of the garage: cars.py, with everything above to hand
+    exec(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'cars.py')).read())
+else:
+    car()
+    moto()
+    cycle()
 
 # ---------- one atlas ----------
 if not PREVIEW:
@@ -817,7 +821,7 @@ if not PREVIEW:
                 e = nt.nodes.new('ShaderNodeEmission')
                 e.inputs[0].default_value = (*(d['emit'] or (0, 0, 0)), 1)
                 nt.links.new(e.outputs[0], nt.nodes.new('ShaderNodeOutputMaterial').inputs[0])
-        img = bpy.data.images.new('ride-' + pass_, px, px, alpha=False)
+        img = bpy.data.images.new(SET + '-' + pass_, px, px, alpha=False)
         img.colorspace_settings.name = 'Non-Color' if pass_ == 'orm' else 'sRGB'
         for d in MATS.values():
             t = d['m'].node_tree.nodes.new('ShaderNodeTexImage')
@@ -829,7 +833,7 @@ if not PREVIEW:
         s.render.image_settings.file_format = 'WEBP'
         s.render.image_settings.quality = q
         s.view_settings.view_transform = 'Raw' if pass_ == 'orm' else 'Standard'
-        img.save_render(f'{kit.OUT}/ride-{pass_}.webp', scene=s)
+        img.save_render(f'{kit.OUT}/{SET}-{pass_}.webp', scene=s)
         print('BAKED', pass_, flush=True)
 
     bake('color', 2048, 24, 86)
@@ -893,17 +897,21 @@ def lo(name, items, ratio, minimum):
         PARTS.append(ob)
 
 
-lo('car', [('car', I)] + [('car_wheel', T(sx * 0.765, CW, z) @ S(sx, 1, 1)) for sx in (-1, 1) for z in (ZW, -ZW)], 0.13, 0.13)
-lo('moto', [('moto', I), ('moto_f', Matrix.Translation(HEAD)), ('moto_wheel', T(0, MR, FZ)), ('moto_wheel', T(0, MR, BZ))], 0.13, 0.09)
-lo('cycle', [('cycle', I), ('cycle_f', Matrix.Translation(CH)), ('cycle_wheel', T(0, R, 0.56)), ('cycle_wheel', T(0, R, -0.53)), ('cycle_crank', T(0, 0.29, -0.05))], 0.13, 0.09)
+if SET == 'cars':
+    for args in FAR:
+        lo(*args)
+else:
+    lo('car', [('car', I)] + [('car_wheel', T(sx * 0.765, CW, z) @ S(sx, 1, 1)) for sx in (-1, 1) for z in (ZW, -ZW)], 0.13, 0.13)
+    lo('moto', [('moto', I), ('moto_f', Matrix.Translation(HEAD)), ('moto_wheel', T(0, MR, FZ)), ('moto_wheel', T(0, MR, BZ))], 0.13, 0.09)
+    lo('cycle', [('cycle', I), ('cycle_f', Matrix.Translation(CH)), ('cycle_wheel', T(0, R, 0.56)), ('cycle_wheel', T(0, R, -0.53)), ('cycle_crank', T(0, 0.29, -0.05))], 0.13, 0.09)
 
 if PREVIEW:
-    bpy.ops.wm.save_as_mainfile(filepath=os.path.join(os.path.dirname(os.path.abspath(__file__)), 'work/vehicles.blend'))
+    bpy.ops.wm.save_as_mainfile(filepath=os.path.join(os.path.dirname(os.path.abspath(__file__)), 'work/' + SET + '.blend'))
 else:
     bpy.ops.object.select_all(action='DESELECT')
     for o in PARTS:
         o.data.materials.clear()
         o.data.transform(Matrix.Rotation(math.pi / 2, 4, 'X'))
         o.select_set(True)
-    bpy.ops.export_scene.gltf(filepath=f'{kit.OUT}/ride.glb', export_format='GLB', use_selection=True, export_materials='NONE', export_yup=True)
+    bpy.ops.export_scene.gltf(filepath=f'{kit.OUT}/{SET}.glb', export_format='GLB', use_selection=True, export_materials='NONE', export_yup=True)
     print('EXPORTED', flush=True)

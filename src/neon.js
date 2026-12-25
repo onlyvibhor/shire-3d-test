@@ -3,6 +3,8 @@
 // boulevard, through a gate of neon arches, round a plaza with a holographic lotus, between towers
 // 50 to 170 metres tall: dark glass full of lit windows, neon on every edge, holographic boards,
 // sky bridges, and crowns of spires, helipads and glass chhatris.
+import { BOARDS } from './areas.js';
+import { signMat } from './skyway.js';
 import * as THREE from 'three';
 import { groundAt, rng } from './world.js';
 import { Buckets, box, strip } from './city.js';
@@ -46,13 +48,7 @@ function windowTexture(seed) {
   return t;
 }
 
-// holographic boards: neon words and signs of the old city, scrolling slowly
-const BOARDS = [
-  { bg: '#2a0b3a', fg: '#ff5fd2', lines: ['जयपुर', 'PINK', 'CITY'] },
-  { bg: '#04263a', fg: '#5ff4ff', lines: ['चाय', '24/7', 'CHAI'] },
-  { bg: '#2b1a05', fg: '#ffcf5a', lines: ['NAMASTE', '✦', 'नमस्ते'] },
-  { bg: '#1a0b3a', fg: '#b9a4ff', lines: ['KITES', '◆', 'पतंग'] },
-];
+// holographic boards: his name, his work and what it did (the words are in areas.js), scrolling slowly
 function boardTexture({ bg, fg, lines }) {
   const c = document.createElement('canvas');
   c.width = 256;
@@ -69,7 +65,9 @@ function boardTexture({ bg, fg, lines }) {
   g.textAlign = 'center';
   g.textBaseline = 'middle';
   lines.forEach((s, i) => {
-    g.font = `800 ${s.length > 5 ? 44 : 72}px system-ui, sans-serif`;
+    let size = 84;
+    do g.font = `800 ${size}px system-ui, sans-serif`;
+    while (g.measureText(s).width > 206 && (size -= 3) > 20);
     g.fillText(s, 128, 110 + i * 150);
   });
   // scan lines
@@ -214,7 +212,7 @@ function tower(B, m, frame, w, d, H, rand, accent, boardList) {
 }
 
 // the neon arches over the avenue's mouth: a Jaipur gateway drawn in light
-function gate(B, m, frame, half, colliders, x, z, a) {
+function gate(B, m, frame, half, colliders, x, z, a, name) {
   const span = half + 2.2;
   for (const s of [-1, 1]) {
     box(B, m.dark, 1.6, 14, 1.6, s * span, 0, 0, frame);
@@ -228,8 +226,16 @@ function gate(B, m, frame, half, colliders, x, z, a) {
     B.put(mat, t, frame);
   }
   box(B, m.dark, span * 2 + 1.6, 0.8, 1.8, 0, 14, 0, frame);
+  // whose district it is, across the beam, both ways
+  for (const s of [0, Math.PI]) {
+    const g = new THREE.PlaneGeometry(span * 2 - 1.8, 2.4);
+    g.translate(0, 14.4, 1.05);
+    g.rotateY(s);
+    B.put(signMat(name.toUpperCase(), '#ff3fc8', 1.8), g, frame);
+  }
+  box(B, m.dark, span * 2 - 1.4, 2.8, 1.9, 0, 13, 0, frame);
   const dome = new THREE.SphereGeometry(2.2, 14, 7, 0, TAU, 0, Math.PI / 2);
-  dome.translate(0, 14.8, 0);
+  dome.translate(0, 15.8, 0);
   B.put(m.glass, dome, frame);
 }
 
@@ -250,12 +256,14 @@ export function buildNeon(scene, { streets, ok, colliders, lite = false }) {
     const z = Math.sin(a) * r + Math.cos(a) * lat;
     return [x, z];
   };
-  // named after the gates of the old walled city
-  const NAMES = ['Neon Chandpol', 'Neon Surajpol', 'Neon Ajmeri'];
+  // named for whose board stands at the gate (the same order as citywork.js puts them up in)
+  const NAMES = ['The Razorpay years', 'The Grofers years', 'Vibhor Mathur Plaza'];
+  const TURN = Math.PI * 2;
+  const order = streets.filter((t) => t.neon).sort((p, r) => ((p.a + TURN) % TURN) - ((r.a + TURN) % TURN));
   const districts = [];
   for (const s of streets.filter((t) => t.neon)) {
     const { a, r0, r1, half } = s;
-    districts.push({ x: Math.cos(a) * ((r0 + r1) / 2), z: Math.sin(a) * ((r0 + r1) / 2), r: (r1 - r0) / 2 + 12, name: NAMES[districts.length % NAMES.length] });
+    districts.push({ x: Math.cos(a) * ((r0 + r1) / 2), z: Math.sin(a) * ((r0 + r1) / 2), r: (r1 - r0) / 2 + 12, name: NAMES[order.indexOf(s) % NAMES.length] });
     const ax = Math.cos(a) * r0;
     const az = Math.sin(a) * r0;
     const bx = Math.cos(a) * r1;
@@ -277,7 +285,7 @@ export function buildNeon(scene, { streets, ok, colliders, lite = false }) {
       const [x, z] = at(a, r, 0);
       q.setFromAxisAngle(up, -a + Math.PI / 2);
       frame.compose(new THREE.Vector3(x, groundAt(x, z), z), q, new THREE.Vector3(1, 1, 1));
-      gate(B, m, frame, half, colliders, x, z, a);
+      gate(B, m, frame, half, colliders, x, z, a, NAMES[order.indexOf(s) % NAMES.length]);
       footprints.push({ x, z, rad: 2 });
     }
     // the plaza and its holographic lotus, a roundabout halfway along

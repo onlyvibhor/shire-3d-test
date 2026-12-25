@@ -682,6 +682,87 @@ export const addFilm = (def) => films.add(def);
 // ---------- Per-frame update ----------
 // s: { pos, yaw, room, night, speed, running, surface, coastDist, crowd, woods, droneDist, mode, air }
 let stepPhase = 0;
+// ---------- Engines (the Pink City island's cars and motorcycles: drive.js) ----------
+
+// each: the note at full revs, its waves (main, an octave down, a detuned twin), how bright, how loud, wobble
+const ENGINES = {
+  six: { f: 210, w: ['sawtooth', 'square', 'sawtooth'], mix: [0.5, 0.35, 0.3], lp: [260, 1500], v: 0.075, wob: 0 },
+  turbo: { f: 190, w: ['sawtooth', 'sawtooth', 'square'], mix: [0.5, 0.45, 0.22], lp: [280, 1900], v: 0.08, wob: 0, hiss: 1 },
+  twelve: { f: 330, w: ['sawtooth', 'sawtooth', 'sawtooth'], mix: [0.45, 0.4, 0.4], lp: [380, 3000], v: 0.07, wob: 0 },
+  diesel: { f: 95, w: ['square', 'sawtooth', 'sawtooth'], mix: [0.4, 0.5, 0.35], lp: [200, 800], v: 0.1, wob: 0.25 },
+  putput: { f: 78, w: ['square', 'square', 'sawtooth'], mix: [0.5, 0.35, 0.3], lp: [340, 1300], v: 0.075, wob: 0.55 },
+  single: { f: 175, w: ['sawtooth', 'square', 'sawtooth'], mix: [0.5, 0.5, 0.25], lp: [320, 2100], v: 0.07, wob: 0.12 },
+  electric: { f: 1150, w: ['triangle', 'sine', 'sine'], mix: [0.2, 0.35, 0.18], lp: [900, 2600], v: 0.03, wob: 0 },
+};
+let eng = null;
+function buildEngine() {
+  const out = ctx.createGain();
+  out.gain.value = 0;
+  const lp = ctx.createBiquadFilter();
+  lp.type = 'lowpass';
+  lp.frequency.value = 400;
+  lp.Q.value = 0.8;
+  const osc = [0, 1, 2].map(() => {
+    const o = ctx.createOscillator();
+    const g = ctx.createGain();
+    g.gain.value = 0;
+    o.frequency.value = 60;
+    o.connect(g).connect(lp);
+    o.start();
+    return { o, g };
+  });
+  // a lumpy tick-over for the small engines
+  const chop = ctx.createGain();
+  chop.gain.value = 1;
+  const lfo = ctx.createOscillator();
+  const lg = ctx.createGain();
+  lfo.type = 'square';
+  lfo.frequency.value = 12;
+  lg.gain.value = 0;
+  lfo.connect(lg).connect(chop.gain);
+  lfo.start();
+  lp.connect(chop).connect(out).connect(bus.ambience);
+  const squeal = ambLayer('white', 'bandpass', 1050, 5);
+  const howl = ambLayer('pink', 'bandpass', 720, 7);
+  const gravel = ambLayer('brown', 'bandpass', 520, 0.6);
+  const rush = ambLayer('white', 'highpass', 2200, 0.5);
+  return { out, lp, osc, lfo, lg, squeal, howl, gravel, rush, kind: null, shift: 0 };
+}
+function engineSound(e, t) {
+  if (!e && !eng) return;
+  eng ||= buildEngine();
+  if (!e) {
+    if (!eng.quiet) for (const g of [eng.out, eng.squeal.g, eng.howl.g, eng.gravel.g, eng.rush.g]) setLevelSmooth(g, 0, 0.12);
+    eng.quiet = true;
+    return;
+  }
+  eng.quiet = false;
+  const K = ENGINES[e.kind] || ENGINES.six;
+  if (eng.kind !== e.kind) {
+    eng.kind = e.kind;
+    eng.osc.forEach((x, i) => {
+      x.o.type = K.w[i];
+      x.g.gain.setTargetAtTime(K.mix[i], t, 0.05);
+    });
+  }
+  const f = Math.max(e.kind === 'electric' ? 60 : 22, K.f * e.rpm);
+  const at = (p, v, k = 0.03) => p.setTargetAtTime(v, t, k);
+  at(eng.osc[0].o.frequency, f);
+  at(eng.osc[1].o.frequency, e.kind === 'electric' ? f * 2.02 : f / 2);
+  at(eng.osc[2].o.frequency, e.kind === 'electric' ? f * 0.5 : f * 1.007 + 0.7);
+  at(eng.lp.frequency, K.lp[0] + (K.lp[1] - K.lp[0]) * (0.25 + 0.75 * e.load) * (0.3 + 0.7 * e.rpm), 0.05);
+  at(eng.lfo.frequency, 6 + e.rpm * 34);
+  at(eng.lg.gain, K.wob * (1 - e.rpm * 0.6) * 0.5);
+  const cut = e.shift > 0 ? 0.45 : 1; // the breath between gears
+  setLevelSmooth(eng.out, K.v * (0.42 + 0.58 * e.load) * (0.55 + 0.45 * e.rpm) * cut, 0.04);
+  setLevelSmooth(eng.squeal.g, Math.min(0.05, e.slip * 0.045), 0.06);
+  setLevelSmooth(eng.howl.g, Math.min(0.09, e.slip * 0.075), 0.06);
+  at(eng.howl.fl.frequency, 640 + Math.min(500, e.v * 14) + Math.sin(t * 9) * 30, 0.08);
+  at(eng.squeal.fl.frequency, 980 + Math.min(600, e.v * 16), 0.08);
+  setLevelSmooth(eng.gravel.g, e.air ? 0 : e.off * 0.22, 0.1);
+  setLevelSmooth(eng.rush.g, e.boost * 0.045 + (K.hiss ? e.load * e.rpm * 0.008 : 0) + Math.min(0.02, (e.v / 60) ** 2 * 0.03), 0.08);
+}
+
 export function updateAudio(s, dt) {
   if (!ctx || ctx.state !== 'running') return;
   listener.x = s.pos.x;
@@ -714,7 +795,8 @@ export function updateAudio(s, dt) {
   const rideV = s.riding ? s.speed : 0;
   setLevelSmooth(amb.tyre.g, rideV > 0.3 && s.air < 0.05 ? Math.min(0.09, rideV * 0.009) : 0, 0.15);
   amb.tyre.fl.frequency.setTargetAtTime(300 + rideV * 70, t, 0.2);
-  if (s.riding && rideV > 1.5 && !s.pedaling) {
+  engineSound(s.room ? null : s.engine, t);
+  if (s.riding && !s.engine && rideV > 1.5 && !s.pedaling) {
     env.tick = (env.tick || 0) + dt * rideV * 3.2;
     if (env.tick >= 1) {
       env.tick -= 1;

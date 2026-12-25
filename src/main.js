@@ -27,16 +27,21 @@ import { createUI } from './ui.js';
 import { placeSignPairs } from './signpairs.js';
 import { AMBIENT_TALKERS } from './ambient/scene.js';
 import { createRide, createGarage } from './ride.js';
+import { CARS, MOTO, rideSpec } from './carspecs.js';
+import { createDriveFX } from './drivefx.js';
+import { createDriveHUD } from './drivehud.js';
 import { makeCar, makeMotorbike } from './vehicles.js';
 import { buildStory } from './story.js';
 import { buildGallery } from './gallery.js';
 import { buildCityWork } from './citywork.js';
+import { buildAreas } from './areas.js';
 import { buildStoryRoad } from './storyroad.js';
 import { INDOOR_PINK } from './rooms/finish.js';
 import { createFarCull } from './farcull.js';
 import { levelY, aloft, slideMove, clearSight } from './levels.js';
+import { gatherSolids, buildSolids, solidsNear, wayOut, insideBuilding } from './solids.js';
 import { buildUtopia } from './utopia.js';
-import { buildCity } from './city.js';
+import { buildCity, onCityRoad, rampAt } from './city.js';
 import { buildCityTraffic } from './citytraffic.js';
 import { buildQuarters } from './quarters.js';
 import { declutter } from './declutter.js';
@@ -376,30 +381,49 @@ const farCull = PINK ? createFarCull(outdoor) : null;
 // (Pink City island) the career in order: nine gates round the boulevard, one per chapter
 const storyRoad = city ? named('storyroad', () => buildStoryRoad(outdoor, { colliders, interactables: village.interactables, clickables: village.clickables, streets: city.streets, sky: city.skyway?.plan })) : null;
 const cityWork = city ? named('citywork', () => buildCityWork(outdoor, { gallery, colliders, clickables: village.clickables, streets: city.streets, sky: city.skyway?.plan, road: storyRoad })) : null;
+// (Pink City island) his own series, films and results on every quarter and tower
+const areas = city ? named('areas', () => buildAreas(outdoor, { gallery, colliders, clickables: village.clickables, interactables: village.interactables, city, cinema: quarters?.cinema, lite: LITE })) : null;
 let cityTraffic = null;
+let driveFx = null; // tyre smoke and rubber
+let driveHud = null; // the dials
 const updateUtopia = PINK ? named('utopia', () => buildUtopia(outdoor)) : null;
 // (Pink City island) a roadster and a café racer, parked by Home next to the bicycle: the city's
 // boulevard, side streets, plains and beach are there to drive on
 if (PINK) {
   const common = { scene: outdoor, player, state, colliders, npcs: village.npcs, groundAt, walkY, heightAt, SEA_LEVEL, jettyAt: (x, z) => jettyAt(x, z), onFerry: (x, z) => coast.onFerry(x, z), ui: { toast: (...a) => ui.toast(...a) } };
   const free = (x, z, r) => distToPath(x, z) > ROAD_HALF + 0.3 && colliders.every((c) => (c.box ? x < c.box.minX - r || x > c.box.maxX + r || z < c.box.minZ - r || z > c.box.maxZ + r : Math.hypot(c.x - x, c.z - z) > c.r + r));
-  const spot = (r, from) => {
-    for (let d = from; d < 40; d += 1.5) for (let k = 0; k < 24; k++) {
-      const a = (k / 24) * Math.PI * 2;
-      const x = HOME.x + Math.cos(a) * d;
-      const z = HOME.z + Math.sin(a) * d;
-      if (heightAt(x, z) > SEA_LEVEL + 2 && free(x, z, r)) return { x, z, heading: Math.atan2(-x, -z) };
+  // the garage: a row of bays near Home, one of each
+  const garage = [...CARS, MOTO];
+  const gap = 3.3;
+  const bays = (() => {
+    let best = null;
+    for (let d = 12; d < 60 && !best; d += 2) for (let k = 0; k < 36 && !best; k++) for (const turn of [0, Math.PI / 2, Math.PI / 4, -Math.PI / 4]) {
+      const a = (k / 36) * Math.PI * 2;
+      const cx = HOME.x + Math.cos(a) * d;
+      const cz = HOME.z + Math.sin(a) * d;
+      const h = a + turn; // the way the row runs
+      const row = garage.map((_, i) => ({ x: cx + Math.cos(h) * (i - (garage.length - 1) / 2) * gap, z: cz + Math.sin(h) * (i - (garage.length - 1) / 2) * gap }));
+      const ys = row.map((p) => heightAt(p.x, p.z));
+      if (Math.max(...ys) - Math.min(...ys) > 2.2 || Math.min(...ys) < SEA_LEVEL + 2) continue;
+      // room for each, and to pull out in front
+      const f = Math.atan2(-Math.sin(h), Math.cos(h));
+      for (const face of [f, f + Math.PI]) {
+        if (!row.every((p) => free(p.x, p.z, 2.1) && free(p.x + Math.sin(face) * 4.5, p.z + Math.cos(face) * 4.5, 1.6))) continue;
+        best = row.map((p) => ({ ...p, heading: face }));
+        break;
+      }
+      if (best) break;
     }
-    return { x: HOME.x, z: HOME.z + 8, heading: 0 };
-  };
-  const specs = [
-    { make: () => makeCar('#e88a9a'), name: 'The Pink City roadster', kind: 'car', wheelbase: 2.1, accel: 5.5, sprintAccel: 8, top: 20, sprintTop: 28, maxV: 30, reverse: -6, brake: 12, drag: 0.012, steer: 0.6, steerFade: 0.12, leanMax: 0, hop: 0, crashAt: 99, throwOff: false, radius: 1.15, bell: 'horn', color: '#e88a9a', keys: '<kbd>W</kbd> go <kbd>S</kbd> brake / reverse <kbd>A</kbd><kbd>D</kbd> steer <kbd>Shift</kbd> faster <kbd>B</kbd> horn <kbd>X</kbd> get out', toast: '<b>🚗 In the roadster.</b> <kbd>W</kbd> go · <kbd>S</kbd> brake and reverse · <kbd>A</kbd><kbd>D</kbd> steer · <kbd>Shift</kbd> faster · <kbd>B</kbd> horn · <kbd>X</kbd> get out' },
-    { make: () => makeMotorbike('#2aa39a'), name: 'The café racer', kind: 'motorbike', wheelbase: 1.4, accel: 6, sprintAccel: 9, top: 18, sprintTop: 26, maxV: 28, reverse: -2, brake: 10, drag: 0.014, steer: 0.5, steerFade: 0.2, leanMax: 0.6, hop: 5, crashAt: 20, throwOff: true, radius: 0.5, bell: 'horn', color: '#2aa39a', keys: '<kbd>W</kbd> throttle <kbd>S</kbd> brake <kbd>A</kbd><kbd>D</kbd> lean <kbd>Shift</kbd> faster <kbd>Space</kbd> hop <kbd>B</kbd> horn <kbd>X</kbd> get off', toast: '<b>🏍️ On the café racer.</b> <kbd>W</kbd> throttle · <kbd>S</kbd> brake · <kbd>A</kbd><kbd>D</kbd> lean and steer · <kbd>Shift</kbd> faster · <kbd>Space</kbd> hop · <kbd>B</kbd> horn · <kbd>X</kbd> get off' },
-  ];
+    return best || garage.map((_, i) => ({ x: HOME.x + 8 + i * 3, z: HOME.z + 8, heading: 0 }));
+  })();
+  driveFx = createDriveFX(outdoor, camera);
+  driveHud = createDriveHUD();
+  common.fx = driveFx;
+  common.surfaceAt = (x, z) => (onCityRoad(x, z, 0.3) || onPaving(x, z) || rampAt(x, z) > 0 ? 'road' : groundAt(x, z) < SEA_LEVEL + 2.6 ? 'sand' : 'grass');
+  const maker = (c, color) => rideSpec({ ...c, color }, () => (c === MOTO ? makeMotorbike(color) : makeCar(color, c.model)));
   common.obstacles = () => cityTraffic?.solids() || [];
-  specs.forEach((spec, i) => {
-    const home = spot(spec.radius + 0.8, 7 + i * 3);
-    const v = createRide({ ...common, home, spec });
+  garage.forEach((c, i) => {
+    const v = createRide({ ...common, home: bays[i], spec: maker(c, c.color) });
     ride.add(v);
     village.interactables.push(v.interact);
   });
@@ -410,10 +434,9 @@ if (PINK) {
     ui: common.ui,
     movers: village.walkers,
     skyway: city.skyway,
-    onTake: (kind, color, x, z, heading, y) => {
+    onTake: (car, color, x, z, heading, y) => {
       if (ride.active) ride.dismount();
-      const base = specs[kind === 'car' ? 0 : 1];
-      const spec = { ...base, make: () => (kind === 'car' ? makeCar(color) : makeMotorbike(color)), name: kind === 'car' ? 'A borrowed roadster' : 'A borrowed motorcycle', color };
+      const spec = { ...maker(car, color), name: `A borrowed ${car.short}` };
       const v = createRide({ ...common, home: { x, z, heading, y }, spec });
       ride.add(v);
       village.interactables.push(v.interact);
@@ -643,6 +666,7 @@ function feedAudio(dt) {
   A.running = state.speed > 6;
   A.riding = ride.active;
   A.pedaling = ride.active && keys.has('w');
+  A.engine = ride.driver?.sound || null;
   A.air = state.air;
   A.mode = state.mode;
   const r = Math.hypot(x, z);
@@ -934,7 +958,7 @@ function arrive(stuck = false) {
 function movePlayer(dt, rawDt = dt) {
   let rideKeys = ui.modalOpen() || state.mode !== 'walk' ? new Set() : stickKeys(keys);
   if (touchHop) {
-    rideKeys = new Set(rideKeys).add(' ');
+    rideKeys = new Set(rideKeys).add(ride.kind === 'car' ? 'handbrake' : ' ');
     touchHop = false;
   }
   ride.update(elapsed, dt, rideKeys);
@@ -1024,6 +1048,7 @@ function movePlayer(dt, rawDt = dt) {
     arrive();
     moving = false;
   }
+  if (fall.until > elapsed) moving = false; // (getting up from a landing)
   const running = keys.has('shift') || (stick.active && stickMag > 0.93) || (state.target && !state.indoor && Math.hypot(state.target.x - state.pos.x, state.target.z - state.pos.z) > 18);
   const want = (moving ? (running ? 9 : 4.2 * Math.max(0.35, stickMag)) : 0) * (state.indoor ? 1 : state.boost || 1);
   // speeding up follows the (capped) frame step; slowing down follows real time, so letting go
@@ -1044,12 +1069,28 @@ function movePlayer(dt, rawDt = dt) {
   // (Pink City island) up on the skyway: the ground's things are far below; its railings hold you
   const feet = state.pos.y - state.air;
   const high = !room && aloft(prevX, prevZ, feet);
+  // (Pink City island) off the ground you really are off it: over a railing, off a pier, down to whatever's below
+  const leaping = PINK && !room && (state.air > 0.45 || fall.sea);
   if (!room) {
-    slideMove(prevX, prevZ, state.pos.x, state.pos.z, feet, slid);
+    const railed = slideMove(prevX, prevZ, state.pos.x, state.pos.z, PINK ? state.pos.y : feet, slid, PINK ? 0.28 : 0);
     state.pos.x = slid.x;
     state.pos.z = slid.z;
+    if (railed && high && !leapHint && moving) {
+      leapHint = true;
+      ui.toast('<b>Nice drop.</b> Jump at the railing with <kbd>Space</kbd> to leap off.', 4200, { quiet: true });
+    }
   }
-  for (const c of room ? room.colliders : high ? [] : colliders) {
+  // the walls themselves, wherever you're on their level
+  let walls = null;
+  if (PINK && !room && !high && feet - groundAt(state.pos.x, state.pos.z) < 0.8) {
+    const free = wayOut(state.pos.x, state.pos.z);
+    if (free) {
+      state.pos.x = free.x;
+      state.pos.z = free.z;
+    }
+    walls = solidsNear(state.pos.x, state.pos.z, 0.9);
+  }
+  for (const c of room ? room.colliders : high ? [] : walls?.length ? [...walls, ...colliders] : colliders) {
     if (c.walkers) continue; // only there to steer the island's walkers and riders
     if (c.box) {
       const b = c.box;
@@ -1094,7 +1135,7 @@ function movePlayer(dt, rawDt = dt) {
       state.pos.x = prevX;
       state.pos.z = prevZ;
       clearRoute();
-    } else if (!onJetty && deckY === null && heightAt(state.pos.x, state.pos.z) < SEA_LEVEL + 0.5) {
+    } else if (!onJetty && deckY === null && !leaping && heightAt(state.pos.x, state.pos.z) < SEA_LEVEL + 0.5) {
       // the sea stops you at the water's edge
       state.pos.x = prevX;
       state.pos.z = prevZ;
@@ -1102,21 +1143,65 @@ function movePlayer(dt, rawDt = dt) {
     }
     const pier = jettyAt(state.pos.x, state.pos.z);
     const deck = coast.onFerry(state.pos.x, state.pos.z);
-    ground = deck !== null ? deck : pier ? pier.y : levelY(state.pos.x, state.pos.z, feet);
+    ground = deck !== null ? deck : pier ? pier.y : levelY(state.pos.x, state.pos.z, PINK ? state.pos.y : feet);
     // standing on a hidden pavilion's plinth
     for (const sp of hidden.spots) if (Math.hypot(state.pos.x - sp.x, state.pos.z - sp.z) < 7.6) ground = Math.max(ground, sp.y + 0.15);
+  }
+  let wet = false;
+  if (PINK && !room) {
+    if (leaping && !jettyAt(state.pos.x, state.pos.z) && coast.onFerry(state.pos.x, state.pos.z) === null && heightAt(state.pos.x, state.pos.z) < SEA_LEVEL + 0.5 && ground < SEA_LEVEL + 1) {
+      wet = fall.sea = true;
+      ground = SEA_LEVEL - 0.5;
+    }
+    // the ground dropped away (or came up) under you: you stay where you are in the air
+    const kept = fall.y !== null && Math.abs(fall.x - prevX) + Math.abs(fall.z - prevZ) < 0.01;
+    if (kept && (state.air > 0 || feet - ground > 0.6)) {
+      if (state.air === 0) state.vy = 0;
+      state.air = Math.max(0, state.air + feet - ground);
+    }
+    fall.top = state.air > 0 && kept ? Math.max(fall.top, ground + state.air) : ground;
+    state.vy = Math.max(state.vy, -27);
   }
   state.vy -= 18 * dt;
   state.air += state.vy * dt;
   if (state.air <= 0) {
     if (state.vy < -4) sfx('land');
+    if (state.vy < -11 && PINK && !wet) {
+      // a big drop: you land in a crouch, in a ring of dust
+      driveFx?.dust(state.pos.x, ground, state.pos.z, 'grass', Math.min(14, -state.vy * 0.7));
+      fall.until = elapsed + 0.45;
+      fall.jolt = 1;
+      state.speed = 0;
+    }
     state.air = 0;
     state.vy = Math.max(0, state.vy);
   }
   state.pos.y = ground + state.air;
+  if (PINK) {
+    if (state.air === 0) fall.sea = false;
+    if (wet && state.air === 0) {
+      // in the sea: a splash, and you swim ashore
+      sfx('splash');
+      driveFx?.splash(state.pos.x, SEA_LEVEL, state.pos.z);
+      const r = Math.hypot(state.pos.x, state.pos.z);
+      for (let q = r; q > 20; q -= 0.5) {
+        const x = (state.pos.x / r) * q;
+        const z = (state.pos.z / r) * q;
+        if (heightAt(x, z) < SEA_LEVEL + 0.9 || wayOut(x, z)) continue;
+        state.pos.set(x, levelY(x, z, SEA_LEVEL + 2), z);
+        break;
+      }
+      state.speed = 0;
+      clearRoute();
+      ui.toast('<b>Splash!</b> You swim back to the beach.', 2600, { quiet: true });
+    }
+    fall.x = state.pos.x;
+    fall.z = state.pos.z;
+    fall.y = state.pos.y;
+  }
   player.root.position.copy(state.pos);
   player.root.rotation.y = state.heading;
-  animate(player, state.forcePose && state.speed < 1 ? state.forcePose : state.air > 0.05 ? 'jump' : state.carry ? 'carry' : 'walk', elapsed, state.speed);
+  animate(player, state.forcePose && state.speed < 1 ? state.forcePose : state.air > 1.6 && state.vy < -5 ? 'fall' : state.air > 0.05 ? 'jump' : fall.until > elapsed ? 'land' : state.carry ? 'carry' : 'walk', elapsed, state.speed);
   halo.visible = state.air < 0.05;
   if (state.target) {
     marker.position.set(state.target.x, (state.indoor ? state.indoor.origin.y : walkY(state.target.x, state.target.z)) + 0.05, state.target.z);
@@ -1125,6 +1210,8 @@ function movePlayer(dt, rawDt = dt) {
 }
 
 const slid = { x: 0, z: 0 };
+const fall = { x: 0, y: null, z: 0, top: 0, until: 0, jolt: 0, sea: false }; // where you were a moment ago, and how you came down
+let leapHint = false;
 // the pier under (x, z), if any
 function jettyAt(x, z) {
   for (const j of coast.piers) {
@@ -1181,6 +1268,7 @@ const camRay = new THREE.Raycaster();
 const camDirV = new THREE.Vector3();
 const desiredPos = new THREE.Vector3();
 const desiredLook = new THREE.Vector3();
+const driveVel = new THREE.Vector3();
 // Three camera presets, cycled with C or the HUD camera button
 const CAMERAS = [
   { id: 'close', label: 'Close', dist: 3.4, pitch: 0.1, shoulder: 0.75, lookY: 1.55, fov: 62 },
@@ -1227,16 +1315,23 @@ function updateCamera(dt, t) {
       let diff = state.heading + Math.PI - state.yaw;
       diff = Math.atan2(Math.sin(diff), Math.cos(diff));
       // on the bike the camera chases harder, so corners stay readable
-      state.yaw += diff * Math.min(1, dt * (ride.active ? 2.6 : 0.9));
+      if (ride.driver) {
+        // in a car: over its tail, turned a little towards where it's really going, so a slide shows
+        const D = ride.driver.D;
+        diff = D.heading + D.beta * 0.5 * (D.u > 0 ? 1 : 0) + Math.PI - state.yaw;
+        diff = Math.atan2(Math.sin(diff), Math.cos(diff));
+      }
+      state.yaw += diff * Math.min(1, dt * (ride.driver ? 4.2 + Math.min(2.5, state.speed * 0.06) : ride.active ? 2.6 : 0.9));
     }
     desiredLook.set(state.pos.x, state.pos.y + camPreset.lookY - (ride.active ? 0.2 : 0), state.pos.z);
     // riding pulls the camera back a little as you pick up speed
-    const rideBack = ride.active ? 1.2 + Math.min(3, state.speed * 0.25) : 0;
-    orbitPoint(desiredPos, desiredLook, state.yaw, state.pitch, state.dist + rideBack);
+    const rideBack = ride.driver ? 0.6 + Math.min(1.6, state.speed * 0.035) + ride.driver.D.boosting * 0.9 : ride.active ? 1.2 + Math.min(3, state.speed * 0.25) : 0;
+    orbitPoint(desiredPos, desiredLook, state.yaw, ride.driver && camPreset.id !== 'drone' ? state.pitch * 0.78 : state.pitch, state.dist + rideBack);
     // over-the-shoulder offset, GTA style
-    desiredPos.x += Math.cos(state.yaw) * camPreset.shoulder;
-    desiredPos.z -= Math.sin(state.yaw) * camPreset.shoulder;
-    if (camPreset.shoulder) {
+    const over = ride.driver ? 0 : camPreset.shoulder;
+    desiredPos.x += Math.cos(state.yaw) * over;
+    desiredPos.z -= Math.sin(state.yaw) * over;
+    if (over) {
       desiredLook.x += Math.cos(state.yaw) * camPreset.shoulder * 0.5;
       desiredLook.z -= Math.sin(state.yaw) * camPreset.shoulder * 0.5;
     }
@@ -1256,9 +1351,33 @@ function updateCamera(dt, t) {
       const ground = groundAt(desiredPos.x, desiredPos.z) + 0.8;
       if (desiredPos.y < ground) desiredPos.y = ground;
       follow = !state.shot && !state.camShot && !state.seat?.focus;
+      if (follow && PINK && insideBuilding(desiredLook.x, desiredLook.y, desiredLook.z)) {
+        // hugging a wall: the point beside your shoulder is in it, so look from over your head instead
+        const bx = desiredLook.x - state.pos.x;
+        const bz = desiredLook.z - state.pos.z;
+        desiredLook.x -= bx;
+        desiredLook.z -= bz;
+        desiredPos.x -= bx * 2;
+        desiredPos.z -= bz * 2;
+      }
       if (follow) clearSight(desiredLook, desiredPos);
     }
     k = 7;
+    if (state.vy < -6 && !ride.active) k = 7 - state.vy * 0.5; // keep up with a fall
+    if (fall.jolt > 0.02) {
+      desiredPos.y += Math.sin(t * 47) * fall.jolt * 0.25;
+      fall.jolt = Math.max(0, fall.jolt - dt * 3);
+    }
+    if (ride.driver && !state.indoor) {
+      // keep up with it: at speed an ordinary follow would trail far behind
+      const D = ride.driver.D;
+      k = 8 + state.speed * 0.12;
+      driveVel.set(Math.sin(D.heading) * D.u + Math.cos(D.heading) * D.w, 0, Math.cos(D.heading) * D.u - Math.sin(D.heading) * D.w);
+      desiredPos.addScaledVector(driveVel, 0.82 / k);
+      desiredLook.addScaledVector(driveVel, 1 / k + Math.min(0.09, 0.5 / (1 + state.speed)));
+      const j = ride.driver.jolt;
+      if (j > 0.02) desiredPos.y += Math.sin(t * 47) * j * 0.22;
+    }
   }
   // seated in front of the art: the camera settles on one work at a time
   if (state.seat?.focus && state.mode === 'walk') {
@@ -1283,10 +1402,13 @@ function updateCamera(dt, t) {
   snapCamera = false;
   camPos.lerp(desiredPos, a);
   camLook.lerp(desiredLook, a);
-  if (follow) clearSight(camLook, camPos); // (nor on its way there)
+  if (follow) {
+    if (PINK && insideBuilding(camLook.x, camLook.y, camLook.z)) camLook.copy(desiredLook);
+    clearSight(camLook, camPos); // (nor on its way there)
+  }
   camera.position.copy(camPos);
   camera.lookAt(camLook);
-  const fov = state.mode === 'walk' ? camPreset.fov + (ride.active ? Math.min(12, state.speed * 0.9) : 0) : 55;
+  const fov = state.mode === 'walk' ? camPreset.fov + (ride.driver ? Math.min(18, state.speed * 0.36) + ride.driver.D.boosting * 5 : ride.active ? Math.min(12, state.speed * 0.9) : 0) : 55;
   if (Math.abs(camera.fov - fov) > 0.05) {
     camera.fov = THREE.MathUtils.lerp(camera.fov, fov, 1 - Math.exp(-dt * 5));
     camera.updateProjectionMatrix();
@@ -1438,7 +1560,7 @@ function updateNpcs(t) {
     const d = Math.hypot(dx, dz);
     n.d = d;
     // a vehicle bearing down on them fast: they sprint out of its way, then give you a look
-    if (PINK && ride.active && state.speed > 5.5 && d < 10 && d > 1 && !n.rider && !n.p.ep && !n.p.react && !STAY_PUT.has(n.p.act) && Math.abs(npcPos.y - state.pos.y) < 2) {
+    if (PINK && ride.active && state.speed > 5.5 && d < Math.max(10, Math.min(34, state.speed * 1.25)) && d > 1 && !n.rider && !n.p.ep && !n.p.react && !STAY_PUT.has(n.p.act) && Math.abs(npcPos.y - state.pos.y) < 2) {
       const fx = Math.sin(state.heading);
       const fz = Math.cos(state.heading);
       const ahead = dx * fx + dz * fz;
@@ -1867,7 +1989,8 @@ function frame() {
   updateRail(t);
   updateUtopia?.(t);
   city?.update(t);
-  quarters?.update(t, { renderer, scene, pos: state.pos, state, player, live: !LITE && !state.indoor && !state.noCinema });
+  quarters?.update(t, { pos: state.pos, state, player });
+  areas?.update(t, { pos: state.pos, active: !state.indoor && state.mode === 'walk', night: dayNight.state.night });
   cityTraffic?.update(t, dt, state, ride.active);
   if (storyRoad) {
     const s = storyRoad.update(t, dt, { pos: state.pos, on: !state.indoor && state.mode === 'walk', fx: acts?.A.fx, onReach: reachChapter });
@@ -1884,6 +2007,8 @@ function frame() {
   playerPos.copy(state.pos);
   updateCamera(dt, t);
   feedAudio(dt);
+  driveHud?.update(t, state.indoor ? null : ride.driver, ride.spec);
+  driveFx?.update(dt, renderer.domElement.height, dayNight.state.night);
   if (ride.active) rideSpeedEl.textContent = `${Math.round(Math.abs(ride.speed) * 3.6)}`;
   updateProximity(t);
   updateLabels();
@@ -1981,7 +2106,16 @@ await fitted;
 hideLoader();
 ui.ready();
 
-window.__shire = { textureBudget, composer, storyRoad, lookStats, LOOK, acts, places: PLACES, Walker, useFromAfar, act, pathfind: { buildGrid, findPath }, sitDown, elapsed: () => elapsed, keys, nav, mapView, goTo, distToPath, PATHS, fit: () => fitResult, hidden, colliders, gallery, quest, story, ride, audioDebug, state, setMode, travelTo, ui, renderer, scene, dayNight, village, rooms, coast, enterRoom, exitRoom, walkY, groundAt, THREE, city, cityWork, farCull, quarters, cityTraffic: () => cityTraffic };
+window.__shire = { areas, player, camera, textureBudget, composer, storyRoad, lookStats, LOOK, acts, places: PLACES, Walker, useFromAfar, act, pathfind: { buildGrid, findPath }, sitDown, elapsed: () => elapsed, keys, nav, mapView, goTo, distToPath, PATHS, fit: () => fitResult, hidden, colliders, gallery, quest, story, ride, audioDebug, state, setMode, travelTo, ui, renderer, scene, dayNight, village, rooms, coast, enterRoom, exitRoom, walkY, groundAt, THREE, city, cityWork, farCull, quarters, cityTraffic: () => cityTraffic };
+
+// what's solid, from the walls themselves: worked out in the first quiet moments, a few ms at a time
+if (PINK) {
+  const list = gatherSolids(outdoor);
+  setTimeout(() => {
+    outdoor.updateMatrixWorld(true);
+    buildSolids(list, groundAt, { budget: LITE ? 3 : 5, pause: () => new Promise((r) => requestAnimationFrame(r)) }).then(() => (window.__shire.solids = true));
+  }, 2500);
+}
 
 if (PINK && !LITE) {
   const q = new URLSearchParams(location.search);

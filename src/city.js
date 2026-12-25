@@ -752,7 +752,7 @@ function buildMeadows(scene, ok, rand, lite) {
 
 // ---------- jump ramps ----------
 
-const RAMPS = [];
+export const RAMPS = [];
 export function rampAt(x, z) {
   let h = 0;
   for (const r of RAMPS) {

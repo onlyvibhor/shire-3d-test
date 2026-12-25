@@ -79,21 +79,21 @@ export function makeDome(radius, color, { glass = false } = {}) {
 
 // ---------- Pink City island: glass and gold ----------
 // Every dome on the Pink City island is a glass bubble in a gold jali cage on a carved sandstone drum:
-// old Jaipur below, a utopia above. The glass is clear where you look straight through it and
-// silvers towards the edges, and a warm lantern and a little garden glow inside.
+// old Jaipur below, a utopia above. The glass is solid and mirror-bright, silvering
+// towards the edges.
 const U = {};
 function utopiaMats() {
   if (U.glass) return U;
   const keep = (m) => ((m.userData.looked = true), m);
+  // mirror-bright and solid: it holds the sky, not a view of whatever stands behind it
   U.glass = keep(new THREE.MeshPhysicalMaterial({
-    color: '#cfeeff', metalness: 0.1, roughness: 0.04, transparent: true, opacity: 1, clearcoat: 1, clearcoatRoughness: 0.04,
-    iridescence: 1, iridescenceIOR: 1.35, iridescenceThicknessRange: [180, 520], envMapIntensity: 1.6, side: THREE.FrontSide,
+    color: '#9fd3e6', metalness: 0.45, roughness: 0.1, clearcoat: 1, clearcoatRoughness: 0.04,
+    iridescence: 0.6, iridescenceIOR: 1.35, iridescenceThicknessRange: [180, 520], envMapIntensity: 1.5, side: THREE.FrontSide,
   }));
   U.glass.onBeforeCompile = (sh) => {
     sh.fragmentShader = sh.fragmentShader.replace('#include <opaque_fragment>', `#include <opaque_fragment>
       { float fr = pow(1.0 - abs(dot(normalize(vViewPosition), normal)), 2.2);
-        gl_FragColor.rgb += vec3(0.75, 0.9, 1.0) * fr * 0.45;
-        gl_FragColor.a = mix(0.34, 0.94, fr); }`);
+        gl_FragColor.rgb += vec3(0.75, 0.9, 1.0) * fr * 0.4 + vec3(1.0, 0.72, 0.42) * (1.0 - fr) * 0.08; }`);
   };
   U.glass.userData.utopiaGlass = true;
   U.gold = keep(new THREE.MeshPhysicalMaterial({ color: '#f2c24e', metalness: 1, roughness: 0.22, emissive: '#6a3d00', emissiveIntensity: 0.4, clearcoat: 0.6 }));

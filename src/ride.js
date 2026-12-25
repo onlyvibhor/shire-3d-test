@@ -7,6 +7,8 @@ import { hit, clearRun } from './characters.js';
 import { sfx } from './audio.js';
 import { PINK } from './lookmode.js';
 import { levelY, aloft, blockedMove, slideMove } from './levels.js';
+import { solidAt, solidsNear } from './solids.js';
+import { createDriver } from './drive.js';
 
 const WHEELBASE = 1.06;
 const G = 9.8;
@@ -41,7 +43,7 @@ export const BICYCLE = {
 const hitDir = new THREE.Vector3();
 const hitQ = new THREE.Quaternion();
 let lastHitToast = -99;
-export function createRide({ scene, player, state, colliders, npcs, groundAt, walkY, heightAt, SEA_LEVEL, jettyAt, onFerry, ui, home, spec = BICYCLE, obstacles = null }) {
+export function createRide({ scene, player, state, colliders, npcs, groundAt, walkY, heightAt, SEA_LEVEL, jettyAt, onFerry, ui, home, spec = BICYCLE, obstacles = null, surfaceAt = null, fx = null }) {
   const V = { ...BICYCLE, ...spec };
   const bike = V.make();
   // the rider and the bike lean and pitch together inside this frame
@@ -50,6 +52,8 @@ export function createRide({ scene, player, state, colliders, npcs, groundAt, wa
   rig.add(lean);
   scene.add(rig);
   lean.add(bike);
+  const seat = new THREE.Group(); // the rider (on a car's springs, they go with the body)
+  lean.add(seat);
   // a little ring so the parked bike is easy to spot
   const ringR = Math.max(0.75, V.radius + 0.4);
   const marker = new THREE.Mesh(new THREE.RingGeometry(ringR, ringR + 0.15, 32), new THREE.MeshBasicMaterial({ color: V.color, transparent: true, opacity: 0.55, depthWrite: false, toneMapped: false }));
@@ -88,13 +92,32 @@ export function createRide({ scene, player, state, colliders, npcs, groundAt, wa
   }
   // parked: standing on its kickstand, leaning a touch
   function park() {
-    R.leanAngle = 0.12;
+    R.leanAngle = V.kind === 'car' ? 0 : 0.12;
     R.pitch = 0;
     R.air = 0;
+    if (V.kind === 'car') {
+      // level with the ground it's left on
+      const s = Math.sin(R.heading);
+      const c = Math.cos(R.heading);
+      const at = (f, l) => ground(pos.x + s * f + c * l, pos.z + c * f - s * l);
+      R.pitch = THREE.MathUtils.clamp(-Math.atan2(at(1.2, 0) - at(-1.2, 0), 2.4), -0.5, 0.5);
+      R.leanAngle = THREE.MathUtils.clamp(Math.atan2(at(0, 0.8) - at(0, -0.8), 1.6), -0.4, 0.4);
+    }
     place();
   }
   // (a vehicle taken up on the skyway starts up there)
   if (home.y !== undefined) rig.position.y = home.y;
+  // (Pink City island) cars and motorcycles have an engine and tyres of their own: drive.js
+  const driver =
+    PINK && V.drive
+      ? createDriver({
+          V, R, pos, rig, lean, seat, bike, water, colliders, obstacles, state, player, ui, fx,
+          surfaceAt: surfaceAt || (() => 'road'),
+          special: (x, z) => onFerry(x, z) ?? jettyAt(x, z)?.y ?? null,
+          people: (t, x, z) => people(t, x, z),
+          crash: (t, why) => crash(t, why),
+        })
+      : null;
   park();
 
   // the thing you walk up to and press E on
@@ -111,7 +134,8 @@ export function createRide({ scene, player, state, colliders, npcs, groundAt, wa
     R.prevG = undefined;
     player.react = null;
     player.parts.tilt.quaternion.identity();
-    lean.add(player.root);
+    seat.add(player.root);
+    if (bike.userData.hide) player.root.visible = false;
     player.root.position.set(bike.userData.mount.seatX || 0, 0, 0);
     player.root.rotation.set(0, 0, 0);
     player.mount = bike.userData.mount;
@@ -123,17 +147,29 @@ export function createRide({ scene, player, state, colliders, npcs, groundAt, wa
     ui.toast(V.toast, 5200, { quiet: true });
     const kb = document.querySelector('.ridebar__keys');
     if (kb) kb.innerHTML = V.keys;
+    driver?.start(rig.position.y);
     document.body.classList.add('is-riding');
   }
 
   function release(dir) {
     // put the player back in the world where the bike is
     scene.add(player.root);
+    if (bike.userData.hide) player.root.visible = true;
+    if (driver) {
+      rig.position.y = driver.leave();
+      R.air = 0;
+    }
     player.mount = null;
     R.active = false;
     document.body.classList.remove('is-riding');
-    const side = new THREE.Vector3(Math.cos(R.heading), 0, -Math.sin(R.heading)).multiplyScalar(dir);
-    if (blockedMove(pos.x, pos.z, pos.x + side.x * 0.9, pos.z + side.z * 0.9, base())) side.set(0, 0, 0);
+    const side = new THREE.Vector3(Math.cos(R.heading), 0, -Math.sin(R.heading)).multiplyScalar(driver && dir && V.kind === 'car' ? -1.7 : dir);
+    const shut = () => blockedMove(pos.x, pos.z, pos.x + side.x * 0.9, pos.z + side.z * 0.9, base());
+    if (shut() && driver) side.negate();
+    if (shut()) side.set(0, 0, 0);
+    if (solidAt(pos.x + side.x * 0.9, pos.z + side.z * 0.9)) {
+      side.negate();
+      if (shut() || solidAt(pos.x + side.x * 0.9, pos.z + side.z * 0.9)) side.set(0, 0, 0);
+    }
     state.pos.set(pos.x + side.x * 0.9, 0, pos.z + side.z * 0.9);
     state.pos.y = ground(state.pos.x, state.pos.z);
     state.heading = R.heading;
@@ -142,6 +178,7 @@ export function createRide({ scene, player, state, colliders, npcs, groundAt, wa
 
   function dismount() {
     if (!R.active) return;
+    if (driver && R.air > 1) return; // (not in mid-air)
     release(1);
     R.v = 0;
     park();
@@ -151,6 +188,7 @@ export function createRide({ scene, player, state, colliders, npcs, groundAt, wa
   function crash(t, why) {
     if (!R.active) return;
     const speed = Math.abs(R.v);
+    const slide = R.v * (driver ? 0.35 : 0.6);
     release(0);
     // thrown forward off the bike
     const fwd = new THREE.Vector3(Math.sin(R.heading), 0, Math.cos(R.heading));
@@ -160,7 +198,7 @@ export function createRide({ scene, player, state, colliders, npcs, groundAt, wa
     state.vy = 3;
     hit(player, 'fall', new THREE.Vector3(0, 0, 1), t, { angry: false });
     R.stunUntil = t + 2.6;
-    R.fallen = { side: R.leanAngle >= 0 ? 1 : -1, t, slide: R.v * 0.6 };
+    R.fallen = { side: R.leanAngle >= 0 ? 1 : -1, t, slide };
     R.v = 0;
     marker.visible = true;
     sfx('crash');
@@ -183,6 +221,42 @@ export function createRide({ scene, player, state, colliders, npcs, groundAt, wa
   }
 
   const tmp = new THREE.Vector3();
+  function people(t, nx, nz) {
+    // people: you brake hard rather than go over the handlebars; at speed they go flying (and get up
+    // furious), slower they stagger out of the way
+    for (const n of npcs) {
+      if (!n.p.root.visible) continue;
+      (n.p.parts.tilt || n.p.root).getWorldPosition(tmp);
+      const ddx = tmp.x - nx;
+      const ddz = tmp.z - nz;
+      if (Math.hypot(ddx, ddz) < V.radius + 0.3 && Math.abs(tmp.y - state.pos.y) < 1.5 && Math.abs(R.v) > 2) {
+        // (the earlier island: just the hard brake)
+        if (!PINK) {
+          R.v *= 0.5;
+          continue;
+        }
+        const sp = Math.abs(R.v);
+        // the push: mostly the way you're going, partly away from where you hit them
+        const fx = Math.sin(R.heading) * Math.sign(R.v);
+        const fz = Math.cos(R.heading) * Math.sign(R.v);
+        const l = Math.hypot(ddx, ddz) || 1;
+        hitDir.set(fx * 0.7 + (ddx / l) * 0.5, 0, fz * 0.7 + (ddz / l) * 0.5).normalize();
+        // (only as far as the open ground goes: nobody lands inside a wall)
+        const room = clearRun(colliders, tmp.x, tmp.z, hitDir.x, hitDir.z, 4.5);
+        n.p.root.getWorldQuaternion(hitQ);
+        hitDir.applyQuaternion(hitQ.invert());
+        const type = sp > 4.5 && !n.rider ? 'thrown' : 'stumble';
+        if (hit(n.p, type, hitDir, t, { speed: sp, room })) {
+          sfx(type === 'thrown' ? 'crash' : 'bump', { gap: 0.4 });
+          if (type === 'thrown' && t - lastHitToast > 20) {
+            lastHitToast = t;
+            ui.toast(`<b>Whoa!</b> You sent ${n.role ? `a ${n.role.toLowerCase()}` : 'someone'} flying. They’re fine, just furious.`, 2600);
+          }
+        }
+        R.v *= type === 'thrown' ? 0.7 : 0.5;
+      }
+    }
+  }
   function update(t, dt, keys) {
     // a bike on the ground slides to a stop and lies on its side
     if (R.fallen) {
@@ -206,6 +280,7 @@ export function createRide({ scene, player, state, colliders, npcs, groundAt, wa
     interact.label = R.fallen ? `${V.name} (on its side)` : V.name;
     marker.material.opacity = 0.35 + Math.sin(t * 3) * 0.2;
     if (!R.active) return;
+    if (driver) return driver.update(t, dt, keys);
 
     const fwdKey = keys.has('w') || keys.has('arrowup');
     const brake = keys.has('s') || keys.has('arrowdown');
@@ -270,7 +345,7 @@ export function createRide({ scene, player, state, colliders, npcs, groundAt, wa
     }
     // up on the skyway, the ground's posts, trees and people are far below
     const high = aloft(pos.x, pos.z, base());
-    for (const c of high ? [] : colliders) {
+    for (const c of high ? [] : base() - groundAt(pos.x, pos.z) < 0.8 ? [...solidsNear(nx, nz, V.radius + 0.4), ...colliders] : colliders) {
       if (c.walkers) continue;
       if (c.box) {
         const b = c.box;
@@ -319,40 +394,7 @@ export function createRide({ scene, player, state, colliders, npcs, groundAt, wa
         }
       }
     }
-    // people: you brake hard rather than go over the handlebars; at speed they go flying (and get up
-    // furious), slower they stagger out of the way
-    for (const n of high ? [] : npcs) {
-      if (!n.p.root.visible) continue;
-      (n.p.parts.tilt || n.p.root).getWorldPosition(tmp);
-      const ddx = tmp.x - nx;
-      const ddz = tmp.z - nz;
-      if (Math.hypot(ddx, ddz) < V.radius + 0.3 && Math.abs(tmp.y - state.pos.y) < 1.5 && Math.abs(R.v) > 2) {
-        // (the earlier island: just the hard brake)
-        if (!PINK) {
-          R.v *= 0.5;
-          continue;
-        }
-        const sp = Math.abs(R.v);
-        // the push: mostly the way you're going, partly away from where you hit them
-        const fx = Math.sin(R.heading) * Math.sign(R.v);
-        const fz = Math.cos(R.heading) * Math.sign(R.v);
-        const l = Math.hypot(ddx, ddz) || 1;
-        hitDir.set(fx * 0.7 + (ddx / l) * 0.5, 0, fz * 0.7 + (ddz / l) * 0.5).normalize();
-        // (only as far as the open ground goes: nobody lands inside a wall)
-        const room = clearRun(colliders, tmp.x, tmp.z, hitDir.x, hitDir.z, 4.5);
-        n.p.root.getWorldQuaternion(hitQ);
-        hitDir.applyQuaternion(hitQ.invert());
-        const type = sp > 4.5 && !n.rider ? 'thrown' : 'stumble';
-        if (hit(n.p, type, hitDir, t, { speed: sp, room })) {
-          sfx(type === 'thrown' ? 'crash' : 'bump', { gap: 0.4 });
-          if (type === 'thrown' && t - lastHitToast > 20) {
-            lastHitToast = t;
-            ui.toast(`<b>Whoa!</b> You sent ${n.role ? `a ${n.role.toLowerCase()}` : 'someone'} flying. They’re fine, just furious.`, 2600);
-          }
-        }
-        R.v *= type === 'thrown' ? 0.7 : 0.5;
-      }
-    }
+    if (!high) people(t, nx, nz);
     // the skyway's railings, ramp sides and podium walls: slide along them
     if (slideMove(pos.x, pos.z, nx, nz, base(), slid)) {
       if (Math.abs(R.v) > 6) sfx('crash', { gap: 0.8 });
@@ -430,6 +472,9 @@ export function createRide({ scene, player, state, colliders, npcs, groundAt, wa
     get stunned() {
       return R.stunUntil;
     },
+    get driver() {
+      return R.active ? driver : null;
+    },
     get pedaling() {
       return R.active && R.v > 0.3;
     },
@@ -483,6 +528,12 @@ export function createGarage(first) {
     },
     get kind() {
       return cur().spec.kind;
+    },
+    get driver() {
+      return cur().driver;
+    },
+    get spec() {
+      return cur().spec;
     },
     get interact() {
       return first.interact;

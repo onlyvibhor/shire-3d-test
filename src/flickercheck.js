@@ -26,7 +26,7 @@ const PARTS = {
   city: 'City buildings',
   people: 'People',
   vehicles: 'Vehicles',
-  cinema: 'Open-air cinema screen',
+
   tidy: 'Hiding far things',
 };
 
@@ -91,7 +91,6 @@ export function createFlickerCheck(g) {
     city: () => under('city', 'city-screen', 'city-result', 'adboard'),
     people: () => under('person'),
     vehicles: () => under('motorbike', 'bicycle', 'car'),
-    cinema: () => flag(state, 'noCinema', true),
     tidy: () => flag(state, 'noTidy', true),
   };
 
