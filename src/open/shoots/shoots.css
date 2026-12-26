@@ -79,4 +79,4 @@ body.is-cine #chud { display: none; }
 @media (max-width: 760px) {
   .crec { display: none; } .cmon { top: 156px; left: 14px; } .cpage { left: 66%; top: 27%; } .cpage canvas { height: 36vh; } .cpage.is-big canvas { height: 56vh; } .cpage.is-big p { left: 0; top: -50px; margin: 0; } #cword { white-space: normal; width: 92vw; text-align: center; }
 }
-@media (max-height: 520px) { .ck__p { grid-template-columns: repeat(5, 1fr); } #cask.is-tall { bottom: 21vh; } .cpage canvas { height: 44vh; } }
+@media (max-height: 520px) { .ck__s { grid-template-columns: repeat(3, 1fr); } #cask.is-team { bottom: 50%; } .ck__p { grid-template-columns: repeat(5, 1fr); } #cask.is-tall { bottom: 21vh; } .cpage canvas { height: 44vh; } }

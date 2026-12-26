@@ -428,8 +428,7 @@ export const prompt = {
     // ---------- what the machine got wrong ----------
     const wrong = [];
     const fault = (name, x, z, on, fix, more = {}) => {
-      const f = { name, x, z, r: 2.7, fix, ...more };
-      on?.(f);
+      const f = { name, x, z, r: 2.7, on, fix, ...more };
       wrong.push(f);
       return f;
     };
@@ -496,17 +495,23 @@ export const prompt = {
         arm.position.set(0.02, 1.0, 0.44);
       }, () => law.body.remove(arm), { r: 2.8, tick: (f, t) => (arm.rotation.x = -1 + Math.sin(t * 6) * 0.6) });
     });
+    // (they come in waves: just when you think that's all of them)
+    const WAVES = [['glasses', 'two heads', 'large bird', 'lamp'], ['bird', 'column', 'portrait'], ['walk', 'clock', 'spare arm']];
+    const wave = (i) => {
+      for (const f of wrong) if (!f.live && WAVES[i].some((w) => f.name.includes(w))) (f.live = true), f.on?.(f);
+    };
+    wave(0);
     m.each(() => {
-      for (const f of wrong) if (!f.done) f.tick?.(f, m.t);
+      for (const f of wrong) if (f.live && !f.done) f.tick?.(f, m.t);
     });
     m.pan({ pos: W(-7, 3.2, 9), look: W(2, 2.0, -4), fov: 54 }, { pos: W(7, 3.0, 8), look: W(-2, 2.2, -4), fov: 54 }, 6);
     m.sfx('snore');
-    await m.say(artist2(artist), 'Hang on. Does that judge have… Did that chair just…');
-    await m.say(lead2(lead), 'Ten things in there are wrong. Fix them before it renders, or that’s the film!');
+    await m.say(artist2(artist), 'Hang on. Does that judge have… Is that bird…');
+    await m.say(lead2(lead), 'It’s going to get ten things wrong. Fix them before it renders, or that’s the film!');
     m.free();
     env.face(0, 3);
     m.music('race', 0.55);
-    const T = 62;
+    const T = 70;
     let left = T;
     let fixed = 0;
     let idle = 0;
@@ -525,7 +530,7 @@ export const prompt = {
       let f = null;
       let bd = 9;
       for (const q of wrong) {
-        if (q.done) continue;
+        if (q.done || !q.live) continue;
         const d = near(q.x, q.z);
         if (d < q.r * 0.76 && d < bd) (bd = d), (f = q);
       }
@@ -541,11 +546,15 @@ export const prompt = {
         m.sfx('stamp');
         m.word(f.name);
         m.rumble(0.3, 100);
-        if (fixed === 5) m.line(lead2(lead), 'Halfway! Keep looking at the things that look fine!');
+        if (fixed === 4 || fixed === 7) {
+          wave(fixed === 4 ? 1 : 2);
+          m.sfx('snore');
+          m.line(lead2(lead), fixed === 4 ? 'Behind you! It’s making new ones!' : 'It’s doing it AGAIN. Last three, go, go!');
+        }
       });
       else m.action(null);
       // help, if you've been wandering
-      if (idle > 9 && !hint) hint = wrong.filter((q) => !q.done).sort((a, b) => near(a.x, a.z) - near(b.x, b.z))[0];
+      if (idle > 9 && !hint) hint = wrong.filter((q) => q.live && !q.done).sort((a, b) => near(a.x, a.z) - near(b.x, b.z))[0];
       mark.visible = !!hint && !hint.done;
       if (mark.visible) mark.position.set(...W(hint.x, 4.3 + Math.sin(m.t * 5) * 0.2, hint.z)), (mark.rotation.y = m.t * 2);
       // the picture coming apart, faster and faster
