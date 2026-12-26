@@ -40,6 +40,7 @@ import { createBoards, SLOTS } from './boards.js';
 import { createGarage, createDriver, createTraffic, createPeople } from './life.js';
 import { createCityMap } from './map.js';
 import { createGame } from './game.js';
+import { createPace } from './pace.js';
 import { createShell } from './shell.js';
 
 const NIGHT_SEA = new THREE.Color('#16406e');
@@ -443,6 +444,14 @@ let entering = false;
 // Everything about to be seen for the first time goes to the graphics card behind the curtain, a little at
 // a time, instead of all at once in the first picture
 let warming = false;
+const PACE = 'shire-city-pace';
+const pace = createPace({
+  start: Number(sessionStorage.getItem(PACE) || 0),
+  save: (n) => sessionStorage.setItem(PACE, n),
+  // (drawn again in the same frame, so the change itself is never seen)
+  apply: (s) => renderer.setPixelRatio(pixelRatio(innerWidth, innerHeight) * s.sharp),
+});
+pace.skip(6);
 const nap = () => new Promise((r) => setTimeout(r));
 async function warm(group) {
   warming = true;
@@ -468,6 +477,7 @@ async function warm(group) {
     console.warn(e);
   }
   clock.getDelta();
+  pace.skip(3);
   warming = false;
 }
 const fetched = {};
@@ -506,6 +516,7 @@ async function goInside(id) {
     console.error(e);
     return toast('<b>That door is stuck.</b> Try again in a moment.');
   }
+  if (driver.S.on) getOut(); // (cars stay outside)
   const room = rooms[id];
   {
     state.back = [state.pos.x, state.pos.y, state.pos.z, state.heading];
@@ -1197,12 +1208,22 @@ function proximity(t) {
     ui.collectTrophy(c.award);
   }
 }
+// (no place's name peeps out from behind the task card, the level or the map)
+let cards = [];
+let cardsAt = -9;
+const covered = (x, y) => cards.some((r) => x > r.left - 70 && x < r.right + 70 && y > r.top && y < r.bottom + 40);
 function labels() {
+  if (C.time - cardsAt > 0.5 || C.time < cardsAt) {
+    cardsAt = C.time;
+    cards = ['gtrack', 'gp', 'minimap'].map((id) => document.getElementById(id)?.getBoundingClientRect()).filter((r) => r?.width);
+  }
   for (const p of PLACES) {
     tmp.set(p.x, 9 + ground(p.x, p.z), p.z);
     const d = camera.position.distanceTo(tmp);
     tmp.project(camera);
-    ui.placeLabel(p.id, (tmp.x * 0.5 + 0.5) * innerWidth, (-tmp.y * 0.5 + 0.5) * innerHeight, !state.indoor && state.mode === 'walk' && tmp.z < 1 && Math.abs(tmp.x) < 1.1 && Math.abs(tmp.y) < 1.1 && lastPlace !== p.id && d > 45 && d < 330, d);
+    const lx = (tmp.x * 0.5 + 0.5) * innerWidth;
+    const ly = (-tmp.y * 0.5 + 0.5) * innerHeight;
+    ui.placeLabel(p.id, lx, ly, !state.indoor && state.mode === 'walk' && tmp.z < 1 && Math.abs(tmp.x) < 1.1 && Math.abs(tmp.y) < 1.1 && lastPlace !== p.id && d > 45 && d < 330 && !covered(lx, ly), d);
   }
 }
 
@@ -1656,7 +1677,7 @@ function tick(dt) {
   labels();
   quest.update(t, dt, { pos: state.pos, indoorId: state.indoor?.id || null, mode: state.mode, blocked: modal });
   if (!state.indoor) {
-    C.B.update(camera.position.x, camera.position.z, state.scope ? 1.8 : 1);
+    C.B.update(camera.position.x, camera.position.z, state.scope ? 1.8 : pace.step.reach);
     C.boards.update(camera);
     map.mini({ x: state.pos.x, z: state.pos.z, yaw: state.yaw, heading: driver.S.on ? driver.S.heading : state.heading, fast: driver.S.on }, effects.mark(), game?.marks(), game?.way(), game?.wayColor());
     // the shadow moves on in strides, on its own grid, so its edges never crawl
@@ -1671,7 +1692,7 @@ function tick(dt) {
       sun.target.updateMatrixWorld();
     }
   }
-  if (frameN++ % 2 === 0) renderer.shadowMap.needsUpdate = true;
+  if (frameN++ % pace.step.shade === 0) renderer.shadowMap.needsUpdate = true;
 
   Object.assign(ear, { yaw: state.yaw, night: state.night, speed: driver.S.on ? 0 : state.speed, running: state.speed > 7, mode: state.mode, room: state.indoor?.id || null, surface: state.indoor ? 'stone' : surface(P.x, P.z), coastDist: coastZ(P.x) - P.z, air: state.air, riding: driver.S.on, engine: driver.S.on && driver.eng.on ? driver.eng : null, crowd: districtAt(P.x, P.z) ? 0.8 : 0.1, woods: Math.max(0, 1 - Math.hypot(P.x + 690, P.z + 260) / 160) });
   ear.pos.copy(state.pos);
@@ -1684,7 +1705,9 @@ function tick(dt) {
 }
 function frame() {
   if (warming) return;
-  tick(Math.min(0.05, clock.getDelta()));
+  const dt = clock.getDelta();
+  tick(Math.min(0.05, dt));
+  if (window.DRAW === undefined && !document.hidden) pace.frame(dt);
   // (three.js poses skinned bodies once per frame number, and the shadow pass uses the number up: on
   // frames without one, people would be drawn where they were a frame ago)
   renderer.info.render.frame++;
@@ -1692,7 +1715,7 @@ function frame() {
   if (window.DRAW > 0) window.DRAW--;
 }
 function resize() {
-  renderer.setPixelRatio(pixelRatio(innerWidth, innerHeight));
+  renderer.setPixelRatio(pixelRatio(innerWidth, innerHeight) * pace.step.sharp);
   renderer.setSize(innerWidth, innerHeight);
   camera.aspect = innerWidth / innerHeight;
   camera.updateProjectionMatrix();

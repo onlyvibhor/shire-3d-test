@@ -94,8 +94,9 @@ function openGlass(K, name, sill) {
       return n;
     };
     const cells = new Map();
-    const key = (p) => `${Math.floor(p.x * 6)},${Math.floor(p.y * 6)},${Math.floor(p.z * 6)}`;
+    const key = (p) => (Math.floor(p.x * 6) + 512) * 1048576 + (Math.floor(p.y * 6) + 512) * 1024 + Math.floor(p.z * 6) + 512;
     for (const t of panes) {
+      t.box = new THREE.Box3().setFromPoints([t.a, t.b, t.c]).expandByScalar(0.031); // (quickly tells what's nowhere near)
       const seen = new Set();
       for (const p of [t.a, t.b, t.c]) for (let a = -1; a < 2; a++) for (let b = -1; b < 2; b++) for (let c = -1; c < 2; c++) seen.add(key(mid.set(p.x + a / 6, p.y + b / 6, p.z + c / 6)));
       for (const k of seen) (cells.get(k) || cells.set(k, []).get(k)).push(t);
@@ -103,7 +104,7 @@ function openGlass(K, name, sill) {
     const Q = paint.attributes.position;
     const near = new THREE.Vector3();
     const kept = [];
-    const behind = (p) => (cells.get(key(p)) || []).some((t) => t.closestPointToPoint(p, near).distanceTo(p) < 0.03);
+    const behind = (p) => (cells.get(key(p)) || []).some((t) => t.box.containsPoint(p) && t.closestPointToPoint(p, near).distanceTo(p) < 0.03);
     // triangles that cross a window's edge are split finely, so the paint ends cleanly along it
     const attrs = Object.entries(paint.attributes);
     const more = Object.fromEntries(attrs.map(([k]) => [k, []]));

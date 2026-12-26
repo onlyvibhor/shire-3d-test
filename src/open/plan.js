@@ -98,7 +98,8 @@ export function inPoly(poly, x, z) {
   }
   return inside;
 }
-export const districtAt = (x, z) => DISTRICTS.find((d) => inPoly(d.poly, x, z));
+const BOX = DISTRICTS.map(({ poly }) => [Math.min(...poly.map((p) => p[0])), Math.max(...poly.map((p) => p[0])), Math.min(...poly.map((p) => p[1])), Math.max(...poly.map((p) => p[1]))]);
+export const districtAt = (x, z) => DISTRICTS.find((d, i) => x >= BOX[i][0] && x <= BOX[i][1] && z >= BOX[i][2] && z <= BOX[i][3] && inPoly(d.poly, x, z));
 
 // ---------- the roads ----------
 export const NODE_R = 22;
@@ -256,16 +257,40 @@ export function roadsAt(x, z, fn) {
   }
 }
 // how far (roughly) a spot is from the edge of any road or roundabout; negative on it
-export function roadGap(x, z, most = 40) {
-  let g = most;
-  for (const r of ROADS) {
-    for (let i = 0; i < r.s.length; i += 2) {
-      const p = r.s[i];
-      const d = Math.hypot(p.x - x, p.z - z) - r.half - r.walk;
-      if (d < g) g = d;
+// (the roads in short runs, each with the box it fits in, so whole stretches can be passed over at once)
+let runs = null;
+function makeRuns() {
+  runs = [];
+  for (const r of ROADS) for (let i = 0; i < r.s.length; i += 32) {
+    const q = { p: [], e: r.half + r.walk, x0: 1e9, x1: -1e9, z0: 1e9, z1: -1e9 };
+    for (let k = i; k < Math.min(i + 32, r.s.length); k += 2) {
+      const { x, z } = r.s[k];
+      q.p.push(x, z);
+      if (x < q.x0) q.x0 = x;
+      if (x > q.x1) q.x1 = x;
+      if (z < q.z0) q.z0 = z;
+      if (z > q.z1) q.z1 = z;
     }
+    runs.push(q);
   }
-  for (const [nx, nz] of Object.values(NODES)) g = Math.min(g, Math.hypot(nx - x, nz - z) - NODE_R);
+}
+const HUBS = Object.values(NODES);
+export function roadGap(x, z, most = 40) {
+  if (!runs) makeRuns();
+  let g = most;
+  for (const q of runs) {
+    const m = g + q.e;
+    if (m <= 0 || x < q.x0 - m || x > q.x1 + m || z < q.z0 - m || z > q.z1 + m) continue;
+    let best = m * m;
+    for (let i = 0; i < q.p.length; i += 2) {
+      const dx = q.p[i] - x;
+      const dz = q.p[i + 1] - z;
+      const d = dx * dx + dz * dz;
+      if (d < best) best = d;
+    }
+    if (best < m * m) g = Math.sqrt(best) - q.e;
+  }
+  for (const [nx, nz] of HUBS) g = Math.min(g, Math.hypot(nx - x, nz - z) - NODE_R);
   return g;
 }
 export function nearRoad(x, z) {
