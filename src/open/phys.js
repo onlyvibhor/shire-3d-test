@@ -83,7 +83,7 @@ export function collide(x, z, r, y, h = 1.7, knee = 0.5) {
   for (let pass = 0; pass < 3; pass++) {
     let moved = false;
     for (const b of at(walls, x, z) || []) {
-      if (!b.on || b.y1 < y + knee || b.y0 > y + h) continue;
+      if (!b.on || b.y1 < y + knee || b.y0 > y + h || (b.soft && knee < 0.3)) continue; // (a roof's railing: leapt over)
       const dx = x - b.x;
       const dz = z - b.z;
       let nx;
@@ -131,7 +131,7 @@ export function collide(x, z, r, y, h = 1.7, knee = 0.5) {
 // is this point inside something solid (for the camera)?
 export function inside(x, y, z) {
   for (const b of at(walls, x, z) || []) {
-    if (!b.on || y < b.y0 || y > b.y1) continue;
+    if (!b.on || b.soft || y < b.y0 || y > b.y1) continue;
     const dx = x - b.x;
     const dz = z - b.z;
     if (b.r !== undefined ? Math.hypot(dx, dz) < b.r + 0.2 : Math.abs(dx * b.c - dz * b.s) < b.hw + 0.25 && Math.abs(dx * b.s + dz * b.c) < b.hd + 0.25) return true;

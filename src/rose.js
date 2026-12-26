@@ -296,7 +296,7 @@ export function buildWheels(scene) {
 // In its own frame: x along the street, +z towards it, y up from the ground; w by d on the ground, about H
 // tall. `near` counts how much carving to give it (2 on the street, 0 deep in the skyline). Returns the
 // places on it a hoarding can go.
-export function roseBlock(B, frame, w, d, H, rand, { near = 2, skirt = 1.6, landmark = false, back = false, board = true, verdi = null, skin = null, signs = true } = {}) {
+export function roseBlock(B, frame, w, d, H, rand, { near = 2, skirt = 1.6, landmark = false, back = false, board = true, verdi = null, skin = null, signs = true, late = false } = {}) {
   const m = skin ? { ...roseMats(), ...skin } : roseMats();
   const boards = [];
   const metal = verdi ?? rand() < 0.2;
@@ -339,12 +339,18 @@ export function roseBlock(B, frame, w, d, H, rand, { near = 2, skirt = 1.6, land
   let cd = d;
   let cz = 0;
   let done = 0;
+  const tiers = [];
+  const stuff = []; // what stands on the roof: { x, z, w, d, h, r }
+  let rim = null;
   for (let t = 0; t < nt; t++) {
     const nf = t === nt - 1 ? Math.max(1, floors - done) : Math.max(1, Math.round(floors * share[t]));
     done += nf;
     const h = nf * FH;
     box(B, t && metal && t % 2 ? rose : wall, cw, h, cd, 0, y, cz, frame);
     box(B, m.pale, cw + 1.2, 0.18, cd + 1.2, 0, y + h - 0.1, cz, frame);
+    // (the top ones' domes come up past the roof: they wait to hear if a bridge comes in there)
+    const bays = [];
+    const bay = (high, k, u, a) => (late && t === nt - 1 && high ? bays.push([k, u, a]) : part(B, ...a, frame));
     const detail = near >= 2 ? y < 46 : near === 1 ? y < 30 || t === nt - 1 : false;
     // a corner turret or two, proud of the wall, under little domes
     if (near >= 1 || t === nt - 1) {
@@ -354,6 +360,7 @@ export function roseBlock(B, frame, w, d, H, rand, { near = 2, skirt = 1.6, land
         box(B, wall, 2.5, th, 2.5, sx * (cw / 2 - 0.8), y, cz + cd / 2 - 0.8, frame);
         box(B, m.pale, 3.1, 0.16, 3.1, sx * (cw / 2 - 0.8), y + th, cz + cd / 2 - 0.8, frame);
         part(B, 'cupola', sx * (cw / 2 - 0.8), y + th + 0.16, cz + cd / 2 - 0.8, 0, 1.2, frame);
+        if (t === nt - 1) stuff.push({ x: sx * (cw / 2 - 0.8), z: cz + cd / 2 - 0.8, w: 2.5, d: 2.5, h: 4.4 });
       }
     }
     // a hoarding across the front, where there's wall enough for one
@@ -377,32 +384,52 @@ export function roseBlock(B, frame, w, d, H, rand, { near = 2, skirt = 1.6, land
           for (let c = 0; c < cols; c++) {
             const x = (c - (cols - 1) / 2) * 3.1;
             if (mid && Math.abs(x) < 0.1) {
-              part(B, 'balcony', 0, y + f * FH + 0.4, z, yaw, 0.94, frame);
+              bay(f + 2 >= nf, side ? 1 : 0, 0, ['balcony', 0, y + f * FH + 0.4, z, yaw, 0.94]);
               continue;
             }
             if (mid && Math.abs(x) < 3.4 && cols > 3) continue;
             if (rand() < 0.3) continue;
-            if (f + 2 <= nf) part(B, 'bay2', x, y + f * FH + 0.75, z, yaw, 0.92, frame);
-            else part(B, 'bay1', x, y + f * FH + 0.55, z, yaw, 0.86, frame);
+            bay(f + 2 >= nf, side ? 1 : 0, x, f + 2 <= nf ? ['bay2', x, y + f * FH + 0.75, z, yaw, 0.92] : ['bay1', x, y + f * FH + 0.55, z, yaw, 0.86]);
           }
         }
       }
       // bays round the sides
-      if (near >= 2) for (const s of [-1, 1]) if (rand() < 0.6) part(B, 'bay2', (s * cw) / 2, y + 0.75, cz, (s * Math.PI) / 2, 0.92, frame);
+      if (near >= 2) for (const s of [-1, 1]) if (rand() < 0.6) {
+        bay(nf <= 2, s > 0 ? 2 : 3, 0, ['bay2', (s * cw) / 2, y + 0.75, cz, (s * Math.PI) / 2, 0.92]);
+      }
     }
     y += h;
     // the terrace: a parapet and planting
     const nw = t < nt - 1 ? cw * (0.74 + rand() * 0.12) : cw;
     const nd = t < nt - 1 ? cd * (0.74 + rand() * 0.1) : cd;
-    parapet(B, m, cw + 0.2, 0, y + 0.08, cz + cd / 2 + 0.05, 0, frame);
-    parapet(B, m, cw + 0.2, 0, y + 0.08, cz - cd / 2 - 0.05, 0, frame);
-    for (const s of [-1, 1]) parapet(B, m, cd, s * (cw / 2 + 0.05), y + 0.08, cz, Math.PI / 2, frame);
+    const plants = [];
     if (near || t >= nt - 2) {
       for (let x = -cw / 2 + 1.3; x < cw / 2 - 1; x += 2.05) {
         if (rand() < 0.42) continue;
-        part(B, rand() < 0.34 ? 'bougain' : 'planter', x, y + 0.98, cz + cd / 2 + 0.05, 0, 0.95 + rand() * 0.35, frame);
+        plants.push([rand() < 0.34 ? 'bougain' : 'planter', x, 0.95 + rand() * 0.35]);
       }
     }
+    tiers.push({ x: 0, z: cz, w: cw, d: cd, y });
+    // (round the roof it can wait, until it's known where the bridges come in: gaps along +z, -z, +x, -x)
+    const [W, D, Z, Y] = [cw, cd, cz, y + 0.08];
+    const edge = (gaps = [[], [], [], []], bare = null) => {
+      for (const [k, u, a] of bays) if (k !== bare && !gaps[k].some(([p, q]) => u > p - 1.25 && u < q + 1.25)) part(B, ...a, frame);
+      gaps.forEach((list, k) => {
+        const along = k < 2;
+        const L = along ? W + 0.2 : D;
+        const s = k % 2 ? -1 : 1;
+        let at = -L / 2;
+        for (const [a, b] of [...[...list].sort((p, q) => p[0] - q[0]), [L / 2, L / 2]]) {
+          const len = a - at;
+          const u = (at + a) / 2;
+          if (len > 0.15) along ? parapet(B, m, len, u, Y, Z + s * (D / 2 + 0.05), 0, frame) : parapet(B, m, len, s * (W / 2 + 0.05), Y, Z + u, Math.PI / 2, frame);
+          at = b;
+        }
+      });
+      for (const [name, x, k] of plants) if (!gaps[0].some(([a, b]) => x > a - 0.8 && x < b + 0.8)) part(B, name, x, Y + 0.9, Z + D / 2 + 0.05, 0, k, frame);
+    };
+    if (late && t === nt - 1) rim = edge;
+    else edge();
     if (t < nt - 1) {
       // (towers step back from the street, so the terraces look out over it)
       cz -= (cd - nd) / 2 - 0.5;
@@ -426,15 +453,19 @@ export function roseBlock(B, frame, w, d, H, rand, { near = 2, skirt = 1.6, land
     }
     boards.push({ x: 0, y: y + 1.9 + bh / 2, z: bz, yaw: 0, w: bw, h: bh, kind: 'roof' });
     part(B, 'cupola', -cw / 2 + 1.4, y, cz - cd / 2 + 1.4, 0, 1.1, frame);
+    stuff.push({ x: 0, z: bz - 1.2, w: bw, d: 3, h: bh + 2 }, { x: -cw / 2 + 1.4, z: cz - cd / 2 + 1.4, r: 1.2, h: 3 });
   } else if (roof < 0.3) {
     // a sun-wheel or an observatory dial on its mast
     const k = landmark ? 2.3 : 1 + rand() * 0.55;
     const mh = 2.6 + 3 * k;
     lattice(B, m, 1.1 + k * 0.3, mh - 1, 0, y, cz, frame);
+    stuff.push({ x: 0, z: cz, w: 1.3 + k * 0.3, d: 1.3 + k * 0.3, h: mh });
     box(B, m.copper, 1.3, 1.1, 1.3, 0, y + mh - 1, cz, frame);
     wheel(landmark || rand() < 0.62 ? 'sunwheel' : 'dial', 0, y + mh, cz + 1, 0, k, frame, rand() < 0.4 && !landmark ? -0.5 : -0.12);
   } else if (roof < 0.62 && cw > 6.4 && cd > 5) {
-    part(B, 'pavilion', 0, y, cz, 0, Math.min(1.25, (cw - 0.6) / 7.4, (cd - 0.4) / 5.2), frame);
+    const k = Math.min(1.25, (cw - 0.6) / 7.4, (cd - 0.4) / 5.2);
+    part(B, 'pavilion', 0, y, cz, 0, k, frame);
+    stuff.push({ x: 0, z: cz, k, hall: true });
   } else if (roof < 0.8) {
     // solar panels in a tilted row
     for (let i = -1; i <= 1; i++) {
@@ -443,13 +474,16 @@ export function roseBlock(B, frame, w, d, H, rand, { near = 2, skirt = 1.6, land
       g.translate(i * cw * 0.29, y + 1.5, cz);
       B.put(m.panel, g, frame);
       box(B, m.iron, 0.14, 1.4, 0.14, i * cw * 0.29, y, cz, frame);
+      stuff.push({ x: i * cw * 0.29, z: cz, w: cw * 0.26, d: 1.9, h: 1.9 });
     }
     part(B, 'cupola', cw / 2 - 1.6, y, cz - cd / 2 + 1.5, 0, 1.1, frame);
+    stuff.push({ x: cw / 2 - 1.6, z: cz - cd / 2 + 1.5, r: 1.2, h: 3 });
   } else {
     // a garden
     box(B, m.lawn, cw - 0.8, 0.25, cd - 0.8, 0, y, cz, frame);
-    for (const [x, z] of [[-0.25, -0.1], [0.27, 0.12]]) part(B, 'tree', x * cw, y + 0.2, cz + z * cd, rand() * TAU, 0.6 + rand() * 0.2, frame);
+    for (const [x, z] of [[-0.25, -0.1], [0.27, 0.12]]) part(B, 'tree', x * cw, y + 0.2, cz + z * cd, rand() * TAU, 0.6 + rand() * 0.2, frame), stuff.push({ x: x * cw, z: cz + z * cd, r: 0.35, h: 3 });
     part(B, 'cupola', 0, y + 0.2, cz - cd * 0.22, 0, 1, frame);
+    stuff.push({ x: 0, z: cz - cd * 0.22, r: 1.1, h: 3 }, { x: 0, z: cz, w: cw - 0.8, d: cd - 0.8, lawn: 0.25 });
   }
   // ---------- the pipes: up from the street, along under an eave, up again and in over a terrace
   const np = near ? 1 + Math.floor(rand() * 2) + (metal ? 1 : 0) : rand() < 0.5 ? 1 : 0;
@@ -464,14 +498,16 @@ export function roseBlock(B, frame, w, d, H, rand, { near = 2, skirt = 1.6, land
     const zo = d / 2 + 0.95;
     const y1 = SHOP + 1.4 + rand() * Math.max(0.5, h1 - 4);
     const top = SHOP + 0.36 + h1;
-    if (rand() < 0.6) pipe(B, m, mat, [[x0, 0.3, zo], [x0, SHOP + 1.1, zo], [x0, SHOP + 1.1 + 0.01, z], [x0, y1 + 1.2, z], [x1, y1 + 1.2, z], [x1, top + 1.7, z], [x1, top + 1.7, d / 2 - 1.6]].filter((p, k) => k !== 2), r, frame);
+    const over = nt === 1 && i < 9;
+    if (rand() < 0.6) over && stuff.push({ x: x1, z: d / 2 - 0.8, w: r * 2 + 0.3, d: 1.9, h: 1.9 }), pipe(B, m, mat, [[x0, 0.3, zo], [x0, SHOP + 1.1, zo], [x0, SHOP + 1.1 + 0.01, z], [x0, y1 + 1.2, z], [x1, y1 + 1.2, z], [x1, top + 1.7, z], [x1, top + 1.7, d / 2 - 1.6]].filter((p, k) => k !== 2), r, frame);
     else {
       // along the side wall
       const sx = s * (w / 2 + r + 0.12);
+      if (over) stuff.push({ x: s * (w / 2 - 0.8), z: -d * 0.2, w: 1.9, d: r * 2 + 0.3, h: 1.9 });
       pipe(B, m, mat, [[sx, 0.3, d * 0.2], [sx, y1, d * 0.2], [sx, y1, -d * 0.2], [sx, top + 1.6, -d * 0.2], [s * (w / 2 - 1.6), top + 1.6, -d * 0.2]], r, frame);
     }
   }
-  return { top: y, front: boards.some((b) => b.kind === 'wall'), boards: boards.map((b) => world(b, frame)) };
+  return { top: y, tiers, stuff, rim, front: boards.some((b) => b.kind === 'wall'), boards: boards.map((b) => world(b, frame)) };
 }
 function world(b, frame) {
   const p = new THREE.Vector3(b.x, b.y, b.z).applyMatrix4(frame);

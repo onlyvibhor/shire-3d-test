@@ -272,7 +272,8 @@ export function createGame({ C, ui, map, world, camera, renderer, scene, fx, own
     let car = r.cars?.includes(driver.S.on ? driver.car.spec.id : save.car) ? (driver.S.on ? driver.car.spec.id : save.car) : r.cars?.[0];
     const mine = r.duel ? save.duels[id] : save.races[id];
     // on the road: against others, or against the clock
-    const road = r.kind === 'drive' && !r.duel;
+    const road = r.kind !== 'score' && !r.duel;
+    const foot = r.kind === 'foot';
     const versus = () => road && save.versus !== false;
     const cup = save.cups?.[id];
     const draw = () => {
@@ -281,10 +282,10 @@ export function createGame({ C, ui, map, world, camera, renderer, scene, fx, own
         <header><svg viewBox="0 0 200 120" class="gr__map">${miniTrack(r)}</svg><div><h2>${r.duel ? `Race ${esc(r.name)}` : esc(r.name)}</h2><p>${esc(r.sub)}</p>
         <p class="gr__f">${r.kind === 'score' ? '60 seconds' : `${(r.dist / 1000).toFixed(r.dist < 1000 ? 2 : 1)} km`}${mine?.best !== undefined ? `, your best ${r.kind === 'score' ? num(mine.best) : clockTime(mine.best)}` : ''}</p></div></header>
         ${r.duel ? `<p class="gr__v">${emblem('flag', r.color)}<span><b>${esc(r.name)}</b> drives the ${esc(carName(r.car))}. ${mine?.won ? 'You\'ve beaten them once already.' : 'First to the last arch wins.'}</span></p>` : ''}
-        ${road ? `<div class="gr__w"><button data-mode="versus" class="${versus() ? 'is-on' : ''}"><b>Race five others</b><span>${cup?.place < 9 ? `Best finish ${nth(cup.place)}${cup.level >= 0 ? `, won on ${FIELDS[cup.level].name}` : ''}` : 'Start last, finish first'}</span></button><button data-mode="clock" class="${versus() ? '' : 'is-on'}"><b>Time trial</b><span>Alone with your ghost, for medals</span></button></div>` : ''}
-        ${versus() ? `<div class="gr__o"><ul>${races.lineup(r).map((q) => `<li><i style="background:${q.paint}"></i><b>${esc(q.name)}</b><span>${esc(short(q.car))}</span></li>`).join('')}</ul><div class="gr__l">${FIELDS.map((q) => `<button data-level="${q.id}" class="${q.id === (save.level ?? 1) ? 'is-on' : ''}">${q.name}</button>`).join('')}</div></div>` : ''}
+        ${road ? `<div class="gr__w"><button data-mode="versus" class="${versus() ? 'is-on' : ''}"><b>Race ${foot ? 'four' : 'five'} others</b><span>${cup?.place < 9 ? `Best finish ${nth(cup.place)}${cup.level >= 0 ? `, won on ${FIELDS[cup.level].name}` : ''}` : foot ? 'First to the last roof' : 'Start last, finish first'}</span></button><button data-mode="clock" class="${versus() ? '' : 'is-on'}"><b>Time trial</b><span>Alone with your ghost, for medals</span></button></div>` : ''}
+        ${versus() ? `<div class="gr__o"><ul>${races.lineup(r).slice(0, foot ? 4 : 5).map((q) => `<li><i style="background:${q.paint}"></i><b>${esc(q.name)}</b><span>${foot ? 'On foot' : esc(short(q.car))}</span></li>`).join('')}</ul><div class="gr__l">${FIELDS.map((q) => `<button data-level="${q.id}" class="${q.id === (save.level ?? 1) ? 'is-on' : ''}">${q.name}</button>`).join('')}</div></div>` : ''}
         <ul class="gr__m"${r.duel || versus() ? ' hidden' : ''}>${[2, 1, 0].map((m) => `<li class="${(mine?.medal ?? -1) >= m ? 'is-won' : ''}">${medalDot(m)}<span>${MEDALS[m]}</span><b>${goalText(r, r.goals[m])}</b></li>`).join('')}</ul>
-        ${r.cars ? `<div class="gr__c">${r.cars.map((q) => `<button data-car="${q}" class="${q === car ? 'is-on' : ''}">${esc(carName(q))}</button>`).join('')}</div><p class="gr__t">${esc(sp.trait)}</p>` : '<p class="gr__t">Sprint, jump, climb. Every roof has a way up.</p>'}
+        ${r.cars ? `<div class="gr__c">${r.cars.map((q) => `<button data-car="${q}" class="${q === car ? 'is-on' : ''}">${esc(carName(q))}</button>`).join('')}</div><p class="gr__t">${esc(sp.trait)}</p>` : '<p class="gr__t">Hold Shift to sprint: you leap the gaps and vault the walls on your own. E takes a rope.</p>'}
         <div class="gd__b"><button class="btn" data-start>Start <kbd>E</kbd></button><button class="btn btn--ghost" data-ok>Not now <kbd>Esc</kbd></button></div></div>`, {
         car: (q) => ((car = q), draw()),
         side: (d) => r.cars && ((car = r.cars[(r.cars.indexOf(car) + d + r.cars.length) % r.cars.length]), sfx('click'), draw()),
@@ -297,7 +298,7 @@ export function createGame({ C, ui, map, world, camera, renderer, scene, fx, own
     sfx('open');
   }
   function miniTrack(r) {
-    const pts = r.path ? r.path.filter((_, i) => i % 4 === 0 || i === r.path.length - 1) : r.gates ? [r.start, ...r.gates] : null;
+    const pts = r.path ? r.path.filter((_, i) => i % 4 === 0 || i === r.path.length - 1) : r.foot ? r.foot.p : r.gates ? [r.start, ...r.gates] : null;
     if (!pts) return '<circle cx="100" cy="60" r="38"/><path d="M100 38v24l15 9"/>';
     const xs = pts.map((p) => p.x);
     const zs = pts.map((p) => p.z);
@@ -365,13 +366,13 @@ export function createGame({ C, ui, map, world, camera, renderer, scene, fx, own
   function result(d) {
     const { r } = d;
     if (d.versus) {
-      const next = RACES.find((q) => q.kind === 'drive' && !(save.cups?.[q.id]?.place === 1)) || r;
+      const next = RACES.find((q) => q.kind === r.kind && !(save.cups?.[q.id]?.place === 1)) || r;
       const up = d.place === 1 && d.level < 2;
       return showCard(`<div class="gr gr--end" style="--c:${r.color}">
         <div class="gr__big" data-m="${3 - d.place}">${d.place < 4 ? medalDot(3 - d.place) : emblem('flag', r.color)}<div><h2>${d.place === 1 ? 'You won' : nth(d.place)}</h2><p>${esc(r.name)}, ${FIELDS[d.level].name.toLowerCase()} field</p></div></div>
-        <ol class="gr__t2">${d.table.map((q, k) => `<li class="${q.me ? 'is-me' : ''}"><em>${k + 1}</em><i style="background:${q.color || 'var(--c)'}"></i><b>${esc(q.name)}</b><span>${esc(short(q.car))}</span><u>${k ? `+${(q.t - d.table[0].t).toFixed(2)}` : clockTime(q.t)}</u></li>`).join('')}</ol>
+        <ol class="gr__t2">${d.table.map((q, k) => `<li class="${q.me ? 'is-me' : ''}"><em>${k + 1}</em><i style="background:${q.color || 'var(--c)'}"></i><b>${esc(q.name)}</b><span>${q.car ? esc(short(q.car)) : ''}</span><u>${k ? `+${(q.t - d.table[0].t).toFixed(2)}` : clockTime(q.t)}</u></li>`).join('')}</ol>
         ${d.better || d.lapRecord ? `<p class="gr__n">${d.better ? `Your fastest run here, ${clockTime(d.time)}` : `Your fastest lap here, ${clockTime(d.lap)}`}${d.medal > d.was ? `. That's ${MEDALS[d.medal]} on the clock too` : ''}</p>` : ''}
-        <div class="gd__b"><button class="btn" data-start>Race again <kbd>E</kbd></button>${up ? `<button class="btn btn--ghost" data-level="${d.level + 1}">Try ${FIELDS[d.level + 1].name}</button>` : next !== r ? `<button class="btn btn--ghost" data-race="${next.id}">Next: ${esc(next.name)}</button>` : ''}<button class="btn btn--ghost" data-ok>Drive on</button></div></div>`, {
+        <div class="gd__b"><button class="btn" data-start>Race again <kbd>E</kbd></button>${up ? `<button class="btn btn--ghost" data-level="${d.level + 1}">Try ${FIELDS[d.level + 1].name}</button>` : next !== r ? `<button class="btn btn--ghost" data-race="${next.id}">Next: ${esc(next.name)}</button>` : ''}<button class="btn btn--ghost" data-ok>${r.kind === 'foot' ? 'Carry on' : 'Drive on'}</button></div></div>`, {
         enter: () => (closeCard(), races.start(r.id, d.car, true)),
         level: (q) => ((save.level = q), keep(), closeCard(), races.start(r.id, d.car, true)),
       });
@@ -389,7 +390,7 @@ export function createGame({ C, ui, map, world, camera, renderer, scene, fx, own
         ${d.lapRecord && d.old !== undefined ? '<li class="is-new"><span>Fastest lap yet</span><b></b></li>' : ''}
         ${splits.map(([a, b]) => `<li><span>${a}</span><b>${b}</b></li>`).join('')}
       </ul>
-      <div class="gd__b"><button class="btn" data-start>Again <kbd>E</kbd></button><button class="btn btn--ghost" data-race="${next.id}">Next: ${esc(next.name)}</button><button class="btn btn--ghost" data-ok>Drive on</button></div></div>`, { enter: () => (closeCard(), races.start(r.id, d.car)) });
+      <div class="gd__b"><button class="btn" data-start>Again <kbd>E</kbd></button><button class="btn btn--ghost" data-race="${next.id}">Next: ${esc(next.name)}</button><button class="btn btn--ghost" data-ok>${r.kind === 'foot' ? 'Carry on' : 'Drive on'}</button></div></div>`, { enter: () => (closeCard(), races.start(r.id, d.car)) });
   }
   function drawRace() {
     const run = races.run;
@@ -436,7 +437,7 @@ export function createGame({ C, ui, map, world, camera, renderer, scene, fx, own
       const m = [2, 1, 0].find((k) => run.t <= r.goals[k]) ?? -1;
       gapEl.innerHTML = m < 0 ? '' : `${medalDot(m)} ${goalText(r, r.goals[m])}`;
     }
-    const total = score ? r.secs : r.path ? r.dist : r.gates.length * 100;
+    const total = score ? r.secs : r.dist;
     q[2].children[0].style.transform = `scaleX(${Math.min(1, (score ? run.t : run.s) / total)})`;
     q[2].children[1].style.left = '-9px';
     q[3].textContent = run.count > 0 ? '' : run.wrong > 1 ? 'Wrong way' : run.missed ? 'Missed a gate. Hold R to rewind, or Backspace for the last one.' : run.off > 0.5 ? `Back in a car: ${Math.ceil(10 - run.off)}` : '';
@@ -453,7 +454,7 @@ export function createGame({ C, ui, map, world, camera, renderer, scene, fx, own
     put(a.children[0], `${F.me.place}`);
     a.children[0].dataset.n = nth(F.me.place).slice(-2);
     put(a.children[1], clockTime(run.t));
-    put(a.children[2], r.laps ? `Lap ${Math.min(r.laps, run.lap + 1)} of ${r.laps}` : `${Math.max(0, (F.end - F.me.s) / 1000).toFixed(1)} km to go`);
+    put(a.children[2], r.laps ? `Lap ${Math.min(r.laps, run.lap + 1)} of ${r.laps}` : F.foot ? `${Math.max(0, Math.round((F.end - F.me.s) / 10) * 10)} m to go` : `${Math.max(0, (F.end - F.me.s) / 1000).toFixed(1)} km to go`);
     const total = F.end;
     bar.children[0].style.transform = `scaleX(${Math.max(0, Math.min(1, F.me.s / total))})`;
     F.cars.forEach((R, k) => {
@@ -466,7 +467,7 @@ export function createGame({ C, ui, map, world, camera, renderer, scene, fx, own
     // one thing at a time, and only when it's news
     const m = run.moved;
     let word = '';
-    if (run.count > 0) word = run.count < 3 ? 'Hit the throttle on Go for a perfect start' : '';
+    if (run.count > 0) word = F.foot ? '' : run.count < 3 ? 'Hit the throttle on Go for a perfect start' : '';
     else if (run.t < 2 && run.start) word = run.start === 'perfect' ? 'Perfect start' : 'Too early, wheels spinning';
     else if (m && run.t - m.t < 1.6) word = m.up ? `Up to ${nth(F.me.place)}` : `Down to ${nth(F.me.place)}`;
     else if (F.me.draft > 0.35) word = 'Slipstream';
@@ -481,7 +482,7 @@ export function createGame({ C, ui, map, world, camera, renderer, scene, fx, own
       if (!e) return;
       e.style.transform = `translateY(${k * 31}px)`;
       put(e.children[0], `${k + 1}`);
-      const d = (F.me.s - R.s) / Math.max(10, R.s > F.me.s ? Math.abs(driver.S.v) : R.D.u);
+      const d = (F.me.s - R.s) / Math.max(F.foot ? 5 : 10, R.s > F.me.s ? Math.abs(F.foot ? state.speed : driver.S.v) : R.D.u);
       put(e.children[3], R.me ? '' : R.home ? 'Home' : `${d > 0 ? '+' : '−'}${Math.min(99, Math.abs(d)).toFixed(1)}`);
     });
   }
@@ -743,8 +744,18 @@ export function createGame({ C, ui, map, world, camera, renderer, scene, fx, own
   let wayAt = -9;
   function drawWay(t) {
     const run = races.run;
-    const on = driver.S.on && !state.indoor;
-    if (run?.r.path) {
+    const on = (driver.S.on || !!run?.r.foot) && !state.indoor;
+    if (run?.r.foot) {
+      const { p } = run.r.foot;
+      way = [];
+      for (let i = Math.max(0, run.k - 1); i < p.length - 1 && way.length < 90; i++) {
+        const l = p[i + 1].s - p[i].s;
+        for (let d = 0; d < l; d += 1.1) {
+          const u = d / l;
+          way.push([p[i].x + (p[i + 1].x - p[i].x) * u, p[i].z + (p[i + 1].z - p[i].z) * u, p[i].y + (p[i + 1].y - p[i].y) * u + (p[i].kind === 'jump' ? 4 * u * (1 - u) : 0)]);
+        }
+      }
+    } else if (run?.r.path) {
       const p = run.r.path;
       const n = p.length;
       way = [];
@@ -776,15 +787,17 @@ export function createGame({ C, ui, map, world, camera, renderer, scene, fx, own
       const hd = Math.atan2(x2 - x, z2 - z);
       // (a route follows the middle of the road; you drive on its left)
       const lane = run ? 0 : 3;
+      const foot = !!run?.r.foot;
       // tipped up to face you, just clear of the road
-      O.position.set(x + Math.cos(hd) * lane, y + 0.75, z - Math.sin(hd) * lane);
+      O.position.set(x + Math.cos(hd) * lane, y + (foot ? 0.42 : 0.75), z - Math.sin(hd) * lane);
       O.rotation.set(-0.3 - Math.atan2(y2 - y, Math.hypot(x2 - x, z2 - z)), hd, 0, 'YXZ');
       const fade = 1 - n / N;
-      O.scale.setScalar(0.75 + 0.25 * Math.max(0, Math.sin(t * 6 - n * 0.7)));
+      O.scale.setScalar((foot ? 0.42 : 1) * (0.75 + 0.25 * Math.max(0, Math.sin(t * 6 - n * 0.7))));
       O.updateMatrix();
       arrows.setMatrixAt(n, O.matrix);
       // on a race the line tells you when to brake, as well as where to go
-      if (run) {
+      if (foot) col.set(run.r.color);
+      else if (run) {
         const j = way[i][4];
         const T = run.r.T;
         const want = 9 / Math.max(0.01, T[Math.min(T.length - 1, j + 2)] - T[Math.max(0, j - 1)]);
@@ -865,7 +878,7 @@ export function createGame({ C, ui, map, world, camera, renderer, scene, fx, own
         <div class="gm-side"><i class="gm-bar"><u style="transform:scaleX(${n / c.tasks.length})"></u></i>${done ? '' : btn(`data-track="${c.id}"`, save.track === c.id ? 'On this one' : 'Play this', save.track === c.id)}${btn(`data-go="${c.at}"`, 'Go there')}</div></li>`;
     }).join('')}</ol>
     <h3 class="gm-h">Real briefs</h3><p class="gm-p">Carry one to every team it went through.</p><ul class="gm-br">${quest.briefs().map((b) => `<li style="--c:${b.color}"><div><h3>${esc(b.title)}</h3><p>${esc(b.client)}, ${esc(b.year)}. ${b.stops} stops${b.done ? '. Shipped' : ''}</p></div>${btn(b.active ? 'data-drop' : `data-brief="${b.id}"`, b.active ? 'Drop it' : b.done ? 'Run it again' : 'Take it')}</li>`).join('')}</ul>`],
-    races: ['Races', () => `${Object.values(save.races).filter((r) => r.medal >= 0).length}/${RACES.length}`, () => `<ul class="gm-ra">${RACES.map((r) => {
+    races: ['Races', () => `${RACES.filter((r) => save.races[r.id]?.medal >= 0).length}/${RACES.length}`, () => `<ul class="gm-ra">${RACES.map((r) => {
       const m = save.races[r.id];
       return `<li style="--c:${r.color}"><button data-race="${r.id}"><svg viewBox="0 0 200 120" class="gr__map">${miniTrack(r)}</svg><h3>${esc(r.name)}</h3><p>${esc(r.sub)}</p><footer>${[0, 1, 2].map((k) => `<i class="gm-medal${(m?.medal ?? -1) >= k ? '' : ' is-off'}" data-m="${k}"></i>`).join('')}${save.cups?.[r.id]?.place < 9 ? `<span class="gm-cup${save.cups[r.id].place === 1 ? ' is-first' : ''}">${nth(save.cups[r.id].place)}</span>` : ''}<b>${m?.best !== undefined ? (r.kind === 'score' ? num(m.best) : clockTime(m.best)) : 'Not run yet'}</b></footer></button></li>`;
     }).join('')}</ul><h3 class="gm-h">Rivals</h3><p class="gm-p">Finish a chapter and its rival comes looking for you. First to the last arch wins.</p><ul class="gm-ra">${DUELS.map((r) => {

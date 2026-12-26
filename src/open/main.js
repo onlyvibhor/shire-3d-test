@@ -97,6 +97,13 @@ const C = createCore(world, {
   toast, sfx: say, time: 0,
   pose: (p, s) => ((state.pose = p), (state.poseUntil = C.time + s)),
   play: (p) => startPlay(p),
+  stopPlay: ([x, y, z], h) => {
+    state.play = null;
+    state.pos.set(x, y, z);
+    state.heading = h;
+    state.vy = state.air = state.speed = 0;
+    state.peak = y;
+  },
   find: (id) => found(id),
   shove: (x, z) => ((state.vx = x * 11), (state.vz = z * 11), (state.vy = 4)),
   leap: () => ((state.vy = 7), (state.vz = 11), (state.vx = 0)),
@@ -368,6 +375,15 @@ function endPlay(done = false) {
   state.play = null;
   p.end?.();
   if (p.out) state.pos.set(p.out[0], state.pos.y, p.out[1]);
+  if (p.drop && p.t < p.dur) {
+    // let go halfway: you keep your speed, and fall
+    state.speed = Math.min(p.drop, 8.8);
+    state.vy = 1;
+    state.air = 0.13;
+    state.peak = state.pos.y;
+    return;
+  }
+  if (p.drop) state.speed = 6.5;
   if (done || p.out) state.pos.y = floorAt(state.pos.x, state.pos.z, state.pos.y + 3, 3);
   state.vy = 0;
   state.air = 0;
@@ -792,7 +808,8 @@ addEventListener('keydown', (e) => {
   if (e.repeat) return;
   if (state.mode === 'intro') return void ((k === 'enter' || k === ' ') && document.getElementById('btn-enter')?.click());
   if (state.scope && (k === 'e' || k === 'escape')) return void (state.scope = null);
-  if (state.play && k === 'e' && state.play.free) return endPlay(true);
+  if (state.play?.near && k === 'e') return void state.play.near()?.fn?.();
+  if (state.play && (k === 'e' || (k === ' ' && state.play.drop)) && state.play.free) return endPlay(true);
   if (game?.frozen) return;
   if (k === 'escape') {
     if (document.body.classList.contains('panel-open')) ui.hidePlace();
@@ -912,6 +929,8 @@ function jump() {
     if (l && l.h > 0.6 && (state.air < 0.12 || l.stand) && moves.start(l)) return;
   }
   if (state.air > 0.12 && !state.swim) return void (state.wantJump = C.time);
+  // off an edge with somewhere to land: as hard as that takes
+  if (!state.swim && !state.indoor && state.speed > 4 && gapLeap(3.2)) return;
   state.vy = state.swim ? 4 : 6.6;
   state.air = 0.13;
   state.peak = state.pos.y;
@@ -920,6 +939,24 @@ function jump() {
 
 // ---------- walking ----------
 const moves = createMoves(C, state, sfx);
+C.climb = (h, x, z) => {
+  putAt(x, z, null, state.pos.y);
+  state.heading = h;
+  const l = moves.look(h, 1.4);
+  if (l) moves.start(l);
+};
+// a leap across a gap, if there's an edge within `near` and something to land on beyond it
+function gapLeap(near) {
+  const l = moves.gap(state.heading, near);
+  if (!l) return false;
+  state.vy = l.vy;
+  state.leap = { v: l.v, h: l.h };
+  state.speed = l.v;
+  state.air = 0.13;
+  state.peak = state.pos.y;
+  sfx('jump');
+  return true;
+}
 function walk(dt) {
   let ix = 0;
   let iz = 0;
@@ -968,6 +1005,8 @@ function walk(dt) {
     state.skid = Math.max(0, state.skid - dt);
     target = state.skid ? 0 : target;
   }
+  if (state.leap && !airborne) state.leap = null;
+  if (state.leap && mag > 0.05) (target = state.speed = state.leap.v), (state.heading += Math.atan2(Math.sin(state.leap.h - state.heading), Math.cos(state.leap.h - state.heading)) * Math.min(1, dt * 10));
   const pull = airborne ? (mag > 0.05 ? 4 : 1) : target > state.speed ? (state.speed < 4 ? 24 : 9) : state.skid ? 34 : mag > 0.05 ? 13 : 21;
   state.speed += Math.max(-pull * dt, Math.min(pull * dt, target - state.speed));
   let dx = Math.sin(state.heading) * state.speed * dt;
@@ -981,6 +1020,22 @@ function walk(dt) {
     } else if (state.speed > 6.2 && !state.skid) {
       const l = moves.scan(state.heading, 0.25 + state.speed * 0.07);
       if (moves.vaultable(l)) return void moves.start(l);
+      // at a sprint the edges take care of themselves
+      if (run && P.y - ground(P.x, P.z) > 3) gapLeap(0.35 + state.speed * 0.09);
+    }
+  }
+  // along a beam you keep to the middle of it
+  if (!airborne && floorAt.kind === 'stone' && floorAt.last?.beam && floorAt.last.on && Math.abs(floorAt.last.y) > -1) {
+    const b = floorAt.last.beam;
+    const off = (P.x - b.x) * b.c - (P.z - b.z) * b.s;
+    const along = Math.abs(Math.sin(state.heading) * b.s + Math.cos(state.heading) * b.c);
+    if (Math.abs(off) < 0.6 && along > 0.6 && mag > 0.05) {
+      const k = -off * Math.min(1, dt * 9);
+      dx += b.c * k;
+      dz -= b.s * k;
+      const side = dx * b.c - dz * b.s;
+      dx -= side * b.c * 0.8;
+      dz += side * b.s * 0.8;
     }
   }
   if (state.vx || state.vz) {
@@ -1107,6 +1162,16 @@ function walk(dt) {
       }
       P.y = g;
       state.vy = 0;
+      if (floorAt.kind === 'stone' && floorAt.last?.bounce && state.air > 0.2) {
+        // a string bed: up again
+        state.vy = floorAt.last.bounce;
+        state.air = 0.13;
+        state.peak = P.y;
+        state.rollAt = -9;
+        sfx('jump');
+        rumble(0.4);
+        return;
+      }
       state.air = 0;
       if (C.time - (state.wantJump ?? -9) < 0.14) (state.wantJump = -9), jump();
     }
@@ -1169,7 +1234,7 @@ function proximity(t) {
   }
   const P = state.pos;
   if (driver.S.on) near = Math.abs(driver.S.v) < 5 ? { kind: 'getout', verb: 'Get out of', label: driver.car.spec.short } : null;
-  else if (state.play) near = state.play.free ? { kind: 'call', verb: 'Get off', label: 'early', fn: () => endPlay(true) } : null;
+  else if (state.play) near = state.play.near ? state.play.near() : state.play.free ? { kind: 'call', verb: state.play.drop ? 'Let' : 'Get off', label: state.play.drop ? 'go' : 'early', fn: () => endPlay(true) } : null;
   else if (state.scope?.photo) near = null;
   else if (state.scope) near = { kind: 'call', verb: 'Step back from', label: 'the telescope', fn: () => (state.scope = null) };
   else if (state.seat) near = null;

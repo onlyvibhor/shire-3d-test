@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import { registerPose } from '../characters.js';
 import { collide, floorAt, wallsNear, inside } from './phys.js';
+import { ground } from './plan.js';
 
 const ease = (u) => u * u * (3 - 2 * u);
 const lerp = (a, b, k) => a + (b - a) * k;
@@ -15,7 +16,7 @@ export function createMoves(C, state, sfx) {
   const from = new THREE.Vector3();
   const hit = new THREE.Vector3();
   const back = new THREE.Matrix4();
-  const M = { on: null, u: 0, scan, start, vaultable, leap, update, stop: () => (M.on = null), climbed: 0, look };
+  const M = { on: null, u: 0, scan, start, vaultable, leap, gap, update, stop: () => (M.on = null), climbed: 0, look };
 
   // what's straight ahead, within `reach` of the chest: how high, what's on top, and what's behind it
   function scan(h, reach = 0.6) {
@@ -24,7 +25,7 @@ export function createMoves(C, state, sfx) {
     let best = null;
     let bt = reach + 0.36;
     for (const b of wallsNear(P.x + dx * 0.5, P.z + dz * 0.5)) {
-      if (!b.on || b.y1 < P.y + 0.58 || b.y0 > P.y + 1.6 || b.r < 0.7) continue;
+      if (!b.on || b.soft || b.y1 < P.y + 0.58 || b.y0 > P.y + 1.6 || b.r < 0.7) continue;
       const ox = P.x - b.x;
       const oz = P.z - b.z;
       let t;
@@ -61,7 +62,7 @@ export function createMoves(C, state, sfx) {
     let top = best.b.y1;
     for (let k = 0; k < 4; k++) {
       let more = false;
-      for (const b of wallsNear(x, z)) if (b.on && b.r === undefined && b.y0 <= top + 0.3 && b.y1 > top + 0.05 && within(b, x - nx * 0.15, z - nz * 0.15)) (top = b.y1), (more = true);
+      for (const b of wallsNear(x, z)) if (b.on && !b.soft && b.r === undefined && b.y0 <= top + 0.3 && b.y1 > top + 0.05 && within(b, x - nx * 0.15, z - nz * 0.15)) (top = b.y1), (more = true);
       if (!more) break;
     }
     const s = { ...best, top, h: top - P.y, stand: null, over: null };
@@ -148,6 +149,42 @@ export function createMoves(C, state, sfx) {
     return o.faces.get(k);
   }
   const P0 = { x: 0, z: 0 };
+
+  // an edge just ahead, and a roof, a bridge or a ledge beyond it that a good jump would reach: the jump
+  // (up, and how fast) that lands well on it
+  function gap(h0, near) {
+    let best = null;
+    for (const a of [0, 0.16, -0.16, 0.32, -0.32]) {
+      const h = h0 + a;
+      const dx = Math.sin(h);
+      const dz = Math.cos(h);
+      let edge = -1;
+      for (let d = 0.2; d <= near; d += 0.2) if (floorAt(P.x + dx * d, P.z + dz * d, P.y + 0.3, 0.3) < P.y - 1.2) {
+        edge = d;
+        break;
+      }
+      if (edge < 0) continue;
+      for (let d = edge + 1; d < edge + 9.5; d += 0.3) {
+        const x = P.x + dx * d;
+        const z = P.z + dz * d;
+        const y = floorAt(x, z, P.y + 1.3, 0);
+        if (y < P.y - 7 || y < ground(x, z) + 2.5) continue;
+        // (room to come down on, not just a rail)
+        const x1 = x + dx * 0.75;
+        const z1 = z + dz * 0.75;
+        if (Math.abs(floorAt(x1, z1, y + 0.7, 0) - y) > 0.7 || collide(x1, z1, 0.3, y, 1.7, 0.2).hit) continue;
+        const vy = y > P.y + 0.4 ? 7.6 : 6.6;
+        const top = P.y + (vy * vy) / 36;
+        const t = vy / 18 + Math.sqrt((2 * Math.max(0.05, top - y)) / 25);
+        const v = (d + 0.75) / t;
+        if (v > 11.6) break;
+        const w = Math.abs(a) * 4 + v * 0.1;
+        if (!best || w < best.w) best = { w, vy, v: Math.max(5, v), h, x: x1, y, z: z1, d };
+        break;
+      }
+    }
+    return best;
+  }
 
   function leap() {
     const o = M.on;

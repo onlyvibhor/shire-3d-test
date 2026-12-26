@@ -2,7 +2,8 @@
 // havelis are open: walk in, take the stairs, come out on the roof.
 import * as THREE from 'three';
 import { DISTRICTS, inPoly, roadGap, nearRoad, riverDist, coastZ, ground, rng } from './plan.js';
-import { addBlock, addWall } from './phys.js';
+import { addBlock, addWall, addPost } from './phys.js';
+import { roofNode, solidStuff, buildRoofs } from './roofs.js';
 import { roseBlock, rosePart } from '../rose.js';
 import { matt, metal, stone, neon, glass, wallTile, tint, M, frameAt, text, sign } from './build.js';
 
@@ -18,6 +19,7 @@ export const skin = (key) => {
   return { roses: c.map((k) => tint(M.wall, k, 1.32)), shops: tint(M.shops, c[0], 1.3), verdi: tint(M.verdi, c[2], 1.3) };
 };
 
+const p = new THREE.Vector3();
 // ---------- the wiring: what turns a Jaipur house into a cyberpunk one ----------
 // w wide, d deep, h tall at the front face (+z); `names` go up in lights
 export function wire(B, F, w, d, h, r, names, { roof = true, dense = 1 } = {}) {
@@ -61,6 +63,12 @@ export function wire(B, F, w, d, h, r, names, { roof = true, dense = 1 } = {}) {
     B.box(metal('#3a3142'), 0.06, 0.55, 0.8, side * (w / 2 + 0.6), y + 0.1, z, F);
   }
   if (!roof) return c;
+  const solid = (r0, x, z, y0, y1) => {
+    p.set(x, h, z).applyMatrix4(F);
+    addPost(p.x, p.z, r0, p.y + y0, p.y + y1);
+  };
+  solid(0.95, -w * 0.28, -d * 0.2, 0, 2.1);
+  solid(0.12, w * 0.3, -d * 0.25, 0, 4);
   // up on top: tanks, dishes, masts, a halo or a hologram
   B.cyl(metal('#5f9f8c'), 0.9, 0.9, 1.5, -w * 0.28, h + 0.6, -d * 0.2, F, 12);
   B.cyl(metal('#4b3a55'), 0.08, 0.03, 4 + r() * 5, w * 0.3, h, -d * 0.25, F, 5);
@@ -71,6 +79,7 @@ export function wire(B, F, w, d, h, r, names, { roof = true, dense = 1 } = {}) {
     g.translate(w * 0.05, h + 1.9, -d * 0.28);
     B.put(matt('#fff1e2'), g, F);
     B.cyl(metal('#4b3a55'), 0.07, 0.07, 1.6, w * 0.05, h, -d * 0.28, F, 5);
+    solid(0.5, w * 0.05, -d * 0.28, 0, 2.4);
   }
   if (r() < 0.4) {
     const g = new THREE.TorusGeometry(Math.min(w, d) * 0.42, 0.09, 6, 40);
@@ -205,8 +214,21 @@ export function haveli(s, w, d, n, { key = 'plaza', pics = null, roof = null, na
   const H = n * rise;
   const e = 0.25;
   s.rail(-w / 2 - e, d / 2 + e, w / 2 + e, d / 2 + e, H, { light });
-  s.rail(-w / 2 - e, -d / 2 - e, w / 2 + e, -d / 2 - e, H, { light });
-  s.rail(-side * (w / 2 + e), -d / 2 - e, -side * (w / 2 + e), d / 2 + e, H, { light });
+  // (the back and the side away from the stairs wait for the bridges)
+  (s.C.openRoofs ||= []).push(roofNode({
+    x: s.x, z: s.z, yaw: s.yaw, w: w + 0.6, d: d + 0.6, y: s.y + H, key, sides: [1, side > 0 ? 3 : 2],
+    rim: (gaps) => {
+      for (const k of [1, side > 0 ? 3 : 2]) {
+        const L = (k === 1 ? w : d) / 2 + e;
+        let at = -L;
+        for (const [a, b] of [...gaps[k].sort((p, q) => p[0] - q[0]), [L, L]]) {
+          if (k === 1) s.rail(at, -d / 2 - e, a, -d / 2 - e, H, { light });
+          else s.rail(-side * (w / 2 + e), at, -side * (w / 2 + e), a, H, { light });
+          at = b;
+        }
+      }
+    },
+  }));
   const zt = -side * top;
   s.rail(side * (w / 2 + e), -d / 2 - e, side * (w / 2 + e), zt - 0.95, H, { light });
   s.rail(side * (w / 2 + e), zt + 0.95, side * (w / 2 + e), d / 2 + e, H, { light });
@@ -260,6 +282,7 @@ export function fillStreets(Ctx) {
   const { B } = Ctx;
   const made = [];
   const boards = [];
+  const roofs = [...(Ctx.openRoofs || [])];
   const r = rng(2026);
   for (const D of DISTRICTS) {
     const names = Ctx.names[D.key];
@@ -298,14 +321,21 @@ export function fillStreets(Ctx) {
         made.push({ x, z, yaw, w, d, H: tall, y, tower: true, key: D.key, t });
       } else {
         const H = Math.min(tall, 26);
-        const b = roseBlock(B, F, w, d, H, r, { near: 2, board: r() < 0.75, skin: sk, signs: false });
+        const b = roseBlock(B, F, w, d, H, r, { near: 2, board: r() < 0.75, skin: sk, signs: false, late: true });
         for (const q of b.boards) boards.push({ ...q, y0: y, key: D.key });
-        addBlock(x, z, w, d, yaw, y - 2, y + b.top);
+        // as solid as it looks, terrace by terrace
+        b.tiers.forEach((t, i) => addBlock(x + Math.sin(yaw) * t.z, z + Math.cos(yaw) * t.z, t.w, t.d, yaw, i ? y + b.tiers[i - 1].y - 0.1 : y - 2, y + t.y + 0.08));
+        const t = b.tiers.at(-1);
+        solidStuff(b, x, y, z, yaw);
         wire(B, F, w, d, Math.min(H, b.top), r, names);
-        made.push({ x, z, yaw, w, d, H: b.top, y, key: D.key });
+        const q = { x, z, yaw, w, d, H: b.top, y, key: D.key, front: b.front };
+        made.push(q);
+        roofs.push(roofNode({ x: x + Math.sin(yaw) * t.z, z: z + Math.cos(yaw) * t.z, yaw, w: t.w, d: t.d, y: y + t.y + 0.08, key: D.key, rim: b.rim, house: q }));
       }
     }
   }
+  const net = buildRoofs(Ctx, roofs);
+  const joined = new Set(net.links.map((l) => `${l.a.house?.x},${l.b.house?.x}`));
   // cables of light between neighbours, and glass bridges between the tall ones
   let bridges = 0;
   for (let i = 0; i < made.length; i++)
@@ -317,20 +347,21 @@ export function fillStreets(Ctx) {
       const h = Math.min(a.H, b.H);
       const gap = L - (Math.hypot(a.w, a.d) + Math.hypot(b.w, b.d)) * 0.36;
       if (gap < 3) continue;
+      const met = joined.has(`${a.x},${b.x}`) || joined.has(`${b.x},${a.x}`);
       const ux = (b.x - a.x) / L;
       const uz = (b.z - a.z) / L;
       const ra = Math.min(a.w, a.d) / 2 - 0.3;
       const rb = Math.min(b.w, b.d) / 2 - 0.3;
       if (h > 13 && bridges < 26 && L < 52 && r() < 0.4) {
         bridges++;
-        skyBridge(B, [a.x + ux * ra, 0, a.z + uz * ra], [b.x - ux * rb, 0, b.z - uz * rb], a.y + h * (0.55 + r() * 0.2), NEON[bridges % 5]);
+        if (!met) skyBridge(B, [a.x + ux * ra, 0, a.z + uz * ra], [b.x - ux * rb, 0, b.z - uz * rb], a.y + h * (0.55 + r() * 0.2), NEON[bridges % 5]);
       } else if (r() < 0.45) {
         const y = Math.max(a.y, b.y) + Math.max(9.6, h * 0.82);
         if (y > Math.max(a.y, b.y) + h - 0.5) continue;
         for (let k = 0; k < 2; k++) B.cable(k ? neon(NEON[(i + j) % 5]) : matt('#2b2230'), [a.x + ux * ra, y - k, a.z + uz * ra], [b.x - ux * rb, y - 1 - k, b.z - uz * rb], 1.4 + k, k ? 0.045 : 0.06);
       }
     }
-  return { made, boards };
+  return { made, boards, net };
 }
 
 // an enclosed glass bridge high between two buildings (to look at)

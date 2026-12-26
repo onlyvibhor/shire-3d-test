@@ -8,6 +8,7 @@ import { floorAt, collide } from './phys.js';
 import { CARS, MOTO } from '../carspecs.js';
 import { rideModel } from '../ridemodels.js';
 import { createField, LEVELS } from './field.js';
+import { createRunners, footLine } from './runners.js';
 export { LEVELS };
 
 export const RACES = [
@@ -19,7 +20,9 @@ export const RACES = [
   { id: 'neon', name: 'Neon sprint', sub: 'Art to AI to the dunes', kind: 'drive', nodes: ['art', 'ai', 'dunes'], color: '#a56bff', cars: ['roadster', 'hyper', 'volt', 'drift', 'moto'] },
   { id: 'drift', name: 'Sixty seconds sideways', sub: 'Every slide scores. Chain them.', kind: 'score', secs: 60, at: ['cb', 'cp'], goals: [1000, 2500, 5000], color: '#ff7a3c', cars: ['drift', 'roadster', 'hyper'] },
   { id: 'stunt', name: 'Stunt minute', sub: 'Air time, near misses and anything that falls over', kind: 'score', secs: 60, spot: [664, -262, 2.6], goals: [300, 900, 1800], color: '#ffd34d', cars: ['moto', 'dune', 'drift'] },
-  { id: 'roofs', name: 'Rooftop run', sub: 'On foot, roof to roof', kind: 'foot', node: 'plaza', color: '#ff7eb0' },
+  { id: 'tops', name: 'Rooftop run', sub: 'Over the plaza by bridge, leap and rope', kind: 'foot', node: 'plaza', color: '#ff7eb0' },
+  { id: 'tops-grofers', name: 'Bazaar rooftops', sub: 'The close-packed roofs of the Grofers years', kind: 'foot', node: 'grofers', color: '#ff9f3c' },
+  { id: 'tops-art', name: 'Art quarter rooftops', sub: 'The long way over the art quarter', kind: 'foot', node: 'art', color: '#ff6f61' },
 ];
 // a rival for every part of town, once you've played its chapter: `pace` is how close to a clean run they get
 const ALL_CARS = ['roadster', 'volt', 'drift', 'dune', 'hyper', 'moto'];
@@ -113,7 +116,7 @@ export function createRaces(C, { world, state, driver, getIn, getOut, putAt, fad
   world.add(spotMark);
 
   // ---------- where each one starts ----------
-  const roofs = findRoofs(C, NODES.plaza);
+  C0 = C;
   const ALL = [...RACES, ...DUELS];
   const open = (r) => !r.duel || G.save.chapters.includes(r.chapter);
   for (const r of ALL) {
@@ -145,14 +148,15 @@ export function createRaces(C, { world, state, driver, getIn, getOut, putAt, fad
         r.start = L[4];
       } else r.start = { x: r.spot[0], z: r.spot[1], y: floorAt(r.spot[0], r.spot[1], 60, 0), h: r.spot[2] };
     } else {
-      r.gates = roofs.slice(1);
-      const [a, b] = roofs;
-      r.start = { ...a, h: Math.atan2(b.x - a.x, b.z - a.z) };
-      let par = 0;
-      roofs.forEach((q, i) => i && (par += Math.hypot(q.x - roofs[i - 1].x, q.z - roofs[i - 1].z) / 6.2 + q.top / 4.2 + 3.2));
-      r.par = par;
-      r.goals = [1.7, 1.3, 1.0].map((k) => Math.round(par * k));
-      r.dist = roofs.reduce((s, q, i) => s + (i ? Math.hypot(q.x - roofs[i - 1].x, q.z - roofs[i - 1].z) : 0), 0);
+      // the best line over the roofs of this quarter: a gate on every one
+      const way = C.net.route(r.node, NODES[r.node], 17);
+      r.foot = footLine(way.pts);
+      r.gates = r.foot.p.filter((q) => q.kind === 'gate');
+      r.gates[r.gates.length - 1] = r.foot.p.at(-1);
+      r.start = { ...r.foot.p[0], node: way.from };
+      r.par = r.foot.time;
+      r.goals = [1.9, 1.4, 1.14].map((k) => Math.round(r.par * k));
+      r.dist = r.foot.len;
     }
     // the sign you walk or drive up to: on the pavement by the start
     if (r.kind === 'drive' || r.at) {
@@ -161,9 +165,13 @@ export function createRaces(C, { world, state, driver, getIn, getOut, putAt, fad
       r.sign = { x: p.x + Math.cos(p.h) * o, z: p.z - Math.sin(p.h) * o, y: p.y };
     } else if (r.kind === 'score') r.sign = { x: r.start.x, z: r.start.z, y: r.start.y };
     else {
-      const a = NODES[r.node];
-      r.sign = { x: a[0] + 6, z: a[1] + 26, y: 0 };
-      r.sign.y = floorAt(r.sign.x, r.sign.z, 20, 0);
+      // (by the stairs or the ladder nearest the start)
+      const a = C.net.stairs.reduce((m, q) => (Math.hypot(q.x - r.start.x, q.z - r.start.z) - (q.steps ? 25 : 0) < Math.hypot(m.x - r.start.x, m.z - r.start.z) - (m.steps ? 25 : 0) ? q : m));
+      r.sign = { x: a.x, z: a.z, y: 0 };
+      const out = Math.hypot(a.x - a.n.x, a.z - a.n.z);
+      r.sign.x += ((a.x - a.n.x) / out) * 3.4;
+      r.sign.z += ((a.z - a.n.z) / out) * 3.4;
+      r.sign.y = floorAt(r.sign.x, r.sign.z, C.ground(r.sign.x, r.sign.z) + 1.5, 0);
     }
   }
   const signs = ALL.map((r) => {
@@ -207,6 +215,19 @@ export function createRaces(C, { world, state, driver, getIn, getOut, putAt, fad
       S = [];
       for (let l = 0; l < (r.laps || 1); l++) r.path.forEach((p, i) => i % 2 || S.push([(r.T[i] + l * r.T.at(-1)) * k, p.x, p.y, p.z, p.h, p.s + l * r.len]));
     }
+    else if (r.foot) {
+      const k = r.goals[1] / r.par;
+      const L = r.foot;
+      S = L.T.map((t, i) => {
+        const s = i * 2;
+        const j = Math.max(0, L.p.findIndex((q) => q.s > s) - 1);
+        const a = L.p[j];
+        const b = L.p[j + 1] || a;
+        const u = (s - a.s) / (b.s - a.s || 1);
+        const up = a.kind === 'jump' ? 4 * u * (1 - u) * 1.2 : 0;
+        return [t * k, a.x + (b.x - a.x) * u, a.y + (b.y - a.y) * u + up, a.z + (b.z - a.z) * u, a.h, s];
+      });
+    }
     ghostMat.color.set(mine ? '#37e6ff' : '#ff5fb8');
     ghost = S && S.length > 3 ? { obj: o, S, mine: !!mine, k: 0, m: 0 } : null;
   }
@@ -244,6 +265,7 @@ export function createRaces(C, { world, state, driver, getIn, getOut, putAt, fad
   function gather(r) {
     // a rival on their own is as good as they were made; a field is as good as you asked for
     const who = r.duel ? [{ ...r, skill: 0.985 - (r.pace - 1.06) * 0.417 }] : lineup(r);
+    if (r.foot) return void (field = createRunners(C, { r, who: who.slice(0, 4), level: level(), state, sfx }));
     field = createField(C, { r, who, car: run.car, level: r.duel ? (r.pace > 1.26 ? 0 : r.pace > 1.13 ? 1 : 2) : level(), driver, state, sfx, fx });
   }
   // away on the word: how you left the line. pedal: 0..1, the throttle as you're holding it
@@ -331,7 +353,7 @@ export function createRaces(C, { world, state, driver, getIn, getOut, putAt, fad
       marks.length = 0;
       after?.clear();
       after = null;
-      run.versus = r.kind === 'drive' && (r.duel || versus);
+      run.versus = r.kind !== 'score' && (r.duel || versus);
       if (run.versus) gather(r);
       else ghostFor(r, run.car);
       show();
@@ -364,7 +386,7 @@ export function createRaces(C, { world, state, driver, getIn, getOut, putAt, fad
     if (field) {
       // home: the rest race on behind you
       field.me.home = run.t;
-      field.cars.forEach((R) => (R.at = R.home || run.t + Math.max(0.05, (field.end - R.s) / Math.max(14, R.D.u))));
+      field.cars.forEach((R) => (R.at = R.home || run.t + Math.max(0.05, (field.end - R.s) / Math.max(field.foot ? 6 : 14, R.D.u))));
       after = field;
       field = null;
     }
@@ -380,7 +402,7 @@ export function createRaces(C, { world, state, driver, getIn, getOut, putAt, fad
     }
     const res = { r, car: run.car, laps: run.laps, splits: run.splits, versus: run.versus };
     if (run.versus) {
-      res.table = [...after.cars.map((R) => ({ name: R.d.name, car: R.d.car, color: R.d.paint, t: R.at })), { name: 'You', car: run.car, t: run.t, me: true }].sort((a, b) => a.t - b.t);
+      res.table = [...after.cars.map((R) => ({ name: R.d.name, car: field?.foot || after.foot ? null : R.d.car, color: R.d.paint, t: R.at })), { name: 'You', car: r.foot ? null : run.car, t: run.t, me: true }].sort((a, b) => a.t - b.t);
       res.place = res.table.findIndex((q) => q.me) + 1;
       res.level = after.level.id;
       const cup = ((G.save.cups ||= {})[r.id] ||= { place: 9, level: -1 });
@@ -520,18 +542,29 @@ export function createRaces(C, { world, state, driver, getIn, getOut, putAt, fad
       const gs = next.s + Math.floor(run.i / r.gates.length) * r.len + (r.laps && run.i % r.gates.length === r.gates.length - 1 ? r.len : 0);
       run.missed = run.s > gs + 28;
     } else {
-      const next = gateAt(run.i);
-      const prev = run.i ? gateAt(run.i - 1) : r.start;
-      const L = Math.hypot(next.x - prev.x, next.z - prev.z);
-      run.s = run.i * 100 + 100 * Math.max(0, 1 - Math.hypot(next.x - P.x, next.z - P.z) / L);
+      // on foot: the nearest bit of the line, not far from where you were
+      const p = r.foot.p;
+      let bd = 1e9;
+      let bs = run.s;
+      for (let j = Math.max(0, run.k - 3); j < Math.min(p.length - 1, run.k + 9); j++) {
+        const a = p[j];
+        const b = p[j + 1];
+        const l = b.s - a.s || 1;
+        const u = Math.max(0, Math.min(1, ((P.x - a.x) * (b.x - a.x) + (P.z - a.z) * (b.z - a.z)) / (l * l)));
+        const d = Math.hypot(a.x + (b.x - a.x) * u - P.x, a.z + (b.z - a.z) * u - P.z) + Math.abs(a.y + (b.y - a.y) * u - P.y) * 0.5;
+        if (d < bd) (bd = d), (bs = a.s + l * u), (run.kn = j);
+      }
+      // (never past a gate you haven't been through)
+      if (bd < 12) (run.k = run.kn), (run.s = Math.min(bs, gateAt(run.i).s));
+      if (field) field.me.s = run.s;
     }
     if (field) {
       const o = field.order;
       const k = field.me.place - 1;
-      const secs = (q) => (q.s - field.me.s) / Math.max(9, field.me.s > q.s ? q.D.u : Math.abs(driver.S.v));
+      const secs = (q) => (q.s - field.me.s) / Math.max(field.foot ? 5 : 9, field.me.s > q.s ? q.D.u : Math.abs(field.foot ? state.speed : driver.S.v));
       run.front = o[k - 1];
       run.back = o[k + 1];
-      run.gapFront = run.front ? Math.max(0, run.front.home ? run.t - run.front.home + (field.end - field.me.s) / Math.max(12, driver.S.v) : secs(run.front)) : 0;
+      run.gapFront = run.front ? Math.max(0, run.front.home ? run.t - run.front.home + (field.end - field.me.s) / (field.foot ? 7 : Math.max(12, driver.S.v)) : secs(run.front)) : 0;
       run.gapBack = run.back ? Math.max(0, -secs(run.back)) : 0;
       if (r.duel) run.gap = run.front ? -run.gapFront : run.gapBack;
       if (run.place && run.place !== field.me.place && run.t > 1) (run.moved = { up: field.me.place < run.place, t: run.t });
@@ -584,7 +617,8 @@ export function createRaces(C, { world, state, driver, getIn, getOut, putAt, fad
       if (!run || run.r.kind === 'score') return false;
       const p = run.i ? gateAt(run.i - 1) : run.r.start;
       lineUp();
-      if (field) field.me.i = Math.round(p.s / field.T.gap) + run.lap * field.T.n;
+      if (field && !field.foot) field.me.i = Math.round(p.s / field.T.gap) + run.lap * field.T.n;
+      if (run.r.foot) run.k = Math.max(0, run.r.foot.p.indexOf(p));
       if (run.r.path) run.k = Math.max(0, run.r.path.indexOf(p)) + run.lap * run.r.path.length;
       return true;
     },
@@ -627,17 +661,3 @@ export function roofOf(q) {
   return null;
 }
 let C0 = null;
-function findRoofs(C, [cx, cz]) {
-  C0 = C;
-  const all = C.claims.filter((q) => q.house && Math.hypot(q.x - cx, q.z - cz) < 125).map(roofOf).filter((r) => r && r.top < 17);
-  // the first by the square, then each time the next one a short run away
-  const out = [];
-  let at = { x: cx, z: cz + 40 };
-  while (out.length < 6) {
-    const next = all.filter((r) => !out.includes(r)).map((r) => ({ r, d: Math.hypot(r.x - at.x, r.z - at.z) })).filter((q) => !out.length || q.d > 18).sort((a, b) => a.d - b.d)[0];
-    if (!next || (out.length && next.d > 80)) break;
-    out.push(next.r);
-    at = next.r;
-  }
-  return out;
-}

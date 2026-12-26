@@ -110,7 +110,7 @@ export const BADGES = [
   { id: 'scholar', name: 'Knows the work', icon: 'stack', color: '#a56bff', text: 'Study 30 projects', n: 30, of: (s) => s.work.length },
   { id: 'spotter', name: 'Hoarding spotter', icon: 'eye', color: '#22d3e0', text: 'Pass 40 different hoardings', n: 40, of: (s) => s.spotted.length },
   { id: 'roofs', name: 'Eagle of Amer', icon: 'eagle', color: '#ffd34d', text: 'Sync every viewpoint', n: 9, of: (s) => s.synced.length },
-  { id: 'racer', name: 'Street racer', icon: 'flag', color: '#ff4f9e', text: 'Win a medal in every race', n: 9, of: (s) => Object.values(s.races).filter((r) => r.medal >= 0).length },
+  { id: 'racer', name: 'Street racer', icon: 'flag', color: '#ff4f9e', text: 'Win a medal in every race', n: 11, of: (s) => Object.values(s.races).filter((r) => r.medal >= 0).length },
   { id: 'gold', name: 'Rose gold', icon: 'medal', color: '#ffcf4a', text: 'Win five golds', n: 5, of: (s) => Object.values(s.races).filter((r) => r.medal === 2).length },
   { id: 'style', name: 'Sideways', icon: 'drift', color: '#ff7a3c', text: 'Bank 1,000 points in one go', n: 1000, of: (s) => s.bank },
   { id: 'rivals', name: 'Unbeaten', icon: 'crown', color: '#ff4f9e', text: 'Beat every rival', n: 9, of: (s) => Object.values(s.duels).filter((d) => d.won).length },

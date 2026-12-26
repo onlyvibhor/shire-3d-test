@@ -1,0 +1,749 @@
+// The city above the city: roofs joined by bridges, rope walks, beams, springboards to leap from and ropes
+// to slide down, with a paved way across each roof, things to vault and bounce on, and stairs and ladders up
+// from the street. Planned from what's really there: every way is only built where a body can get through.
+import * as THREE from 'three';
+import { ground, roadGap, rng } from './plan.js';
+import { addFloor, addWall, addPost, addBlock, floorAt, collide } from './phys.js';
+import { Site } from './site.js';
+import { matt, metal, stone, neon, text, sign } from './build.js';
+import { createRopeway } from './ropeway.js';
+
+const NEON = ['#ff4f9e', '#22e0ee', '#ffb02e', '#a56bff', '#4dffb0'];
+const CLOTH = ['#ff7eb0', '#ffd34d', '#4fc4c0', '#ff8a4c', '#c98bff', '#ffffff'];
+const CELL = 0.5;
+const WIDE = 2.1; // a bridge
+const N = [[0, 1], [0, -1], [1, 0], [-1, 0]]; // the four sides of a roof: +z, -z, +x, -x
+const YAW = [0, Math.PI, Math.PI / 2, -Math.PI / 2];
+
+// a roof: its middle, size and height; `rim(gaps)` puts up the railing once the gaps in it are known
+export function roofNode({ x, z, yaw, w, d, y, key, rim, sides = [0, 1, 2, 3], house = null }) {
+  const c = Math.cos(yaw);
+  const s = Math.sin(yaw);
+  return {
+    x, z, yaw, w, d, y, key, rim, sides, house, c, s, gaps: [[], [], [], []], links: [], ports: [],
+    at: (lx, lz) => [x + c * lx + s * lz, z - s * lx + c * lz],
+    to: (px, pz) => [(px - x) * c - (pz - z) * s, (px - x) * s + (pz - z) * c],
+  };
+}
+
+// what stands on a house's roof, told to the physics
+export function solidStuff(b, x, y, z, yaw) {
+  const c = Math.cos(yaw);
+  const s = Math.sin(yaw);
+  const at = (lx, lz) => [x + c * lx + s * lz, z - s * lx + c * lz];
+  const Y = y + b.top;
+  for (const q of b.stuff) {
+    const [px, pz] = at(q.x, q.z);
+    if (q.lawn) addFloor(px, pz, q.w, q.d, yaw, Y + q.lawn);
+    else if (q.hall) {
+      addFloor(px, pz, 6.4 * q.k, 4.4 * q.k, yaw, Y + 0.35 * q.k);
+      for (const [cx, cz] of [...[-3, -1.8, -0.6, 0.6, 1.8, 3].flatMap((u) => [[u, 2], [u, -2]]), [3, 0.7], [3, -0.7], [-3, 0.7], [-3, -0.7]]) addPost(...at(q.x + cx * q.k, q.z + cz * q.k), 0.13 * q.k, Y, Y + 3.3 * q.k);
+    } else if (q.r) addPost(px, pz, q.r, Y, Y + q.h);
+    else addWall(px, pz, q.w, q.d, yaw, Y, Y + q.h);
+  }
+}
+
+export function buildRoofs(C, nodes) {
+  const { B } = C;
+  const r = rng(4711);
+  const wood = matt('#9a5b3a');
+  const wood2 = matt('#b97648');
+  const rope = matt('#e9c48f');
+  const iron = metal('#4b3a55');
+  const pale = stone('#ffd9c8');
+  const tile = [stone('#f7d9c4'), stone('#e39b84')];
+  const net = { nodes, links: [], bounces: [], stairs: [], routes: {} };
+
+  // ---------- each roof as squares you can stand on ----------
+  for (const n of nodes) {
+    n.nx = Math.max(1, Math.floor(n.w / CELL));
+    n.nz = Math.max(1, Math.floor(n.d / CELL));
+    n.free = new Uint8Array(n.nx * n.nz);
+    n.of = (i, j) => [-n.w / 2 + (i + 0.5) * (n.w / n.nx), -n.d / 2 + (j + 0.5) * (n.d / n.nz)];
+    n.cell = (lx, lz) => {
+      const i = Math.floor(((lx + n.w / 2) / n.w) * n.nx);
+      const j = Math.floor(((lz + n.d / 2) / n.d) * n.nz);
+      return i < 0 || j < 0 || i >= n.nx || j >= n.nz ? -1 : j * n.nx + i;
+    };
+    sweep(n);
+    // (the largest stretch that hangs together)
+    const seen = new Uint8Array(n.free.length);
+    let best = [];
+    for (let k = 0; k < n.free.length; k++) {
+      if (!n.free[k] || seen[k]) continue;
+      const list = [k];
+      seen[k] = 1;
+      for (let q = 0; q < list.length; q++) for (const m of around(n, list[q])) if (n.free[m] && !seen[m]) (seen[m] = 1), list.push(m);
+      if (list.length > best.length) best = list;
+    }
+    n.main = new Uint8Array(n.free.length);
+    for (const k of best) n.main[k] = 1;
+    // where a bridge could come in
+    for (const k of n.sides) {
+      const [ox, oz] = N[k];
+      const L = k < 2 ? n.w : n.d;
+      for (let u = -L / 2 + 1.7; u <= L / 2 - 1.7; u += 0.7) {
+        const ex = k < 2 ? u : (ox * n.w) / 2;
+        const ez = k < 2 ? (oz * n.d) / 2 : u;
+        const lx = ex - ox * 1.15;
+        const lz = ez - oz * 1.15;
+        const q = n.cell(lx, lz);
+        if (q < 0 || !n.main[q]) continue;
+        const [px, pz] = n.at(ex, ez);
+        const [ix, iz] = n.at(lx, lz);
+        if (collide(ix, iz, 0.75, n.y, 1.8, 0.5).hit) continue;
+        n.ports.push({ n, k, u, x: px, z: pz, ix, iz, q, nx: ox * n.c + oz * n.s, nz: -ox * n.s + oz * n.c });
+      }
+    }
+  }
+  function sweep(n) {
+    for (let j = 0; j < n.nz; j++) for (let i = 0; i < n.nx; i++) {
+      const [lx, lz] = n.of(i, j);
+      const [x, z] = n.at(lx, lz);
+      n.free[j * n.nx + i] = Math.abs(lx) < n.w / 2 - 0.55 && Math.abs(lz) < n.d / 2 - 0.55 && !collide(x, z, 0.42, n.y, 1.8, 0.5).hit ? 1 : 0;
+    }
+  }
+  function around(n, k) {
+    const i = k % n.nx;
+    const j = (k - i) / n.nx;
+    const l = [];
+    for (let a = -1; a < 2; a++) for (let b = -1; b < 2; b++) if ((a || b) && i + a >= 0 && i + a < n.nx && j + b >= 0 && j + b < n.nz) l.push((j + b) * n.nx + i + a);
+    return l;
+  }
+  const spot = (n, k) => n.at(...n.of(k % n.nx, Math.floor(k / n.nx)));
+  // the way over a roof from one square to any of some others, straightened
+  function way(n, from, goals) {
+    const dist = new Float32Array(n.free.length).fill(1e9);
+    const prev = new Int32Array(n.free.length).fill(-1);
+    const open = [from];
+    dist[from] = 0;
+    let end = -1;
+    while (open.length) {
+      let b = 0;
+      for (let i = 1; i < open.length; i++) if (dist[open[i]] < dist[open[b]]) b = i;
+      const k = open.splice(b, 1)[0];
+      if (goals.has(k)) {
+        end = k;
+        break;
+      }
+      for (const m of around(n, k)) {
+        if (!n.free[m] && !goals.has(m)) continue;
+        const d = dist[k] + (m % n.nx === k % n.nx || Math.floor(m / n.nx) === Math.floor(k / n.nx) ? 1 : 1.414) + (around(n, m).some((q) => !n.free[q]) ? 0.6 : 0);
+        if (d < dist[m] - 1e-4) {
+          if (dist[m] > 1e8) open.push(m);
+          dist[m] = d;
+          prev[m] = k;
+        }
+      }
+    }
+    if (end < 0) return null;
+    const cells = [];
+    for (let k = end; k >= 0; k = prev[k]) cells.unshift(k);
+    const out = [spot(n, cells[0])];
+    let a = 0;
+    while (a < cells.length - 1) {
+      let b = cells.length - 1;
+      while (b > a + 1 && !sees(n, cells[a], cells[b])) b--;
+      out.push(spot(n, cells[b]));
+      a = b;
+    }
+    return { cells, pts: out };
+  }
+  function sees(n, a, b) {
+    const [ax, az] = n.of(a % n.nx, Math.floor(a / n.nx));
+    const [bx, bz] = n.of(b % n.nx, Math.floor(b / n.nx));
+    const L = Math.hypot(bx - ax, bz - az);
+    for (let t = 0; t <= L; t += 0.2) {
+      const k = n.cell(ax + ((bx - ax) * t) / L, az + ((bz - az) * t) / L);
+      if (k < 0 || !n.free[k]) return false;
+    }
+    return true;
+  }
+
+  // ---------- which roofs to join, and how ----------
+  // nothing in the way of a body that goes from a to b (heights ya, yb), `wide` each side
+  function clear(a, b, ya, yb, wide, m0 = 0.9, m1 = 0.9, tall = 2.6) {
+    const L = Math.hypot(b.x - a.x, b.z - a.z);
+    for (let t = m0; t <= L - m1; t += 0.8) {
+      const x = a.x + ((b.x - a.x) * t) / L;
+      const z = a.z + ((b.z - a.z) * t) / L;
+      const y = ya + ((yb - ya) * t) / L;
+      if (floorAt(x, z, y + tall, 0) > y - 0.7) return false;
+      // (the two houses themselves don't count)
+      const e = Math.min(t, L - t);
+      if (collide(x, z, Math.min(wide, e * 0.8), y, tall, 0.1).hit) return false;
+    }
+    return true;
+  }
+  const kindOf = (L, dh) => {
+    const a = Math.abs(dh);
+    const k = r();
+    if (a <= 0.7) return L <= 6.6 && k < 0.42 ? 'jump' : L > 5 && L <= 11 && k < 0.3 ? 'beam' : L <= 12 ? 'bridge' : L <= 34 ? 'rope' : null;
+    if (a <= 4.6 && L >= a / 0.6 && L <= 30) return 'bridge';
+    if (a <= 4 && L <= 6.2) return 'jump';
+    if (L <= 78 && a / L > 0.05 && a / L < 0.55) return 'zip';
+    return null;
+  };
+  const cand = [];
+  for (let i = 0; i < nodes.length; i++) for (let j = i + 1; j < nodes.length; j++) {
+    const a = nodes[i];
+    const b = nodes[j];
+    if (Math.hypot(a.x - b.x, a.z - b.z) > 84 || !a.ports.length || !b.ports.length) continue;
+    const list = [];
+    for (const p of a.ports) for (const q of b.ports) {
+      const L = Math.hypot(q.x - p.x, q.z - p.z);
+      if (L < 1.5 || L > 78) continue;
+      const ux = (q.x - p.x) / L;
+      const uz = (q.z - p.z) / L;
+      const e = p.nx * ux + p.nz * uz;
+      const f = -(q.nx * ux + q.nz * uz);
+      if (e < 0.76 || f < 0.76) continue;
+      list.push({ p, q, L, e, f, cost: L + 5 * (2 - e - f) + 0.12 * (Math.abs(p.u) + Math.abs(q.u)) });
+    }
+    list.sort((u, v) => u.cost - v.cost);
+    if (list.length) cand.push({ a, b, list, dh: b.y - a.y });
+  }
+  const price = (c) => c.list[0].cost + Math.abs(c.dh) * 1.6 + (Math.abs(c.dh) > 4.6 || c.list[0].L > 34 ? 16 : 0);
+  cand.sort((u, v) => price(u) - price(v));
+  const boss = new Map(nodes.map((n) => [n, n]));
+  const top = (n) => (boss.get(n) === n ? n : (boss.set(n, top(boss.get(n))), boss.get(n)));
+  const hops = (a, b, most) => {
+    let ring = [a];
+    const seen = new Set(ring);
+    for (let h = 1; h <= most; h++) {
+      const next = [];
+      for (const n of ring) for (const l of n.links) {
+        const o = l.a === n ? l.b : l.a;
+        if (o === b) return h;
+        if (!seen.has(o)) seen.add(o), next.push(o);
+      }
+      ring = next;
+    }
+    return 99;
+  };
+  const cross = (p, q, l) => {
+    const o = (a, b, c) => (b.x - a.x) * (c.z - a.z) - (b.z - a.z) * (c.x - a.x);
+    return o(p, q, l.p) * o(p, q, l.q) < 0 && o(l.p, l.q, p) * o(l.p, l.q, q) < 0;
+  };
+  for (const c of cand) {
+    const joined = top(c.a) === top(c.b);
+    if (joined && (c.a.links.length > 2 || c.b.links.length > 2 || price(c) > 40 || hops(c.a, c.b, 3) < 4)) continue;
+    if (c.a.links.length > 4 || c.b.links.length > 4) continue;
+    let tries = 0;
+    for (const s of c.list) {
+      if (++tries > 14) break;
+      const kind = kindOf(s.L, c.dh);
+      if (!kind) continue;
+      const taken = (P) => P.n.links.some((l) => [l.p, l.q].some((o) => o.n === P.n && o.k === P.k && Math.abs(o.u - P.u) < 3.1));
+      if (taken(s.p) || taken(s.q) || net.links.some((l) => cross(s.p, s.q, l))) continue;
+      const zip = kind === 'zip';
+      if (!clear(s.p, s.q, c.a.y + (zip ? 0.7 : 0), c.b.y + (zip ? 0.6 : 0), zip ? 0.9 : 1.3, zip ? 0.5 : 0.9, zip ? 0.5 : 0.9, zip ? 2.6 : kind === 'bridge' ? 3.7 : 2.5)) continue;
+      // (from the higher one, where it only goes down)
+      const down = c.dh > 0;
+      const l = down ? { a: c.b, b: c.a, p: s.q, q: s.p } : { a: c.a, b: c.b, p: s.p, q: s.q };
+      Object.assign(l, { kind, L: s.L, e: Math.min(s.e, s.f), color: NEON[Math.floor(r() * 5)], ux: (l.q.x - l.p.x) / s.L, uz: (l.q.z - l.p.z) / s.L });
+      net.links.push(l);
+      c.a.links.push(l);
+      c.b.links.push(l);
+      boss.set(top(c.a), top(c.b));
+      for (const P of [l.p, l.q]) {
+        const half = (kind === 'bridge' || kind === 'rope' ? WIDE / 2 + 0.1 : 0.85) / l.e + 0.05;
+        P.n.gaps[P.k].push([P.u - half, P.u + half]);
+      }
+      break;
+    }
+  }
+
+  // ---------- up from the street: a flight of stairs, or a ladder ----------
+  const level = (x, z, y) => Math.abs(ground(x, z) - y) < 0.55 && floorAt(x, z, y + 2.2, 0) < y + 0.6 && !collide(x, z, 0.55, y, 3.4, 0.4).hit && roadGap(x, z, 8) > 1.4 && !C.claims.some((q) => !q.house && Math.hypot(q.x - x, q.z - z) < q.r + 0.4);
+  const housed = nodes.filter((n) => n.house && n.links.length).sort((a, b) => a.y - a.house.y - (b.y - b.house.y));
+  for (const n of housed) {
+    const h = n.house;
+    const H = n.y - h.y;
+    if (H > 17) continue;
+    const near = net.stairs.filter((q) => Math.hypot(q.x - n.x, q.z - n.z) < 62);
+    const steps = !near.some((q) => q.steps);
+    if (!steps && (near.some((q) => !q.steps && Math.hypot(q.x - n.x, q.z - n.z) < 34) || near.length > 4)) continue;
+    let done = false;
+    for (const k of steps ? [1, 2, 3, 1, 2, 3] : [1, 2, 3]) {
+      if (done) break;
+      const W = k < 2 ? h.w : h.d;
+      const D = k < 2 ? h.d : h.w;
+      const face = new Site(C, ...n.at((N[k][0] * h.w) / 2, (N[k][1] * h.d) / 2), n.yaw + YAW[k], h.y);
+      if (steps) {
+        const run = Math.min(7.6, W - 4.6);
+        const fl = Math.max(2, Math.round(H / 4.2));
+        if (run < 5.6 || H / fl / run > 0.8) continue;
+        let ok = true;
+        for (let x = -run / 2 - 2; x <= run / 2 + 2 && ok; x += 1.2) for (const z of [0.7, 2, 3.4, 4.9]) if (!level(...face.at(x, z), h.y)) ok = false;
+        const end = fl % 2 ? 1 : -1;
+        const u = end * (run / 2 + 0.95); // (in the face's own x)
+        const [rx, rz] = n.to(...face.at(u, -1.3));
+        const cell = n.cell(rx, rz);
+        if (!ok || cell < 0 || !n.main[cell]) continue;
+        const g = k < 2 ? rx : rz;
+        if (n.gaps[k].some(([a, b]) => g > a - 1.1 && g < b + 1.1)) continue;
+        const s = face.sub(0, 0, 1.25);
+        const at = s.climb(stone('#e6a594'), 0, 0, fl, { rise: H / fl, run, light: '#ff5fa8' });
+        // the last step across, onto the roof
+        s.slab(stone('#e6a594'), 1.9, 1.5, at, H, -0.7, 0.28);
+        s.rail(at - 0.95, -1.25, at - 0.95, 0, H, { light: '#ff5fa8' });
+        s.rail(at + 0.95, -1.25, at + 0.95, 0, H, { light: '#ff5fa8' });
+        n.gaps[k].push([g - 0.95, g + 0.95]);
+        const [ex, ez] = face.at(0, 3);
+        C.claims.push({ x: ex, z: ez, r: 3.6 }, ...[-1, 1].map((e) => ({ x: face.at(e * run * 0.5, 3)[0], z: face.at(e * run * 0.5, 3)[1], r: 3 })));
+        const t = text('ROOFTOPS ↑', { fg: '#8ff3ff', bg: '#1d1430' });
+        sign(B, t, 0.72, -run / 2 - 1.2, 2.5, 5.3, face.F, { max: 3.4 });
+        B.bar(iron, [-run / 2 - 1.2, 0, 5.25], [-run / 2 - 1.2, 2.2, 5.25], 0.06, face.F);
+        n.stair = { cell, k, foot: face.at(-run / 2 - 0.9, 1.25 + 0.85) };
+        net.stairs.push({ x: ex, z: ez, steps: true, n, top: face.at(u, 1.9) });
+        done = true;
+      } else {
+        for (const u of [0.28, -0.28]) {
+          const x = u * W;
+          const [px, pz] = face.at(x, 1);
+          if (!level(px, pz, h.y) || !level(...face.at(x, 2.2), h.y)) continue;
+          const lift = 0.42;
+          for (const e of [-0.32, 0.32]) B.bar(metal('#d8a54a'), [x + e, 0, lift], [x + e, H + 0.1, lift], 0.045, face.F);
+          for (let y = 0.4; y < H; y += 0.45) B.bar(metal('#d8a54a'), [x - 0.32, y, lift], [x + 0.32, y, lift], 0.028, face.F, 4);
+          B.box(neon('#22e0ee'), 0.06, H, 0.05, x - 0.42, 0, lift, face.F);
+          for (let y = 3; y < H; y += 3.5) for (const e of [-0.32, 0.32]) B.bar(iron, [x + e, y, 0], [x + e, y, lift], 0.03, face.F, 4);
+          sign(B, text('↑', { fg: '#8ff3ff', bg: '#1d1430' }), 0.6, x + 0.85, 2.1, 0.45, face.F);
+          const a = face.act(x, 0, 0.95, { kind: 'call', verb: 'Climb', label: 'to the roofs', r: 1.5, fn: () => C.climb?.(Math.atan2(-Math.sin(face.yaw), -Math.cos(face.yaw)), px, pz) });
+          C.claims.push({ x: px, z: pz, r: 1.6 });
+          net.stairs.push({ x: px, z: pz, n, act: a });
+          done = true;
+          break;
+        }
+      }
+    }
+  }
+
+  net.ropeway = createRopeway(C, net);
+
+  // ---------- the railings, with their gaps, and what they mean to your feet ----------
+  for (const n of nodes) {
+    n.rim?.(n.gaps, net.ropeway?.stops.find((s) => s.n === n)?.k);
+    if (!n.house) continue;
+    for (let k = 0; k < 4; k++) {
+      const L = (k < 2 ? n.w : n.d) + 0.2;
+      let at = -L / 2;
+      for (const [a, b] of [...n.gaps[k].sort((p, q) => p[0] - q[0]), [L / 2, L / 2]]) {
+        if (a - at > 0.2) {
+          const u = (at + a) / 2;
+          const [x, z] = n.at(k < 2 ? u : N[k][0] * (n.w / 2 + 0.05), k < 2 ? N[k][1] * (n.d / 2 + 0.05) : u);
+          addWall(x, z, a - at, 0.3, n.yaw + (k < 2 ? 0 : Math.PI / 2), n.y - 0.1, n.y + 1.12).soft = true;
+        }
+        at = Math.max(at, b);
+      }
+      // (posts with a light either side of each way through)
+      for (const g of n.gaps[k]) for (const u of g) {
+        const x = k < 2 ? u : N[k][0] * (n.w / 2 + 0.05);
+        const z = k < 2 ? N[k][1] * (n.d / 2 + 0.05) : u;
+        const F = frame(n);
+        B.box(pale, 0.36, 1.35, 0.36, x, 0, z, F);
+        B.box(neon('#ffb45e'), 0.22, 0.2, 0.22, x, 1.35, z, F);
+      }
+    }
+  }
+  function frame(n) {
+    return (n.F ||= new THREE.Matrix4().makeRotationY(n.yaw).setPosition(n.x, n.y, n.z));
+  }
+
+  // ---------- the ways across ----------
+  for (const l of net.links) {
+    const { a, b, p, q, L, color } = l;
+    const yaw = Math.atan2(l.ux, l.uz);
+    const s = new Site(C, (p.x + q.x) / 2, (p.z + q.z) / 2, yaw, 0);
+    const lap = 0.4 + (WIDE / 2) * Math.sqrt(1 / (l.e * l.e) - 1);
+    const dh = b.y - a.y;
+    if (l.kind === 'bridge') bridge(s, l, L, a.y + 0.04, b.y + 0.04, dh, lap, color);
+    else if (l.kind === 'rope') ropeWalk(s, l, L, a.y + 0.04, b.y + 0.04, lap, color);
+    else if (l.kind === 'beam') {
+      const W = 0.62;
+      const LL = L + 0.9;
+      const g = new THREE.BoxGeometry(W, 0.3, LL);
+      g.rotateX(Math.atan2(-dh, L));
+      g.translate(0, (a.y + b.y) / 2 - 0.1, 0);
+      B.put(wood, g, s.F);
+      for (const e of [-1, 1]) B.bar(neon(color), [e * (W / 2 + 0.02), a.y - 0.05, -L / 2], [e * (W / 2 + 0.02), b.y - 0.05, L / 2], 0.03, s.F, 4);
+      for (const e of [-1, 1]) B.bar(iron, [0, (e < 0 ? a.y : b.y) - 2.2, (e * L) / 2], [0, (e < 0 ? a.y : b.y) - 0.25, e * (L / 2 - Math.min(2.4, L * 0.3))], 0.07, s.F);
+      const f = addFloor(s.x, s.z, W + 0.2, LL, yaw, (lx, lz) => a.y + 0.05 + dh * Math.max(0, Math.min(1, lz / L + 0.5)));
+      f.beam = { x: s.x, z: s.z, c: s.c, s: s.s };
+    } else if (l.kind === 'jump') {
+      for (const [n, P, e] of [[a, p, -1], [b, q, 1]]) {
+        const out = Math.min(1.15, L * 0.24);
+        const z = e * (L / 2 - out / 2 + 0.25);
+        B.box(wood2, 1.35, 0.12, out + 0.9, 0, n.y + 0.02, z, s.F);
+        for (const x of [-0.45, 0, 0.45]) B.box(wood, 0.05, 0.02, out + 0.9, x, n.y + 0.14, z, s.F);
+        for (const x of [-0.5, 0.5]) B.bar(iron, [x, n.y - 1.1, (e * L) / 2], [x, n.y, e * (L / 2 - out + 0.1)], 0.05, s.F);
+        // chevrons that say: go
+        for (let i = 0; i < 2; i++) for (const x of [-1, 1]) {
+          const g = new THREE.BoxGeometry(0.62, 0.03, 0.12);
+          g.rotateY(x * e * -0.62);
+          g.translate(x * 0.24, n.y + 0.165, z + e * (0.15 - i * 0.38));
+          B.put(neon(color), g, s.F);
+        }
+        addFloor(...s.at(0, z), 1.4, out + 0.9, yaw, n.y + 0.14);
+        P.tip = s.at(0, e * (L / 2 - out));
+      }
+      // something soft-looking strung between, well below
+      if (L > 3 && r() < 0.7) {
+        const y = Math.min(a.y, b.y) - 2.6;
+        const col = CLOTH[Math.floor(r() * CLOTH.length)];
+        for (let i = 0; i < 4; i++) {
+          const t = (i + 0.5) / 4 - 0.5;
+          const g = new THREE.BoxGeometry(1.9, 0.05, L / 4 + 0.04);
+          g.rotateX(t * 0.5);
+          g.translate(0, y - 0.55 + t * t * 2.2, t * L);
+          B.put(matt(col), g, s.F);
+        }
+      }
+    } else zip(l);
+  }
+  // stone and neon, with steps in it if one end is higher
+  function bridge(s, l, L, ya, yb, dh, lap, color) {
+    const LL = L + lap * 2;
+    const y = (z) => ya + dh * Math.max(0, Math.min(1, z / L + 0.5));
+    const flat = Math.abs(dh) < 0.75;
+    const deck = r() < 0.5 ? stone('#f0c3ad') : wood2;
+    if (flat) {
+      const g = new THREE.BoxGeometry(WIDE, 0.34, LL);
+      g.rotateX(Math.atan2(-dh, L));
+      g.translate(0, (ya + yb) / 2 - 0.17, 0);
+      B.put(deck, g, s.F);
+    } else {
+      const n = Math.ceil(Math.abs(dh) / 0.19);
+      for (let i = 0; i < n; i++) B.box(deck, WIDE, 0.3, L / n + 0.05, 0, ya + (dh * (i + (dh > 0 ? 1 : 0.5))) / n - 0.26, -L / 2 + ((i + 0.5) * L) / n, s.F);
+      for (const e of [-1, 1]) {
+        B.box(deck, WIDE, 0.3, lap, 0, (e < 0 ? ya : yb) - 0.3, e * (L / 2 + lap / 2), s.F);
+        B.bar(iron, [e * (WIDE / 2 - 0.1), ya - 0.35, -L / 2], [e * (WIDE / 2 - 0.1), yb - 0.35, L / 2], 0.13, s.F);
+      }
+    }
+    addFloor(s.x, s.z, WIDE, LL, s.yaw, flat && Math.abs(dh) < 0.05 ? ya : (lx, lz) => y(lz));
+    for (const e of [-1, 1]) {
+      const x = e * (WIDE / 2 - 0.05);
+      const P = (z, up) => [x, y(z) + up, z];
+      const m = Math.max(1, Math.round(L / 2.2));
+      B.bar(metal('#7a5a4c'), P(-L / 2, 1.02), P(L / 2, 1.02), 0.055, s.F);
+      B.bar(neon(color), P(-L / 2, 0.55), P(L / 2, 0.55), 0.035, s.F, 4);
+      for (let i = 0; i <= m; i++) B.bar(metal('#5e463f'), P(-L / 2 + (L * i) / m, 0), P(-L / 2 + (L * i) / m, 1.02), 0.045, s.F, 4);
+      const parts = flat ? 1 : Math.ceil(Math.abs(dh) / 0.8);
+      for (let i = 0; i < parts; i++) {
+        const z0 = -L / 2 + (L * i) / parts;
+        const z1 = z0 + L / parts;
+        s.block(0.14, L / parts, x, Math.min(y(z0), y(z1)) - 0.25, Math.max(y(z0), y(z1)) + 1, (z0 + z1) / 2);
+      }
+      // brackets out of the walls
+      const by = e < 0 ? ya : yb;
+      for (const w of [-0.75, 0.75]) B.bar(iron, [w, by - 2.3, (e * L) / 2], [w, by - 0.3, e * (L / 2 - Math.min(2.6, L * 0.32))], 0.08, s.F);
+    }
+    // cloth overhead, or hoops of light
+    const hoops = Math.floor(L / 3.4);
+    const cloth = r() < 0.5;
+    for (let i = 0; i < hoops; i++) {
+      const z = -L / 2 + ((i + 0.5) * L) / hoops;
+      if (cloth) {
+        for (const e of [-1, 1]) B.bar(iron, [e * (WIDE / 2 - 0.05), y(z), z], [e * (WIDE / 2 - 0.05), y(z) + 3.65, z], 0.045, s.F, 4);
+        const g = new THREE.BoxGeometry(WIDE + 0.3, 0.05, (L / hoops) * 0.82);
+        g.rotateX(Math.atan2(-dh, L));
+        g.translate(0, y(z) + 3.7, z);
+        B.put(matt(CLOTH[(i + Math.floor(l.p.u + 9)) % CLOTH.length]), g, s.F);
+      } else {
+        const g = new THREE.TorusGeometry(WIDE / 2, 0.055, 5, 16, Math.PI);
+        g.translate(0, y(z) + 1.7, z);
+        B.put(neon(color), g, s.F);
+        for (const e of [-1, 1]) B.bar(iron, [(e * WIDE) / 2, y(z), z], [(e * WIDE) / 2, y(z) + 1.7, z], 0.05, s.F, 4);
+      }
+    }
+  }
+  // planks on ropes, hanging between
+  function ropeWalk(s, l, L, ya, yb, lap, color) {
+    const sag = 0.35 + L * 0.035;
+    const y = (z) => {
+      const t = Math.max(0, Math.min(1, z / L + 0.5));
+      return ya + (yb - ya) * t - sag * 4 * t * (1 - t);
+    };
+    l.y = y;
+    const n = Math.round(L / 0.46);
+    for (let i = 0; i < n; i++) {
+      const z = -L / 2 + ((i + 0.5) * L) / n;
+      const g = new THREE.BoxGeometry(1.7 + ((i * 7) % 3) * 0.06, 0.09, 0.36);
+      g.rotateX(-Math.atan2(y(z + 0.2) - y(z - 0.2), 0.4));
+      g.translate(0, y(z) - 0.05, z);
+      B.put(i % 4 === 1 ? wood2 : wood, g, s.F);
+    }
+    for (const e of [-1, 1]) B.box(wood, WIDE - 0.2, 0.12, lap + 0.2, 0, (e < 0 ? ya : yb) - 0.12, e * (L / 2 + lap / 2), s.F);
+    const parts = Math.max(4, Math.round(L / 2.4));
+    for (const e of [-1, 1]) {
+      for (let i = 0; i < parts; i++) {
+        const z0 = -L / 2 + (L * i) / parts;
+        const z1 = z0 + L / parts;
+        B.bar(rope, [e * 0.82, y(z0) - 0.06, z0], [e * 0.82, y(z1) - 0.06, z1], 0.05, s.F, 5);
+        B.bar(rope, [e * 0.98, y(z0) + 1.02, z0], [e * 0.98, y(z1) + 1.02, z1], 0.04, s.F, 5);
+        B.bar(rope, [e * 0.86, y(z0), z0], [e * 0.98, y(z0) + 1.02, z0], 0.022, s.F, 4);
+        B.bar(rope, [e * 0.86, y(z0), z0], [e * 0.98, y(z1) + 1.02, z1], 0.016, s.F, 4);
+        s.block(0.12, L / parts, e * 0.98, Math.min(y(z0), y(z1)) - 0.2, Math.max(y(z0), y(z1)) + 1, (z0 + z1) / 2);
+        // little lamps along the hand rope
+        const g = new THREE.OctahedronGeometry(0.1);
+        g.translate(e * 0.98, y((z0 + z1) / 2) + 0.9, (z0 + z1) / 2);
+        B.put(neon(i % 2 ? color : '#ffd27a'), g, s.F);
+      }
+      for (const f of [-1, 1]) {
+        const by = f < 0 ? ya : yb;
+        B.cyl(wood, 0.13, 0.1, 2.1, e * 1.02, by, (f * L) / 2, s.F, 8);
+        B.ball(neon(color), 0.15, e * 1.02, by + 2.2, (f * L) / 2, s.F);
+      }
+    }
+    addFloor(s.x, s.z, 1.96, L + lap * 2, s.yaw, (lx, lz) => y(lz));
+  }
+  // a rope to slide down
+  function zip(l) {
+    const { a, b, p, q, color } = l;
+    const A = new THREE.Vector3(p.ix, a.y + 3.05, p.iz);
+    const D = new THREE.Vector3(q.ix, b.y + 2.95, q.iz);
+    const len = A.distanceTo(D);
+    const side = [l.uz, -l.ux];
+    for (const [P, y] of [[A, a.y], [D, b.y]]) {
+      for (const e of [-0.62, 0.62]) {
+        B.bar(iron, [P.x + side[0] * e, y, P.z + side[1] * e], [P.x + side[0] * e, y + 3.3, P.z + side[1] * e], 0.085);
+        addPost(P.x + side[0] * e, P.z + side[1] * e, 0.1, y, y + 3.2);
+      }
+      B.bar(iron, [P.x - side[0] * 0.8, y + 3.2, P.z - side[1] * 0.8], [P.x + side[0] * 0.8, y + 3.2, P.z + side[1] * 0.8], 0.09);
+      B.bar(neon(color), [P.x - side[0] * 0.8, y + 3.36, P.z - side[1] * 0.8], [P.x + side[0] * 0.8, y + 3.36, P.z + side[1] * 0.8], 0.05);
+    }
+    const sag = len * 0.018;
+    const at = (t, o) => o.set(A.x + (D.x - A.x) * t, A.y + (D.y - A.y) * t - sag * 4 * t * (1 - t), A.z + (D.z - A.z) * t);
+    const u = new THREE.Vector3();
+    let last = A.toArray();
+    for (let i = 1; i <= 8; i++) {
+      const now = at(i / 8, u).toArray();
+      B.bar(metal('#c9bfc4'), last, now, 0.05, null, 5);
+      B.bar(neon(color), [last[0], last[1] + 0.09, last[2]], [now[0], now[1] + 0.09, now[2]], 0.022, null, 4);
+      last = now;
+    }
+    l.at = at;
+    l.path = (k, o) => {
+      const e = k * k * (1.55 - 0.55 * k);
+      at(Math.min(1, e), o);
+      o.y -= 2.3;
+      // off the ground at the start, onto it at the end
+      if (e > 0.93) o.y = Math.max(b.y + 0.05, o.y - (e - 0.93) * 9);
+    };
+    l.dur = 0.6 + len / 14;
+    C.act({ kind: 'call', verb: 'Slide down', label: 'the rope', r: 1.9, x: A.x, y: a.y, z: A.z, fn: () => C.play({ dur: l.dur, pose: 'zip', drop: 13, rope: true, free: true, path: l.path }) });
+  }
+
+  // ---------- a paved way over every roof, and things to do on it ----------
+  for (const n of nodes) {
+    if (!n.links.length) continue;
+    sweep(n); // (the posts and gates are up now)
+    const ins = n.links.map((l) => (l.p.n === n ? l.p : l.q).q);
+    if (n.stair) ins.push(n.stair.cell);
+    for (const s of net.ropeway?.stops || []) if (s.n === n) ins.push(n.cell(...n.to(s.px, s.pz)));
+    n.paved = new Set([ins[0]]);
+    n.pave = [];
+    n.swept = new Set();
+    // the first way in goes to the middle, if there's nowhere else to go
+    if (ins.length === 1) {
+      let best = -1;
+      let bd = 1e9;
+      for (let k = 0; k < n.main.length; k++) if (n.main[k]) {
+        const [x, z] = n.of(k % n.nx, Math.floor(k / n.nx));
+        const d = Math.hypot(x, z);
+        if (d < bd) (bd = d), (best = k);
+      }
+      if (best >= 0) ins.push(best);
+    }
+    for (const k of ins.slice(1)) {
+      const w = way(n, k, n.paved);
+      if (!w) continue;
+      for (const c of w.cells) n.paved.add(c);
+      n.pave.push(w.pts);
+      // (kept clear along the straightened way, not just the squares it was found by)
+      for (let i = 1; i < w.pts.length; i++) {
+        const [a, b] = [w.pts[i - 1], w.pts[i]];
+        const L = Math.hypot(b[0] - a[0], b[1] - a[1]);
+        for (let t = 0; t < L; t += 0.3) {
+          const c = n.cell(...n.to(a[0] + ((b[0] - a[0]) * t) / L, a[1] + ((b[1] - a[1]) * t) / L));
+          if (c >= 0) n.swept.add(c);
+        }
+      }
+    }
+    for (const pts of n.pave) for (let i = 1; i < pts.length; i++) {
+      const [ax, az] = pts[i - 1];
+      const [bx, bz] = pts[i];
+      const L = Math.hypot(bx - ax, bz - az);
+      const m = Math.max(1, Math.round(L / 1.02));
+      const F = new THREE.Matrix4().makeRotationY(Math.atan2(bx - ax, bz - az));
+      for (let k = 0; k < m; k++) {
+        const t = (k + 0.5) / m;
+        const x = ax + (bx - ax) * t;
+        const z = az + (bz - az) * t;
+        F.setPosition(x, floorAt(x, z, n.y + 0.7, 0), z);
+        B.box(tile[k % 2], 1.25, 0.035 + (i % 3) * 0.004, L / m - 0.08, 0, 0, 0, F);
+        if (k % 2 === 0) for (const e of [-1, 1]) B.box(neon(n.links[0].color), 0.07, 0.06, 0.34, e * 0.7, 0, 0, F);
+      }
+    }
+    furnish(n);
+  }
+  function furnish(n) {
+    const spots = [];
+    for (let k = 0; k < n.free.length; k++) if (n.main[k] && !n.paved.has(k)) spots.push(k);
+    const nearPath = (k, m) => {
+      const i = k % n.nx;
+      const j = Math.floor(k / n.nx);
+      for (const q of [...n.paved, ...n.swept]) if (Math.hypot((q % n.nx) - i, Math.floor(q / n.nx) - j) * CELL < m) return true;
+      return net.ropeway?.stops.some((s) => s.n === n && Math.hypot(s.px - spot(n, k)[0], s.pz - spot(n, k)[1]) < m + 1.4) || n.links.some((l) => [l.p, l.q].some((P) => P.n === n && Math.hypot(P.ix - spot(n, k)[0], P.iz - spot(n, k)[1]) < m + 1));
+    };
+    const things = ['crates', 'charpai', 'line', 'wall', 'crates', 'coop', 'charpai', 'mats'];
+    let left = 2;
+    for (let t = 0; t < 18 && left && spots.length; t++) {
+      const k = spots[Math.floor(r() * spots.length)];
+      const [x, z] = spot(n, k);
+      const kind = things[Math.floor(r() * things.length)];
+      const size = kind === 'crates' ? 1.25 : kind === 'charpai' ? 1.35 : 1.1;
+      const [lx, lz] = n.to(x, z);
+      if (Math.abs(lx) > n.w / 2 - size - 0.5 || Math.abs(lz) > n.d / 2 - size - 0.5) continue;
+      if (nearPath(k, size + 0.75) || collide(x, z, size, n.y, 2.4, 0.3).hit || Math.abs(floorAt(x, z, n.y + 0.6, 0) - n.y) > 0.4) continue;
+      thing(kind, n, new Site(C, x, z, n.yaw + (Math.floor(r() * 4) * Math.PI) / 2, floorAt(x, z, n.y + 0.6, 0)));
+      left--;
+    }
+    // a low wall right across the path, where there's room to go round it: straight over at a run
+    for (const pts of n.pave) for (let i = 1; i < pts.length; i++) {
+      const [ax, az] = pts[i - 1];
+      const [bx, bz] = pts[i];
+      const L = Math.hypot(bx - ax, bz - az);
+      if (L < 5.2 || r() < 0.35) continue;
+      const x = (ax + bx) / 2;
+      const z = (az + bz) / 2;
+      const ux = (bx - ax) / L;
+      const uz = (bz - az) / L;
+      const round = [-1, 1].some((e) => {
+        for (const o of [1.7, 2.2]) for (const f of [-1, 0, 1]) {
+          const px = x + uz * e * o + ux * f;
+          const pz = z - ux * e * o + uz * f;
+          const c = n.cell(...n.to(px, pz));
+          if (c < 0 || !n.main[c] || collide(px, pz, 0.45, n.y, 1.7, 0.5).hit) return false;
+        }
+        return true;
+      });
+      // (and clear to land on, both sides)
+      if ([-2.2, -1.6, -1, 1, 1.6, 2.2].some((d) => collide(x + ux * d, z + uz * d, 0.55, n.y, 1.7, 0.4).hit)) continue;
+      if (!round || Math.abs(floorAt(x, z, n.y + 0.7, 0) - n.y) > 0.1) continue;
+      const s = new Site(C, x, z, Math.atan2(ux, uz), n.y);
+      s.box(stone('#d9785f'), 2.1, 0.78, 0.34, 0, 0, 0);
+      B.box(pale, 2.3, 0.1, 0.5, 0, 0.78, 0, s.F);
+      B.box(neon(n.links[0].color), 1.9, 0.05, 0.04, 0, 0.62, 0.19, s.F);
+      B.box(neon(n.links[0].color), 1.9, 0.05, 0.04, 0, 0.62, -0.19, s.F);
+      break;
+    }
+  }
+  function thing(kind, n, s) {
+    const col = CLOTH[Math.floor(r() * CLOTH.length)];
+    if (kind === 'crates') {
+      // steps up to a lookout
+      const crate = (x, y, z, k, h) => {
+        s.box(wood2, k, h, k, x, y, z);
+        for (const e of [-1, 1]) B.box(wood, k + 0.04, 0.1, 0.06, x, y + h * 0.5, z + e * (k / 2), s.F), B.box(wood, 0.06, 0.1, k + 0.04, x + e * (k / 2), y + h * 0.5, z, s.F);
+      };
+      crate(0.35, 0, 0.35, 1.3, 1.2);
+      crate(-0.75, 0, 0.5, 0.8, 0.58);
+      if (r() < 0.6) crate(0.4, 1.2, 0.4, 0.95, 0.95);
+    } else if (kind === 'charpai') {
+      // a string bed, stretched tight: it throws you
+      for (const x of [-0.95, 0.95]) B.box(wood, 0.11, 0.11, 2, x, 0.46, 0, s.F);
+      for (const z of [-0.95, 0.95]) B.box(wood, 1.9, 0.11, 0.11, 0, 0.46, z, s.F);
+      for (const x of [-0.95, 0.95]) for (const z of [-0.95, 0.95]) B.cyl(matt('#d9483b'), 0.09, 0.07, 0.66, x, 0, z, s.F, 8);
+      B.box(matt(col), 1.8, 0.05, 1.8, 0, 0.49, 0, s.F);
+      for (let i = -3; i <= 3; i++) B.box(matt('#fff1dc'), 1.82, 0.015, 0.06, 0, 0.545, i * 0.26, s.F);
+      B.box(neon('#4dffb0'), 0.5, 0.02, 0.1, 0, 0.56, 0, s.F);
+      B.box(neon('#4dffb0'), 0.1, 0.02, 0.5, 0, 0.56, 0, s.F);
+      const f = addFloor(s.x, s.z, 2, 2, s.yaw, s.y + 0.55);
+      f.bounce = 10.6;
+      net.bounces.push({ x: s.x, y: s.y + 0.55, z: s.z, n });
+    } else if (kind === 'line') {
+      // the washing, block-printed
+      for (const x of [-1.15, 1.15]) B.cyl(iron, 0.05, 0.05, 2.3, x, 0, 0, s.F, 6), s.post(0.07, x, 0, 2.3, 0);
+      B.bar(rope, [-1.15, 2.2, 0], [1.15, 2.2, 0], 0.02, s.F, 4);
+      for (let i = 0; i < 3; i++) B.box(matt(CLOTH[(i + Math.floor(r() * 5)) % CLOTH.length]), 0.66, 1.25 + r() * 0.4, 0.04, -0.74 + i * 0.74, 0.62, 0, s.F);
+    } else if (kind === 'wall') {
+      s.box(stone('#d9785f'), 2, 0.85, 0.4, 0, 0, 0);
+      B.box(pale, 2.2, 0.1, 0.56, 0, 0.85, 0, s.F);
+    } else if (kind === 'coop') {
+      // a pigeon loft: high enough to pull up onto
+      s.box(matt('#4fc4c0'), 1.7, 1.9, 1.1, 0, 0, 0);
+      B.box(pale, 1.95, 0.12, 1.35, 0, 1.9, 0, s.F);
+      for (const x of [-0.5, 0, 0.5]) for (const y of [0.5, 1.2]) B.box(matt('#2b2230'), 0.3, 0.34, 0.04, x, y, 0.56, s.F), B.box(wood, 0.34, 0.04, 0.16, x, y - 0.05, 0.62, s.F);
+    } else {
+      // chillies and papads out to dry
+      B.box(matt('#fff1dc'), 2, 0.03, 1.5, 0, 0, 0, s.F);
+      for (let i = 0; i < 12; i++) B.cyl(matt(i % 3 ? '#d9342b' : '#ffe2a8'), 0.13, 0.13, 0.03, -0.8 + (i % 4) * 0.53, 0.03, -0.5 + Math.floor(i / 4) * 0.5, s.F, 8);
+    }
+  }
+  // people up here too, where there's floor to spare
+  const talk = [['kitetug', 'Kite flyer', ['Pull, then let it go. Pull, then let it go.', 'The wind is better up here.', 'You can walk half the city without touching the street.']], ['phone', 'Rooftop regular', ['I never take the stairs any more. Bridges only.', 'That rope drops you right on the next roof.']], ['coffee', 'Neighbour', ['Mind the washing.', 'Sprint at the board and you clear it. Every time.', 'The string beds? Jump on one. You will see.']], ['wave', 'Runner', ['Race you to the last roof.', 'Hold Shift and the edges take care of themselves.']]];
+  let who = 0;
+  nodes.forEach((n, i) => {
+    if (!n.house || !n.links.length || i % 3) return;
+    for (let t = 0; t < 14; t++) {
+      const k = Math.floor(r() * n.main.length);
+      const [x, z] = spot(n, k);
+      if (!n.main[k] || collide(x, z, 0.7, n.y, 1.7, 0.4).hit || [...n.paved, ...n.swept].some((q) => Math.hypot(...[0, 1].map((e) => spot(n, q)[e] - [x, z][e])) < 1.3) || Math.abs(floorAt(x, z, n.y + 0.5, 0) - n.y) > 0.1) continue;
+      const [act, role, lines] = talk[who++ % talk.length];
+      C.npc({ x, y: n.y, z, yaw: r() * 6.28, act, role, lines });
+      break;
+    }
+  });
+
+  // ---------- the runs ----------
+  // a line over roofs and across the ways between them, point by point: what the race follows
+  function line(from, links) {
+    const pts = [];
+    const add = (x, y, z, kind, link) => pts.push({ x, y, z, kind, link });
+    let at = from;
+    let cell = from.stair?.cell ?? [...from.paved][0];
+    links.forEach((l) => {
+      const out = l.p.n === at ? l.p : l.q;
+      const inn = out === l.p ? l.q : l.p;
+      const w = way(at, cell, new Set([out.q]));
+      for (const [x, z] of w?.pts || []) add(x, floorAt(x, z, at.y + 0.7, 0), z, 'run', null);
+      add(out.x, at.y, out.z, l.kind === 'jump' || l.kind === 'zip' ? l.kind : 'cross', l);
+      add(inn.x, inn.n.y, inn.z, 'run', null);
+      at = inn.n;
+      cell = inn.q;
+      add(...[inn.ix, at.y, inn.iz], 'gate', l);
+    });
+    const [x, z] = spot(at, cell);
+    add(x, at.y, z, 'run', null);
+    return pts;
+  }
+  net.route = (key, start, many = 9) => {
+    let best = null;
+    let steps = 0;
+    const here = nodes.filter((n) => n.key === key && n.links.length && n.house).sort((a, b) => Math.hypot(a.x - start[0], a.z - start[1]) - Math.hypot(b.x - start[0], b.z - start[1]));
+    const go = (n, seen, links, score) => {
+      if (steps++ > 16000) return;
+      if (links.length && (!best || score > best.score)) best = { score, links: [...links], from: seen[0] };
+      if (links.length >= many) return;
+      for (const l of n.links) {
+        const o = l.a === n ? l.b : l.a;
+        if (seen.includes(o) || !o.house || (o.key !== key && seen.filter((q) => q.key !== key).length > 1) || (l.kind === 'zip' && l.a !== n) || (l.kind === 'jump' && o.y > n.y + 0.8)) continue;
+        const again = links.filter((q) => q.kind === l.kind).length;
+        links.push(l);
+        seen.push(o);
+        go(o, seen, links, score + 10 + (l.kind === 'bridge' ? 1 : 7) - again * 2.2 + (l.kind === 'zip' ? 4 : 0));
+        links.pop();
+        seen.pop();
+      }
+    };
+    for (const n of here.slice(0, 26)) {
+      steps = 0;
+      go(n, [n], [], n.stair ? 6 : 0);
+    }
+    return best && { from: best.from, links: best.links, pts: line(best.from, best.links) };
+  };
+  C.net = net;
+  return net;
+}
+export { addBlock };
