@@ -8,6 +8,7 @@ import { CARS, MOTO, rideSpec } from '../carspecs.js';
 import { rideModel } from '../ridemodels.js';
 import { makeCar, makeMotorbike } from '../vehicles.js';
 import { createDrive } from '../cardrive.js';
+import { cityTune } from './racecraft.js';
 import { makePerson, animate, hit, flee } from '../characters.js';
 
 const TAU = Math.PI * 2;
@@ -139,7 +140,7 @@ export function createDriver(C, fx, sfx) {
     tapeT += dt;
     if (tapeT < 1 / 30) return;
     tapeT = 0;
-    tape.push([S.x, S.y, S.z, D.heading, D.u, D.w, D.r, S.vis, S.pitch, S.roll, S.vy, S.fly, S.climb, D.gear, D.steer]);
+    tape.push([S.x, S.y, S.z, D.heading, D.u, D.w, D.r, S.vis, S.pitch, S.roll, S.vy, S.fly, S.climb, D.gear, D.steer, C.raceT || 0]);
     if (tape.length > KEEP) tape.shift();
   }
   function rewind(dt) {
@@ -148,7 +149,7 @@ export function createDriver(C, fx, sfx) {
     let f = null;
     while (S.back >= 1 && tape.length) (f = tape.pop()), (S.back -= 1);
     if (!f) return;
-    [S.x, S.y, S.z, D.heading, D.u, D.w, D.r, S.vis, S.pitch, S.roll, S.vy, S.fly, S.climb, D.gear, D.steer] = f;
+    [S.x, S.y, S.z, D.heading, D.u, D.w, D.r, S.vis, S.pitch, S.roll, S.vy, S.fly, S.climb, D.gear, D.steer, S.undo] = f;
     S.back = Math.max(0.01, S.back);
     S.shake = S.air = 0;
     skill.points = 0;
@@ -207,9 +208,7 @@ export function createDriver(C, fx, sfx) {
   function take(v, player) {
     V = v;
     v.driven = true;
-    // (planted: more grip and a steadier back end than on the island, for wide roads and long bends)
-    const E = v.spec.drive;
-    D = createDrive({ ...E, grip: (E.grip ?? 1.15) * 1.3, stability: Math.min(1, (E.stability ?? 0.6) + 0.25), rearGrip: (E.rearGrip ?? 1.06) * (E.rear === 1 ? 0.99 : 1.03), hold: E.rear ?? 1, roll: (E.roll ?? 0.0085) * 1.25, dive: (E.dive ?? 0.006) * 1.3 });
+    D = createDrive(cityTune(v.spec.drive));
     D.heading = v.heading;
     tape.length = 0;
     Object.assign(S, { on: true, x: v.x, y: v.y, z: v.z, heading: v.heading, vy: 0, air: 0, pitch: 0, roll: 0, slope: 0, bank: 0, climb: 0, fly: false, vis: v.y, shake: 0, back: 0, wound: 0, wheel: 0, rough: 0, hub: null, spec: v.spec });
@@ -301,7 +300,7 @@ export function createDriver(C, fx, sfx) {
         cz = o.z - pz;
       }
       for (const t of C.traffic?.cars || []) {
-        if (!t.on || Math.abs(t.y - S.y) > 1.6 || Math.abs(t.x - px) > 5 || Math.abs(t.z - pz) > 5) continue;
+        if (!t.on || t.racer || Math.abs(t.y - S.y) > 1.6 || Math.abs(t.x - px) > 5 || Math.abs(t.z - pz) > 5) continue;
         // (a car is as long as a car: the nearest point of the line down its middle)
         const ts = Math.sin(t.h);
         const tc = Math.cos(t.h);
@@ -415,7 +414,7 @@ export function createDriver(C, fx, sfx) {
     const grounded = !S.fly;
     if (bike && inp.hop && grounded && !S.hopped) (S.fly = true), (S.vy = V.spec.id === 'cycle' ? 4 : 5), sfx('jump', { gap: 0.3 });
     S.hopped = inp.hop;
-    if (!wound) record(dt), D.step(dt, inp, { grounded, surface: surf, slope: grounded ? S.slope : 0, bank: grounded ? S.bank : 0 }, onMove);
+    if (!wound) record(dt), D.step(dt, inp, { grounded, surface: surf, slope: grounded ? S.slope : 0, bank: grounded ? S.bank : 0, draft: S.draft || 0 }, onMove);
     const s = Math.sin(D.heading);
     const c = Math.cos(D.heading);
     const g2 = footing(S.x, S.z, s, c);
@@ -503,7 +502,22 @@ export function createDriver(C, fx, sfx) {
     stuck = inp.throttle && v < 0.4 ? stuck + dt : 0;
     return stuck > 4;
   }
-  return { S, skill, take, leave, update, reset, eng, last: () => last, get car() { return V; }, get D() { return D; }, rig };
+  // moved by another car in a race (field.js has already shared out the speed): not into a wall, and felt
+  function shove(dx, dz, v, hit) {
+    const o = collide(S.x + dx, S.z + dz, V.spec.size.r, S.y + 0.05, 1.3, UP);
+    S.x = o.x;
+    S.z = o.z;
+    if (v < 1.5 || C.time - bumped < 0.25) return;
+    bumped = C.time;
+    D.vel(vel);
+    if (v > 2.5) sfx('crash', { gap: 0.3 });
+    fx?.sparks(hit.x, S.y + 0.5, hit.z, Math.min(16, 3 + v * 1.5), vel);
+    D.rollV += Math.max(-0.5, Math.min(0.5, (hit.nx * Math.cos(D.heading) - hit.nz * Math.sin(D.heading)) * v * 0.06));
+    S.shake = Math.max(S.shake || 0, Math.min(0.9, v / 14));
+    rumble(Math.min(1, v / 10), 160);
+    if (v > 9) (skill.points = 0), skill.parts.clear();
+  }
+  return { S, skill, take, leave, update, reset, eng, shove, last: () => last, get car() { return V; }, get D() { return D; }, rig };
 }
 
 // ---------- traffic ----------
@@ -551,6 +565,7 @@ export function createTraffic(C, count) {
     return pts;
   }
   const cars = [];
+  const out0 = { course: null }; // course: (x, z, y) => is a race being run here? (field.js)
   const bag = CARS.flatMap((c) => Array(Math.round((c.traffic || 0) * 2)).fill(c));
   function start(c, P, wide) {
     // somewhere out of sight, on a road near enough to matter
@@ -558,7 +573,7 @@ export function createTraffic(C, count) {
       const r = pick(roads);
       const p = pick(r.s);
       const d = Math.hypot(p.x - P.x, p.z - P.z);
-      if (d < (wide ? 25 : 170) || d > 300) continue;
+      if (d < (wide ? 25 : 170) || d > 300 || out0.course?.(p.x, p.z, p.y)) continue;
       const dir = Math.random() < 0.5 ? 1 : -1;
       const pts = along(r, dir, c.outer);
       let k = 0;
@@ -668,6 +683,8 @@ export function createTraffic(C, count) {
         if (c.taken) continue;
       }
       if (!c.on || far > 320) start(c, P, first);
+      // (a race has the road: anyone still on it out of sight is taken off it)
+      if (c.on && far > 60 && out0.course?.(c.x, c.z, c.y)) c.on = false;
       c.obj.visible = c.on && far < 240;
       if (!c.on) continue;
       // slow down for whatever is ahead
@@ -684,6 +701,7 @@ export function createTraffic(C, count) {
       };
       for (const o of cars) if (o !== c && o.on && c.patience < 6) block(o.x, o.z, o.y);
       block(P.x, P.z, P.y, 2);
+      if (out0.course?.(c.x + sx * (6 + c.v * 0.6), c.z + sz * (6 + c.v * 0.6), c.y) && !out0.course(c.x, c.z, c.y)) (want = 0), (c.patience = 0);
       for (const w of C.people?.walkers || []) if (w.r && (w.p.react || w.p.ep)) block(w.p.root.position.x + w.p.parts.tilt.position.x, w.p.root.position.z + w.p.parts.tilt.position.z, w.p.root.position.y, 2);
       for (const g of C.garage.all) if (Math.abs(g.x - c.x) < 20 && Math.abs(g.z - c.z) < 20) block(g.x, g.z, g.y, 1.5);
       c.patience = c.v < 0.5 ? (c.patience || 0) + dt : 0;
@@ -758,12 +776,12 @@ export function createTraffic(C, count) {
     }
     first = false;
   }
-  return {
+  return Object.assign(out0, {
     cars, update, rival,
     near(x, y, z, r) {
       return cars.find((c) => c.on && !c.rival && c.v < 12 && Math.abs(c.y - y) < 2 && Math.hypot(c.x - x, c.z - z) < r) || null;
     },
-  };
+  });
 }
 
 // ---------- people ----------

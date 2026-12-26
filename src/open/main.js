@@ -1601,6 +1601,7 @@ function tick(dt) {
         wheel: stick.active ? -stick.x : pad.lx ? -pad.lx : null,
         handbrake: has(' ') || !!pad.held[0], boost: has('shift') || !!pad.held[2], hop: has(' ') || !!pad.held[0], rewind: has('r') || !!pad.held[3],
       };
+      C.pedal = inp.throttle;
       if (game?.hold) Object.assign(inp, { throttle: 0, steer: 0, wheel: null, boost: false, rewind: false, hop: false, brake: driver.D.u > 0.6 ? 1 : 0, handbrake: Math.abs(driver.D.u) < 3 });
       const stuck = driver.update(dt, inp, t);
       if (stuck) driver.reset();
@@ -1680,7 +1681,7 @@ function tick(dt) {
   if (!state.indoor) {
     C.B.update(camera.position.x, camera.position.z, state.scope ? 1.8 : pace.step.reach);
     C.boards.update(camera);
-    map.mini({ x: state.pos.x, z: state.pos.z, yaw: state.yaw, heading: driver.S.on ? driver.S.heading : state.heading, fast: driver.S.on }, effects.mark(), game?.marks(), game?.way(), game?.wayColor());
+    map.mini({ x: state.pos.x, z: state.pos.z, yaw: state.yaw, heading: driver.S.on ? driver.S.heading : state.heading, fast: driver.S.on }, game?.races.field ? game.races.dots() : effects.mark(), game?.marks(), game?.way(), game?.wayColor());
     // the shadow moves on in strides, on its own grid, so its edges never crawl
     const sx = state.shot ? state.shot.look[0] : P.x;
     const sz = state.shot ? state.shot.look[2] : P.z;
@@ -1695,7 +1696,7 @@ function tick(dt) {
   }
   if (frameN++ % pace.step.shade === 0) renderer.shadowMap.needsUpdate = true;
 
-  Object.assign(ear, { yaw: state.yaw, night: state.night, speed: driver.S.on ? 0 : state.speed, running: state.speed > 7, mode: state.mode, room: state.indoor?.id || null, surface: state.indoor ? 'stone' : surface(P.x, P.z), coastDist: coastZ(P.x) - P.z, air: state.air, riding: driver.S.on, engine: driver.S.on && driver.eng.on ? driver.eng : null, crowd: districtAt(P.x, P.z) ? 0.8 : 0.1, woods: Math.max(0, 1 - Math.hypot(P.x + 690, P.z + 260) / 160) });
+  Object.assign(ear, { yaw: state.yaw, night: state.night, speed: driver.S.on ? 0 : state.speed, running: state.speed > 7, mode: state.mode, room: state.indoor?.id || null, surface: state.indoor ? 'stone' : surface(P.x, P.z), coastDist: coastZ(P.x) - P.z, air: state.air, riding: driver.S.on, engine: driver.S.on && driver.eng.on ? driver.eng : null, other: state.indoor ? null : game?.races.loudest(), crowd: districtAt(P.x, P.z) ? 0.8 : 0.1, woods: Math.max(0, 1 - Math.hypot(P.x + 690, P.z + 260) / 160) });
   ear.pos.copy(state.pos);
   if (driver.S.on) ear.speed = state.speed;
   try {
@@ -1736,7 +1737,7 @@ document.getElementById('keys').innerHTML = `<div><kbd>WASD</kbd> move <kbd>Shif
 
 C.onBank = (n) => game?.bank(n);
 game = createGame({
-  C, ui, map, world, camera, renderer, scene, owner: OWNER, state, driver, player, projects: PROJECTS, career: CHAPTERS, places: PLACES, quest, getIn, getOut, leaveRoom, putAt, spotFor, travelTo, startPlay, sfx: say,
+  C, ui, map, world, camera, renderer, scene, fx, owner: OWNER, state, driver, player, projects: PROJECTS, career: CHAPTERS, places: PLACES, quest, getIn, getOut, leaveRoom, putAt, spotFor, travelTo, startPlay, sfx: say,
   setTime(i) {
     const was = timeI;
     timeI = i;

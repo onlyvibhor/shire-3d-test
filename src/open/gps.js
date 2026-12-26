@@ -95,8 +95,8 @@ export function route(x, z, y, tx, tz, ty = null) {
 }
 
 // a race's line along named roads: down the left lane, clockwise round each roundabout on the way.
-// Each point: { x, y, z, h, s, half, node } (node: on a roundabout)
-export function line(nodes, close = false) {
+// Each point: { x, y, z, h, s, half, node } (node: on a roundabout). lane: how far off the middle, 0 for down it
+export function line(nodes, close = false, lane = 0.45) {
   const legs = [];
   const seq = close ? [...nodes, nodes[0]] : nodes;
   for (let k = 1; k < seq.length; k++) {
@@ -106,7 +106,7 @@ export function line(nodes, close = false) {
     legs.push(s.filter((p) => [seq[k - 1], seq[k]].every((n) => Math.hypot(p.x - NODES[n][0], p.z - NODES[n][1]) > NODE_R + 6)).map((p) => {
       const tx = back ? -p.tx : p.tx;
       const tz = back ? -p.tz : p.tz;
-      const o = r.half * 0.45;
+      const o = r.half * lane;
       return { x: p.x + tz * o, z: p.z - tx * o, y: p.y, half: r.half };
     }));
   }

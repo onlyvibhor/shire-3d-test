@@ -107,6 +107,8 @@ export function createDrive(spec) {
   // one small step. env: { grounded, surface, slope, bank } (slope and bank: the ground's rise ahead and to the left, radians)
   function sub(dt, inp, env) {
     const near = (a, b, k) => a + (b - a) * Math.min(1, dt * k);
+    // (in another car's wake there's less air to push: env.draft, 0..1)
+    const wake = 1 - 0.38 * (env.draft || 0);
     D.thr = near(D.thr, inp.throttle, 9);
     D.brk = near(D.brk, inp.brake, 11);
     const [sg, sd] = SURF[env.surface] || SURF.road;
@@ -118,7 +120,7 @@ export function createDrive(spec) {
     // ----- steering: as much lock as the tyres can use at this speed, and a hand into the slide -----
     const useful = Math.atan((L * mu * G * (1 + C.downforce * D.u * D.u)) / Math.max(1, D.u * D.u)) + (C.bike ? 0 : C.peak * 0.75);
     const sliding = clamp((Math.abs(D.beta) - 0.09) / 0.22, 0, 1);
-    const lock = Math.min(C.steer, useful + sliding * 0.25);
+    const lock = (D.reach = Math.min(C.steer, useful + sliding * 0.25));
     let want = inp.steer * lock;
     if (D.u > 4 && !C.bike) want += clamp(D.beta + (C.a * D.r) / D.u, -0.6, 0.6) * sliding * C.counter * (1 - 0.4 * Math.max(0, inp.steer * Math.sign(D.r)));
     want = clamp(want, -C.steer, C.steer);
@@ -161,7 +163,7 @@ export function createDrive(spec) {
     else {
       brake = C.brake * D.brk;
       if (D.shift <= 0) drive = D.thr * pull(D.u) * (C.electric ? 1 : torque(Math.abs(D.u) * (1 + D.spin * 0.5) / tops[D.gear - 1]));
-      if (D.u > C.top * 1.02 && !push) drive *= 0.3;
+      if (D.u > C.top * (1.02 + 0.08 * (env.draft || 0)) && !push) drive *= 0.3;
     }
     drive += push;
     // off the gas: the engine holds you back a little
@@ -182,7 +184,7 @@ export function createDrive(spec) {
       brake = Math.min(brake, cap * 0.92);
       const du = drive - Math.sign(D.u) * brake;
       const u0 = D.u;
-      D.u += (du - drag * D.u * Math.abs(D.u) - sd * (1 - C.offroad) * 0.12 * D.u - G * Math.sin(env.slope)) * dt;
+      D.u += (du - drag * wake * D.u * Math.abs(D.u) - sd * (1 - C.offroad) * 0.12 * D.u - G * Math.sin(env.slope)) * dt;
       if (brake && !drive && Math.sign(D.u) !== Math.sign(u0)) D.u = 0;
       D.r = near(D.r, (D.u * Math.tan(D.steer)) / L, 9);
       D.w = near(D.w, inp.brake && v > 8 ? -D.steer * 3 : 0, 4);
@@ -238,7 +240,7 @@ export function createDrive(spec) {
     const sn = Math.sin(D.steer);
     const u0 = D.u;
     const w0 = D.w;
-    const fx = xF * cs - yF * sn + xR - drag * D.u * Math.abs(D.u) - sd * (1 - C.offroad) * 0.12 * D.u - 0.15 * Math.sign(D.u) - G * Math.sin(env.slope);
+    const fx = xF * cs - yF * sn + xR - drag * wake * D.u * Math.abs(D.u) - sd * (1 - C.offroad) * 0.12 * D.u - 0.15 * Math.sign(D.u) - G * Math.sin(env.slope);
     const fy = yF * cs + xF * sn + yR - G * Math.sin(env.bank) * (v > 1 ? 1 : 0);
     let m = C.a * (yF * cs + xF * sn) - C.b * yR;
     // the aids: hold it near the line you're steering unless you've asked for a slide
@@ -319,6 +321,15 @@ export function createDrive(spec) {
     D.w = c * x - s * z;
   };
   D.Iz = Iz;
+  // for whoever plans ahead: how hard it can pull at a speed (in its best gear, air taken off), and what
+  // its tyres hold in a bend and under braking at that speed
+  D.can = (u) => {
+    const g = tops.findIndex((t) => u / t < 0.97);
+    const k = g < 0 ? N - 1 : g;
+    const p = u > C.top * 1.02 ? 0 : C.electric ? C.launch * Math.min(1, (C.top * 0.36) / Math.max(1, u)) : pulls[k] * torque(u / tops[k]);
+    const hold = C.grip * G * (1 + C.downforce * u * u);
+    return { pull: Math.min(p, hold * 0.86 * (C.bike ? 1 : 0.55 + 0.45 * Math.min(1, 2 - 2 * Math.abs(C.rear - 0.5)))) - drag * u * u, hold, brake: Math.min(C.brake, hold * 0.86) + drag * u * u };
+  };
   D.stop = () => {
     D.u = D.w = D.r = D.steer = D.thr = D.brk = D.ax = D.ay = D.spin = D.beta = D.boosting = 0;
     D.gear = 1;

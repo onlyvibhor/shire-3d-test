@@ -763,6 +763,45 @@ function engineSound(e, t) {
   setLevelSmooth(eng.rush.g, e.boost * 0.045 + (K.hiss ? e.load * e.rpm * 0.008 : 0) + Math.min(0.02, (e.v / 60) ** 2 * 0.03), 0.08);
 }
 
+// somebody else's engine, by how far off it is and which way: two notes through one filter, bent by how
+// fast it's coming or going
+let other = null;
+function otherEngine(e, t) {
+  if (!e && !other) return;
+  if (!other) {
+    const out = ctx.createGain();
+    out.gain.value = 0;
+    const pan = ctx.createStereoPanner();
+    const lp = ctx.createBiquadFilter();
+    lp.type = 'lowpass';
+    const osc = [0, 1].map(() => {
+      const o = ctx.createOscillator();
+      const g = ctx.createGain();
+      g.gain.value = 0.45;
+      o.connect(g).connect(lp);
+      o.start();
+      return o;
+    });
+    lp.connect(out).connect(pan).connect(bus.ambience);
+    other = { out, pan, lp, osc, kind: null };
+  }
+  if (!e) return void (other.quiet || ((other.quiet = true), setLevelSmooth(other.out, 0, 0.2)));
+  other.quiet = false;
+  const K = ENGINES[e.kind] || ENGINES.six;
+  if (other.kind !== e.kind) (other.kind = e.kind), other.osc.forEach((o, i) => (o.type = K.w[i]));
+  const f = Math.max(24, K.f * e.rpm) * (340 / (340 + Math.max(-60, Math.min(60, e.away || 0))));
+  const at = (p, v, k) => p.setTargetAtTime(v, t, k);
+  at(other.osc[0].frequency, f, 0.05);
+  at(other.osc[1].frequency, f / 2, 0.05);
+  at(other.lp.frequency, (K.lp[0] + (K.lp[1] - K.lp[0]) * (0.3 + 0.7 * e.load) * e.rpm) * (1 - Math.min(0.7, e.dist / 80)), 0.08);
+  // (the way sounds are placed elsewhere: across the way you're looking)
+  const dx = e.pos.x - listener.x;
+  const dz = e.pos.z - listener.z;
+  const side = (dx * Math.cos(listener.yaw) - dz * Math.sin(listener.yaw)) / Math.max(3, e.dist);
+  at(other.pan.pan, Math.max(-0.8, Math.min(0.8, side * 0.8)), 0.08);
+  setLevelSmooth(other.out, K.v * 0.8 * (0.5 + 0.5 * e.load) * Math.max(0, 1 - e.dist / 60) ** 1.6, 0.08);
+}
+
 export function updateAudio(s, dt) {
   if (!ctx || ctx.state !== 'running') return;
   listener.x = s.pos.x;
@@ -796,6 +835,7 @@ export function updateAudio(s, dt) {
   setLevelSmooth(amb.tyre.g, rideV > 0.3 && s.air < 0.05 ? Math.min(0.09, rideV * 0.009) : 0, 0.15);
   amb.tyre.fl.frequency.setTargetAtTime(300 + rideV * 70, t, 0.2);
   engineSound(s.room ? null : s.engine, t);
+  otherEngine(s.other || null, t);
   if (s.riding && !s.engine && rideV > 1.5 && !s.pedaling) {
     env.tick = (env.tick || 0) + dt * rideV * 3.2;
     if (env.tick >= 1) {

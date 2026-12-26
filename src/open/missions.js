@@ -114,6 +114,7 @@ export const BADGES = [
   { id: 'gold', name: 'Rose gold', icon: 'medal', color: '#ffcf4a', text: 'Win five golds', n: 5, of: (s) => Object.values(s.races).filter((r) => r.medal === 2).length },
   { id: 'style', name: 'Sideways', icon: 'drift', color: '#ff7a3c', text: 'Bank 1,000 points in one go', n: 1000, of: (s) => s.bank },
   { id: 'rivals', name: 'Unbeaten', icon: 'crown', color: '#ff4f9e', text: 'Beat every rival', n: 9, of: (s) => Object.values(s.duels).filter((d) => d.won).length },
+  { id: 'champion', name: 'Champion', icon: 'crown', color: '#ffb02e', text: 'Come first in six road races', n: 6, of: (s) => Object.values(s.cups || {}).filter((c) => c.place === 1).length },
   { id: 'camera', name: 'Good eye', icon: 'camera', color: '#22d3e0', text: 'Fill the shot list', n: 9, of: (s) => s.shots.length },
   { id: 'studio', name: 'Shipped it', icon: 'folder', color: '#4d8bff', text: 'Ship every campaign', n: CAMPAIGNS.length, of: (s) => s.shipped },
 ];

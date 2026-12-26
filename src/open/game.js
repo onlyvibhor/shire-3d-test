@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import { DISTRICTS, inPoly, roadGap } from './plan.js';
 import { floorAt, collide } from './phys.js';
 import { route } from './gps.js';
-import { createRaces, RACES, DUELS, MEDALS, clockTime, carName, roofOf } from './races.js';
+import { createRaces, RACES, DUELS, MEDALS, LEVELS as FIELDS, clockTime, carName, roofOf } from './races.js';
 import { CHAPTERS, BADGES, LEVELS, levelNeed, levelOf, emblem } from './missions.js';
 import { createPhoto, SLOTS } from './photo.js';
 import { createFestival } from './festival.js';
@@ -37,7 +37,7 @@ registerPose('dive', (p, { hips, chest, head, armL, armR, legL, legR }) => {
   legL.knee.rotation.x = legR.knee.rotation.x = 0.1;
 }, [0.6, 0.6]);
 
-export function createGame({ C, ui, map, world, camera, renderer, scene, owner, setTime, state, driver, player, projects, places, career, quest, getIn, getOut, leaveRoom, putAt, travelTo, spotFor, startPlay, sfx, hidden, trophies }) {
+export function createGame({ C, ui, map, world, camera, renderer, scene, fx, owner, setTime, state, driver, player, projects, places, career, quest, getIn, getOut, leaveRoom, putAt, travelTo, spotFor, startPlay, sfx, hidden, trophies }) {
   // ---------- what's been done ----------
   const save = { xp: 0, tasks: [], chapters: [], badges: [], work: [], spotted: [], synced: [], races: {}, ghosts: {}, duels: {}, shots: [], told: [], bank: 0, shipped: 0, track: 'arrive' };
   try {
@@ -77,6 +77,7 @@ export function createGame({ C, ui, map, world, camera, renderer, scene, owner, 
   const banner = el('gbanner');
   const title = el('gtitle');
   const raceEl = el('grace');
+  const stand = el('gstand');
   const count = el('gcount');
   const spot = el('gspot');
   const card = el('gcard', 'modal');
@@ -254,12 +255,14 @@ export function createGame({ C, ui, map, world, camera, renderer, scene, owner, 
     if (b.dataset.badges !== undefined) return closeCard(), openMenu('badges');
     if (b.dataset.car) return cardKeys?.car?.(b.dataset.car);
     if (b.dataset.race) return go(b.dataset.race);
+    if (b.dataset.mode) return cardKeys?.mode?.(b.dataset.mode);
+    if (b.dataset.level) return cardKeys?.level?.(+b.dataset.level);
     if (b.dataset.start !== undefined) return cardKeys?.enter?.();
     closeCard();
   });
 
   // ---------- races ----------
-  const races = createRaces(C, { world, state, driver, getIn, getOut, putAt, fade: ui.fade, sfx, G });
+  const races = createRaces(C, { world, state, driver, getIn, getOut, putAt, fade: ui.fade, sfx, fx, G });
   const medalDot = (m) => `<i class="gm-medal" data-m="${m}"></i>`;
   const goalText = (r, g) => (r.kind === 'score' ? num(g) : clockTime(g).replace(/\.00$/, ''));
   function go(id) {
@@ -268,18 +271,26 @@ export function createGame({ C, ui, map, world, camera, renderer, scene, owner, 
     closeMenu();
     let car = r.cars?.includes(driver.S.on ? driver.car.spec.id : save.car) ? (driver.S.on ? driver.car.spec.id : save.car) : r.cars?.[0];
     const mine = r.duel ? save.duels[id] : save.races[id];
+    // on the road: against others, or against the clock
+    const road = r.kind === 'drive' && !r.duel;
+    const versus = () => road && save.versus !== false;
+    const cup = save.cups?.[id];
     const draw = () => {
       const sp = car && (car === 'moto' ? MOTO : CARS.find((q) => q.id === car));
       showCard(`<div class="gr" style="--c:${r.color}">
         <header><svg viewBox="0 0 200 120" class="gr__map">${miniTrack(r)}</svg><div><h2>${r.duel ? `Race ${esc(r.name)}` : esc(r.name)}</h2><p>${esc(r.sub)}</p>
         <p class="gr__f">${r.kind === 'score' ? '60 seconds' : `${(r.dist / 1000).toFixed(r.dist < 1000 ? 2 : 1)} km`}${mine?.best !== undefined ? `, your best ${r.kind === 'score' ? num(mine.best) : clockTime(mine.best)}` : ''}</p></div></header>
         ${r.duel ? `<p class="gr__v">${emblem('flag', r.color)}<span><b>${esc(r.name)}</b> drives the ${esc(carName(r.car))}. ${mine?.won ? 'You\'ve beaten them once already.' : 'First to the last arch wins.'}</span></p>` : ''}
-        <ul class="gr__m"${r.duel ? ' hidden' : ''}>${[2, 1, 0].map((m) => `<li class="${(mine?.medal ?? -1) >= m ? 'is-won' : ''}">${medalDot(m)}<span>${MEDALS[m]}</span><b>${goalText(r, r.goals[m])}</b></li>`).join('')}</ul>
+        ${road ? `<div class="gr__w"><button data-mode="versus" class="${versus() ? 'is-on' : ''}"><b>Race five others</b><span>${cup?.place < 9 ? `Best finish ${nth(cup.place)}${cup.level >= 0 ? `, won on ${FIELDS[cup.level].name}` : ''}` : 'Start last, finish first'}</span></button><button data-mode="clock" class="${versus() ? '' : 'is-on'}"><b>Time trial</b><span>Alone with your ghost, for medals</span></button></div>` : ''}
+        ${versus() ? `<div class="gr__o"><ul>${races.lineup(r).map((q) => `<li><i style="background:${q.paint}"></i><b>${esc(q.name)}</b><span>${esc(short(q.car))}</span></li>`).join('')}</ul><div class="gr__l">${FIELDS.map((q) => `<button data-level="${q.id}" class="${q.id === (save.level ?? 1) ? 'is-on' : ''}">${q.name}</button>`).join('')}</div></div>` : ''}
+        <ul class="gr__m"${r.duel || versus() ? ' hidden' : ''}>${[2, 1, 0].map((m) => `<li class="${(mine?.medal ?? -1) >= m ? 'is-won' : ''}">${medalDot(m)}<span>${MEDALS[m]}</span><b>${goalText(r, r.goals[m])}</b></li>`).join('')}</ul>
         ${r.cars ? `<div class="gr__c">${r.cars.map((q) => `<button data-car="${q}" class="${q === car ? 'is-on' : ''}">${esc(carName(q))}</button>`).join('')}</div><p class="gr__t">${esc(sp.trait)}</p>` : '<p class="gr__t">Sprint, jump, climb. Every roof has a way up.</p>'}
         <div class="gd__b"><button class="btn" data-start>Start <kbd>E</kbd></button><button class="btn btn--ghost" data-ok>Not now <kbd>Esc</kbd></button></div></div>`, {
         car: (q) => ((car = q), draw()),
         side: (d) => r.cars && ((car = r.cars[(r.cars.indexOf(car) + d + r.cars.length) % r.cars.length]), sfx('click'), draw()),
-        enter: () => (closeCard(), races.start(id, car)),
+        mode: (q) => ((save.versus = q === 'versus'), keep(), sfx('click'), draw()),
+        level: (q) => ((save.level = q), keep(), sfx('click'), draw()),
+        enter: () => (closeCard(), races.start(id, car, versus())),
       });
     };
     draw();
@@ -297,6 +308,8 @@ export function createGame({ C, ui, map, world, camera, renderer, scene, owner, 
     return `<path d="M${pts.map(f).join('L')}${r.laps ? 'Z' : ''}"/><circle class="s" cx="${e[0]}" cy="${e[1]}" r="5"/>`;
   }
   let raceWas = '';
+  const nth = (n) => `${n}${['th', 'st', 'nd', 'rd'][n] || 'th'}`;
+  const short = (id) => (id === 'moto' ? MOTO : CARS.find((q) => q.id === id)).short;
   function onRace(ev, d) {
     if (ev === 'line') {
       count.className = 'is-on';
@@ -326,14 +339,16 @@ export function createGame({ C, ui, map, world, camera, renderer, scene, owner, 
       });
     } else if (ev === 'done') {
       const won = Math.max(0, d.medal - d.was);
-      const pay = (d.r.kind === 'score' ? 20 : 30) + (won ? [0, 100, 220, 400][d.medal + 1] - [0, 100, 220, 400][d.was + 1] : 0) + (d.better && d.old !== undefined ? 60 : 0);
-      sfx(d.medal >= 0 ? 'trophy' : 'goal');
+      const cup = d.versus ? [220, 130, 80, 40, 25, 15][d.place - 1] * (d.cupWas.place > d.place || (d.place === 1 && d.level > d.cupWas.level) ? 1 + d.level * 0.5 : 0.35) : 0;
+      const pay = cup + (d.r.kind === 'score' ? 20 : 30) + (won ? [0, 100, 220, 400][d.medal + 1] - [0, 100, 220, 400][d.was + 1] : 0) + (d.better && d.old !== undefined ? 60 : 0);
+      sfx((d.versus ? d.place < 4 : d.medal >= 0) ? 'trophy' : 'goal');
       const p = state.pos;
-      C.confetti(p.x, p.z, d.medal >= 0 ? ['#cd8a55', '#dfe6ee', '#ffcf4a'][d.medal] : d.r.color, 60, p.y + 3);
+      C.confetti(p.x, p.z, d.versus ? ['#ffcf4a', '#dfe6ee', '#cd8a55'][d.place - 1] || d.r.color : d.medal >= 0 ? ['#cd8a55', '#dfe6ee', '#ffcf4a'][d.medal] : d.r.color, d.place === 1 ? 140 : 60, p.y + 3);
       stopping = 1.6;
       later(1.6, () => {
-        xp(pay, d.r.name);
+        xp(pay, d.versus ? `${nth(d.place)} in ${d.r.name}` : d.r.name);
         check('medal');
+        badges();
         write();
         if (!card.classList.contains('is-open')) result(d);
       });
@@ -349,6 +364,18 @@ export function createGame({ C, ui, map, world, camera, renderer, scene, owner, 
   }
   function result(d) {
     const { r } = d;
+    if (d.versus) {
+      const next = RACES.find((q) => q.kind === 'drive' && !(save.cups?.[q.id]?.place === 1)) || r;
+      const up = d.place === 1 && d.level < 2;
+      return showCard(`<div class="gr gr--end" style="--c:${r.color}">
+        <div class="gr__big" data-m="${3 - d.place}">${d.place < 4 ? medalDot(3 - d.place) : emblem('flag', r.color)}<div><h2>${d.place === 1 ? 'You won' : nth(d.place)}</h2><p>${esc(r.name)}, ${FIELDS[d.level].name.toLowerCase()} field</p></div></div>
+        <ol class="gr__t2">${d.table.map((q, k) => `<li class="${q.me ? 'is-me' : ''}"><em>${k + 1}</em><i style="background:${q.color || 'var(--c)'}"></i><b>${esc(q.name)}</b><span>${esc(short(q.car))}</span><u>${k ? `+${(q.t - d.table[0].t).toFixed(2)}` : clockTime(q.t)}</u></li>`).join('')}</ol>
+        ${d.better || d.lapRecord ? `<p class="gr__n">${d.better ? `Your fastest run here, ${clockTime(d.time)}` : `Your fastest lap here, ${clockTime(d.lap)}`}${d.medal > d.was ? `. That's ${MEDALS[d.medal]} on the clock too` : ''}</p>` : ''}
+        <div class="gd__b"><button class="btn" data-start>Race again <kbd>E</kbd></button>${up ? `<button class="btn btn--ghost" data-level="${d.level + 1}">Try ${FIELDS[d.level + 1].name}</button>` : next !== r ? `<button class="btn btn--ghost" data-race="${next.id}">Next: ${esc(next.name)}</button>` : ''}<button class="btn btn--ghost" data-ok>Drive on</button></div></div>`, {
+        enter: () => (closeCard(), races.start(r.id, d.car, true)),
+        level: (q) => ((save.level = q), keep(), closeCard(), races.start(r.id, d.car, true)),
+      });
+    }
     const score = r.kind === 'score';
     const v = (q) => (score ? num(q) : clockTime(q));
     const target = d.medal < 2 ? r.goals[d.medal + 1] : null;
@@ -367,7 +394,7 @@ export function createGame({ C, ui, map, world, camera, renderer, scene, owner, 
   function drawRace() {
     const run = races.run;
     if (!run) {
-      if (raceWas) (raceWas = ''), raceEl.classList.remove('is-on');
+      if (raceWas) (raceWas = ''), raceEl.classList.remove('is-on'), stand.classList.remove('is-on');
       return;
     }
     const r = run.r;
@@ -375,9 +402,22 @@ export function createGame({ C, ui, map, world, camera, renderer, scene, owner, 
     if (raceWas !== r.id) {
       raceWas = r.id;
       raceEl.style.setProperty('--c', r.color);
-      raceEl.innerHTML = '<div class="grc__a"><b></b><span></span></div><div class="grc__b"></div><i class="grc__p"><u></u><em></em><em></em></i><p></p>';
+      raceEl.innerHTML = `<div class="grc__a">${run.versus ? '<strong></strong>' : ''}<b></b><span></span></div><div class="grc__b"></div><i class="grc__p"><u></u><em></em><em></em></i><p></p><q></q>`;
+      raceEl.classList.toggle('is-versus', !!run.versus);
       raceEl.classList.add('is-on');
+      const F = races.field;
+      stand.classList.toggle('is-on', !!F && !r.duel);
+      rows.clear();
+      standT = 0;
+      if (F && !r.duel) {
+        stand.style.setProperty('--c', r.color);
+        stand.innerHTML = F.order.map((R) => `<div class="${R.me ? 'is-me' : ''}"><em></em><i style="background:${R.me ? 'var(--c)' : R.d.paint}"></i><b>${R.me ? 'You' : esc(R.d.name)}</b><span></span></div>`).join('');
+        F.order.forEach((R, k) => rows.set(R, stand.children[k]));
+        stand.style.height = `${F.order.length * 31}px`;
+      }
+      if (F) for (const [k, R] of F.cars.entries()) if (k) raceEl.querySelector('.grc__p').append(document.createElement('em'));
     }
+    if (races.field) return versusHud(run, races.field);
     const q = raceEl.children;
     const left = score ? Math.max(0, r.secs - run.t) : run.t;
     q[0].children[0].textContent = clockTime(left);
@@ -389,8 +429,6 @@ export function createGame({ C, ui, map, world, camera, renderer, scene, owner, 
       const s = run.score + driver.skill.points * driver.skill.chain;
       const m = r.goals.findIndex((g) => s < g);
       gapEl.innerHTML = m < 0 ? `${medalDot(2)} Gold` : `${medalDot(m)} ${num(r.goals[m])}`;
-    } else if (r.duel) {
-      gapEl.innerHTML = run.beaten ? `${esc(r.name)} is home. Finish within ${Math.ceil(12 - run.t + run.beaten)}` : run.gap === undefined ? esc(r.name) : `<b class="${run.gap >= 0 ? 'up' : 'down'}">${Math.abs(run.gap).toFixed(1)} s</b> ${run.gap >= 0 ? 'ahead of' : 'behind'} ${esc(r.name)}`;
     } else if (run.gap !== null && run.gap !== undefined && run.t > 2) {
       const own = !!save.ghosts?.[r.id];
       gapEl.innerHTML = `<b class="${run.gap >= 0 ? 'up' : 'down'}">${run.gap >= 0 ? '−' : '+'}${Math.abs(run.gap).toFixed(1)}</b> ${own ? 'on your best' : 'on the silver pace car'}`;
@@ -400,8 +438,52 @@ export function createGame({ C, ui, map, world, camera, renderer, scene, owner, 
     }
     const total = score ? r.secs : r.path ? r.dist : r.gates.length * 100;
     q[2].children[0].style.transform = `scaleX(${Math.min(1, (score ? run.t : run.s) / total)})`;
-    q[2].children[1].style.left = run.them ? `${(100 * run.them) / r.dist}%` : '-9px';
+    q[2].children[1].style.left = '-9px';
     q[3].textContent = run.count > 0 ? '' : run.wrong > 1 ? 'Wrong way' : run.missed ? 'Missed a gate. Hold R to rewind, or Backspace for the last one.' : run.off > 0.5 ? `Back in a car: ${Math.ceil(10 - run.off)}` : '';
+  }
+
+  // where everybody is: your place, the ones in front and behind, and the order down the side
+  const rows = new Map();
+  let standT = 0;
+  const put = (n, v) => n.textContent !== v && (n.textContent = v);
+  function versusHud(run, F) {
+    const { r } = run;
+    const q = raceEl;
+    const [a, b, bar, warn, say] = q.children;
+    put(a.children[0], `${F.me.place}`);
+    a.children[0].dataset.n = nth(F.me.place).slice(-2);
+    put(a.children[1], clockTime(run.t));
+    put(a.children[2], r.laps ? `Lap ${Math.min(r.laps, run.lap + 1)} of ${r.laps}` : `${Math.max(0, (F.end - F.me.s) / 1000).toFixed(1)} km to go`);
+    const total = F.end;
+    bar.children[0].style.transform = `scaleX(${Math.max(0, Math.min(1, F.me.s / total))})`;
+    F.cars.forEach((R, k) => {
+      const e = bar.children[k + 1];
+      if (!e) return;
+      e.style.left = `${Math.max(0, Math.min(100, (100 * R.s) / total)).toFixed(2)}%`;
+      e.style.background = R.d.paint;
+    });
+    put(warn, run.count > 0 ? '' : run.wrong > 1 ? 'Wrong way' : run.missed ? 'Missed a gate. Hold R to rewind, or Backspace for the last one.' : run.off > 0.5 ? `Back in a car: ${Math.ceil(10 - run.off)}` : run.beaten ? `${r.name} is home. Finish within ${Math.ceil(12 - run.t + run.beaten)}` : '');
+    // one thing at a time, and only when it's news
+    const m = run.moved;
+    let word = '';
+    if (run.count > 0) word = run.count < 3 ? 'Hit the throttle on Go for a perfect start' : '';
+    else if (run.t < 2 && run.start) word = run.start === 'perfect' ? 'Perfect start' : 'Too early, wheels spinning';
+    else if (m && run.t - m.t < 1.6) word = m.up ? `Up to ${nth(F.me.place)}` : `Down to ${nth(F.me.place)}`;
+    else if (F.me.draft > 0.35) word = 'Slipstream';
+    put(say, word);
+    say.className = word ? (word === 'Slipstream' || (m?.up && run.t - m.t < 1.6) || run.start === 'perfect' ? 'is-on is-good' : 'is-on') : '';
+    if ((standT -= 1) > 0) return;
+    standT = 12;
+    const ahead = run.front ? `<b class="down">${run.gapFront.toFixed(1)} s</b> behind ${esc(run.front.d.name)}` : run.back ? `<b class="up">${run.gapBack.toFixed(1)} s</b> ahead of ${esc(run.back.d.name)}` : '';
+    if (b.innerHTML !== ahead) b.innerHTML = ahead;
+    F.order.forEach((R, k) => {
+      const e = rows.get(R);
+      if (!e) return;
+      e.style.transform = `translateY(${k * 31}px)`;
+      put(e.children[0], `${k + 1}`);
+      const d = (F.me.s - R.s) / Math.max(10, R.s > F.me.s ? Math.abs(driver.S.v) : R.D.u);
+      put(e.children[3], R.me ? '' : R.home ? 'Home' : `${d > 0 ? '+' : '−'}${Math.min(99, Math.abs(d)).toFixed(1)}`);
+    });
   }
 
   // ---------- viewpoints ----------
@@ -785,7 +867,7 @@ export function createGame({ C, ui, map, world, camera, renderer, scene, owner, 
     <h3 class="gm-h">Real briefs</h3><p class="gm-p">Carry one to every team it went through.</p><ul class="gm-br">${quest.briefs().map((b) => `<li style="--c:${b.color}"><div><h3>${esc(b.title)}</h3><p>${esc(b.client)}, ${esc(b.year)}. ${b.stops} stops${b.done ? '. Shipped' : ''}</p></div>${btn(b.active ? 'data-drop' : `data-brief="${b.id}"`, b.active ? 'Drop it' : b.done ? 'Run it again' : 'Take it')}</li>`).join('')}</ul>`],
     races: ['Races', () => `${Object.values(save.races).filter((r) => r.medal >= 0).length}/${RACES.length}`, () => `<ul class="gm-ra">${RACES.map((r) => {
       const m = save.races[r.id];
-      return `<li style="--c:${r.color}"><button data-race="${r.id}"><svg viewBox="0 0 200 120" class="gr__map">${miniTrack(r)}</svg><h3>${esc(r.name)}</h3><p>${esc(r.sub)}</p><footer>${[0, 1, 2].map((k) => `<i class="gm-medal${(m?.medal ?? -1) >= k ? '' : ' is-off'}" data-m="${k}"></i>`).join('')}<b>${m?.best !== undefined ? (r.kind === 'score' ? num(m.best) : clockTime(m.best)) : 'Not run yet'}</b></footer></button></li>`;
+      return `<li style="--c:${r.color}"><button data-race="${r.id}"><svg viewBox="0 0 200 120" class="gr__map">${miniTrack(r)}</svg><h3>${esc(r.name)}</h3><p>${esc(r.sub)}</p><footer>${[0, 1, 2].map((k) => `<i class="gm-medal${(m?.medal ?? -1) >= k ? '' : ' is-off'}" data-m="${k}"></i>`).join('')}${save.cups?.[r.id]?.place < 9 ? `<span class="gm-cup${save.cups[r.id].place === 1 ? ' is-first' : ''}">${nth(save.cups[r.id].place)}</span>` : ''}<b>${m?.best !== undefined ? (r.kind === 'score' ? num(m.best) : clockTime(m.best)) : 'Not run yet'}</b></footer></button></li>`;
     }).join('')}</ul><h3 class="gm-h">Rivals</h3><p class="gm-p">Finish a chapter and its rival comes looking for you. First to the last arch wins.</p><ul class="gm-ra">${DUELS.map((r) => {
       const d = save.duels[r.id];
       const ok = races.open(r);

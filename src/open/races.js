@@ -7,6 +7,8 @@ import { line } from './gps.js';
 import { floorAt, collide } from './phys.js';
 import { CARS, MOTO } from '../carspecs.js';
 import { rideModel } from '../ridemodels.js';
+import { createField, LEVELS } from './field.js';
+export { LEVELS };
 
 export const RACES = [
   { id: 'rose', name: 'Rose Highway', sub: 'End to end, west to east', kind: 'drive', nodes: ['hw', 'he'], color: '#ff4f9e', cars: ['hyper', 'roadster', 'volt', 'drift', 'moto'] },
@@ -32,6 +34,13 @@ export const DUELS = [
   { id: 'd-awards', chapter: 'awards', name: 'Taj', nodes: ['awards', 'razorpay', 'social', 'plaza'], car: 'roadster', paint: '#fbf3e4', color: '#ffcf4a', pace: 1.11, sub: 'Three sides of the old town' },
   { id: 'd-legend', chapter: 'legend', name: 'Rani', nodes: ['hw', 'he'], car: 'hyper', paint: '#e6a51e', color: '#ff4f9e', pace: 1.06, sub: 'The whole Rose Highway' },
 ].map((d) => ({ ...d, kind: 'drive', duel: true, cars: ALL_CARS }));
+// five of them turn up for every race on the road (the quickest first)
+const FIELD = 5;
+const lineup = (r) => {
+  const n = RACES.indexOf(r) * 2;
+  const all = [...DUELS].reverse();
+  return all.filter((_, k) => (k * 4 + n) % 9 < FIELD).slice(0, FIELD);
+};
 export const MEDALS = ['bronze', 'silver', 'gold'];
 export const clockTime = (t) => (!Number.isFinite(t) ? '–' : `${Math.floor(t / 60)}:${(t % 60).toFixed(2).padStart(5, '0')}`);
 const spec = (id) => (id === 'moto' ? MOTO : CARS.find((c) => c.id === id));
@@ -78,7 +87,7 @@ function archGeo() {
   return new THREE.TubeGeometry(path, 90, 0.022, 5);
 }
 
-export function createRaces(C, { world, state, driver, getIn, getOut, putAt, fade, sfx, G }) {
+export function createRaces(C, { world, state, driver, getIn, getOut, putAt, fade, sfx, fx, G }) {
   const glow = (color, opacity) => new THREE.MeshBasicMaterial({ color, transparent: true, opacity, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, toneMapped: false, fog: false });
   const arch = archGeo();
   const veil = new THREE.PlaneGeometry(2, 1).translate(0, 0.5, 0);
@@ -118,7 +127,6 @@ export function createRaces(C, { world, state, driver, getIn, getOut, putAt, fad
       // (every roundabout costs you a little more than the sums say)
       const extra = 1.6 * (r.laps ? r.nodes.length * r.laps : r.nodes.length - 2);
       r.goals = [1.42, 1.18, 1.03].map((k) => Math.round((par + extra) * k));
-      if (r.duel) r.secs = (par + extra) * r.pace;
       r.start = r.path[r.laps ? 6 : 2];
       r.dist = r.len * (r.laps || 1);
       const N = Math.max(3, Math.round(r.len / (r.kind === 'drive' && r.len > 900 ? 190 : 110)));
@@ -229,68 +237,38 @@ export function createRaces(C, { world, state, driver, getIn, getOut, putAt, fad
     return a[0] + (b[0] - a[0]) * Math.max(0, Math.min(1, (s - a[5]) / (b[5] - a[5] || 1))) - t;
   }
 
-  // ---------- the rival ----------
-  let rival = null; // { c: a car of the traffic's making, s, off }
-  function rivalFor(r) {
-    const c = C.traffic.rival(spec(r.car), r.paint);
-    rival = { c, r, s: r.start.s, k: 2, off: -3.7, v: 0, done: false };
-    Object.assign(c, { on: true, kx: 0, kz: 0, ox: 0, oz: 0, spinA: 0, spinV: 0, wait: 0, tilt: 0 });
-    seat(0);
+  // ---------- the others ----------
+  let field = null; // the race you're in: createField(…)
+  let after = null; // … and the last one, its cars still rolling to a stop
+  const level = () => G.save.level ?? 1;
+  function gather(r) {
+    // a rival on their own is as good as they were made; a field is as good as you asked for
+    const who = r.duel ? [{ ...r, skill: 0.985 - (r.pace - 1.06) * 0.417 }] : lineup(r);
+    field = createField(C, { r, who, car: run.car, level: r.duel ? (r.pace > 1.26 ? 0 : r.pace > 1.13 ? 1 : 2) : level(), driver, state, sfx, fx });
   }
-  function seat(dt) {
-    const { c, r } = rival;
-    const P = r.path;
-    while (rival.k < P.length - 2 && P[rival.k + 1].s <= rival.s) rival.k++;
-    const a = P[rival.k];
-    const b = P[Math.min(P.length - 1, rival.k + 1)];
-    const u = Math.max(0, Math.min(1, (rival.s - a.s) / (b.s - a.s || 1)));
-    const dh = Math.atan2(Math.sin(b.h - a.h), Math.cos(b.h - a.h));
-    const h = a.h + dh * u;
-    // knocked about, and back on the line
-    c.kx *= 1 - Math.min(1, dt * 2.4);
-    c.kz *= 1 - Math.min(1, dt * 2.4);
-    c.ox = c.ox * (1 - Math.min(1, dt * 1.1)) + c.kx * dt;
-    c.oz = c.oz * (1 - Math.min(1, dt * 1.1)) + c.kz * dt;
-    c.spinA = ((c.spinA || 0) + (c.spinV || 0) * dt) * (1 - Math.min(1, dt * 2.4));
-    c.spinV = (c.spinV || 0) * (1 - Math.min(1, dt * 3));
-    c.x = a.x + (b.x - a.x) * u + Math.cos(h) * rival.off + c.ox;
-    c.z = a.z + (b.z - a.z) * u - Math.sin(h) * rival.off + c.oz;
-    c.y = a.y + (b.y - a.y) * u;
-    c.h = h;
-    c.v = rival.v;
-    c.tilt += (-Math.atan2(b.y - a.y, b.s - a.s || 1) - c.tilt) * Math.min(1, dt * 6);
-    c.lean = (c.lean || 0) + (dh * rival.v * 0.05 - (c.lean || 0)) * Math.min(1, dt * 4);
+  // away on the word: how you left the line. pedal: 0..1, the throttle as you're holding it
+  function launch(dt) {
+    const p = C.pedal || 0;
+    if (p > 0.3) run.revs = (run.revs || 0) + dt;
+    else run.revs = 0;
+    const D = driver.D;
+    if (!D) return;
+    const idle = D.spec.idle || 0;
+    const want = D.spec.electric ? 0.05 : idle + (D.spec.redline - idle) * (p * 0.72 + (p > 0.3 ? Math.sin(C.time * 31) * 0.03 : 0));
+    D.rpm += (want - D.rpm) * Math.min(1, dt * (p ? 7 : 4));
+    driver.eng.rpm = D.spec.electric ? D.rpm : D.rpm / D.spec.redline;
+    driver.eng.load = p;
   }
-  function chase(dt) {
-    if (!rival) return;
-    const { c, r } = rival;
-    const P = r.path;
-    if (!(run?.count > 0)) {
-      const i = Math.min(P.length - 2, rival.k);
-      const base = ((P[i + 1].s - P[i].s) / Math.max(0.01, r.T[i + 1] - r.T[i])) * (r.par / r.secs);
-      // never out of sight, either way
-      const ahead = run ? rival.s - run.s : 0;
-      let want = rival.done ? 0 : base * (1 + Math.max(-0.12, Math.min(0.1, -ahead / 260)));
-      if (c.wait > 0) (c.wait -= dt * 1.6), (want *= 0.45);
-      rival.v += Math.max(-14 * dt, Math.min(12 * dt, want - rival.v));
-      rival.s = Math.min(r.len - 3, rival.s + rival.v * dt);
-      // round whatever's in the way
-      const sx = Math.sin(c.h);
-      const sz = Math.cos(c.h);
-      const list = C.traffic.cars.filter((o) => o !== c && o.on && Math.abs(o.x - c.x) < 34 && Math.abs(o.z - c.z) < 34).map((o) => [o.x, o.z]);
-      list.push([state.pos.x, state.pos.z]);
-      const free = (off) => list.every(([x, z]) => {
-        const dx = x - c.x;
-        const dz = z - c.z;
-        const f = dx * sx + dz * sz;
-        const l = dx * sz - dz * sx + rival.off;
-        return f < -4.5 || f > 8 + rival.v * 0.9 || Math.abs(l - off) > 2.5;
-      });
-      const half = P[rival.k].half;
-      const to = [0, -3.4, 2.2, -half * 0.45 - 3].find(free) ?? rival.off;
-      rival.off += Math.max(-4.4 * dt, Math.min(4.4 * dt, to - rival.off));
-    }
-    seat(dt);
+  function away() {
+    const D = driver.D;
+    if (!D) return;
+    // on it just as the lights change: everything hooks up. Sat on it since the start: it all goes up in smoke
+    const t = run.revs || 0;
+    if (t > 0.02 && t < 0.62) {
+      run.kick = 0.6;
+      D.boost = 1;
+      run.start = 'perfect';
+    } else if (t > 1.3) (run.bog = 0.9), (run.start = 'spin');
   }
 
   // ---------- a run ----------
@@ -340,16 +318,21 @@ export function createRaces(C, { world, state, driver, getIn, getOut, putAt, fad
     v.obj.position.set(v.x, v.y, v.z);
     putAt(p.x, p.z, null, p.y + 2);
     getIn(v, true);
-    for (const c of C.traffic.cars) if (c.on && Math.hypot(c.x - p.x, c.z - p.z) < 40) (c.on = false), (c.y = -99);
+    for (const c of C.traffic.cars) if (c.on && !c.rival && Math.hypot(c.x - p.x, c.z - p.z) < 40) (c.on = false), (c.y = -99);
   }
-  function start(id, car) {
+  // versus: with others on the road (a duel always is)
+  function start(id, car, versus = false) {
     const r = ALL.find((q) => q.id === id);
     quit(true);
     const go = () => {
       run = { r, car: car || r.cars?.[0], t: 0, count: 3.4, i: 0, k: 0, s: 0, lap: 0, laps: [], splits: [], tape: [], tapeT: 0, score: 0, off: 0, tick: 4 };
       if (r.cars) G.save.car = run.car;
       lineUp();
-      if (r.duel) rivalFor(r);
+      marks.length = 0;
+      after?.clear();
+      after = null;
+      run.versus = r.kind === 'drive' && (r.duel || versus);
+      if (run.versus) gather(r);
       else ghostFor(r, run.car);
       show();
       document.body.classList.add('is-racing');
@@ -362,8 +345,8 @@ export function createRaces(C, { world, state, driver, getIn, getOut, putAt, fad
     spotMark.visible = false;
     if (ghost) ghost.obj.visible = false;
     ghost = null;
-    if (rival) rival.c.on = false;
-    rival = null;
+    C.raceT = 0;
+    driver.S.draft = 0;
     document.body.classList.remove('is-racing');
   }
   function quit(quiet = false) {
@@ -371,21 +354,40 @@ export function createRaces(C, { world, state, driver, getIn, getOut, putAt, fad
     const r = run.r;
     run = null;
     clear();
+    field?.clear();
+    field = null;
     G.onRace?.('quit', { r, quiet });
     return true;
   }
   function finish() {
     const r = run.r;
+    if (field) {
+      // home: the rest race on behind you
+      field.me.home = run.t;
+      field.cars.forEach((R) => (R.at = R.home || run.t + Math.max(0.05, (field.end - R.s) / Math.max(14, R.D.u))));
+      after = field;
+      field = null;
+    }
     if (r.duel) {
       const d = (G.save.duels[r.id] ||= {});
-      const res = { r, car: run.car, duel: true, won: !run.beaten, time: run.t, by: run.gap, first: !d.won, old: d.best };
+      const them = after.cars[0];
+      const res = { r, car: run.car, duel: true, won: !them.home, time: run.t, by: them.at - run.t, first: !d.won, old: d.best, start: run.start };
       if (res.won) (d.won = true), (d.best = Math.min(d.best ?? 1e9, +run.t.toFixed(2)));
       d.tries = (d.tries || 0) + 1;
       run = null;
       clear();
       return G.onRace?.('done', res);
     }
-    const res = { r, car: run.car, laps: run.laps, splits: run.splits };
+    const res = { r, car: run.car, laps: run.laps, splits: run.splits, versus: run.versus };
+    if (run.versus) {
+      res.table = [...after.cars.map((R) => ({ name: R.d.name, car: R.d.car, color: R.d.paint, t: R.at })), { name: 'You', car: run.car, t: run.t, me: true }].sort((a, b) => a.t - b.t);
+      res.place = res.table.findIndex((q) => q.me) + 1;
+      res.level = after.level.id;
+      const cup = ((G.save.cups ||= {})[r.id] ||= { place: 9, level: -1 });
+      res.cupWas = { ...cup };
+      if (res.place < cup.place) cup.place = res.place;
+      if (res.place === 1 && res.level > cup.level) cup.level = res.level;
+    }
     const old = G.save.races[r.id] || {};
     let medal = -1;
     let better;
@@ -424,6 +426,26 @@ export function createRaces(C, { world, state, driver, getIn, getOut, putAt, fad
     clear();
     G.onRace?.('done', res);
   }
+  // which gate, which lap: kept with the time, for winding back
+  const marks = [];
+  function snap() {
+    if (marks.at(-1)?.i !== run.i) marks.push({ t: run.t, i: run.i, lap: run.lap, n: run.laps.length });
+  }
+  function wind(t) {
+    if (!(t < run.t)) return;
+    run.t = t;
+    while (marks.length > 1 && marks.at(-1).t > t) marks.pop();
+    const m = marks[0] && marks.at(-1);
+    if (m && m.i < run.i) {
+      Object.assign(run, { i: m.i, lap: m.lap });
+      run.splits.length = m.i;
+      run.laps.length = m.n;
+      show();
+    }
+    while (run.tape.length && run.tape.at(-1)[0] > t * 10) run.tape.pop();
+    run.wrong = run.missed = 0;
+    field.rewindTo(t);
+  }
   const where = () => {
     const h = driver.S.on ? driver.S.heading : state.heading;
     return [Math.round(state.pos.x * 10), Math.round(state.pos.y * 10), Math.round(state.pos.z * 10), Math.round(h * 100)];
@@ -437,8 +459,14 @@ export function createRaces(C, { world, state, driver, getIn, getOut, putAt, fad
       s.small.rotation.y = s.flag.rotation.y = t * 0.9;
       s.g.children[0].scale.setScalar(1 + Math.sin(t * 3) * 0.05);
     }
-    if (!run || paused) return;
-    if (rival) chase(dt);
+    if (paused) return;
+    if (after && !run) {
+      if (after.cool(dt, (after.t = (after.t ?? after.me.home) + dt))) after = null;
+      return;
+    }
+    if (!run) return;
+    // winding time back winds everybody's back
+    if (field && driver.S.back > 0 && !(run.count > 0)) return wind(driver.S.undo);
     const r = run.r;
     if (run.count > 0) {
       run.count -= dt;
@@ -446,11 +474,20 @@ export function createRaces(C, { world, state, driver, getIn, getOut, putAt, fad
       if (n !== run.tick) {
         run.tick = n;
         sfx('beep', { hi: n <= 0 });
+        if (n <= 0) away();
         G.onRace?.('count', n);
       }
-      if (run.count > 0) return void ghostAt(0);
+      if (run.count > 0) {
+        launch(dt);
+        field?.wait(dt, t);
+        return void ghostAt(0);
+      }
     }
     run.t += dt;
+    C.raceT = run.t;
+    field?.update(dt, run.t);
+    if (run.kick > 0 && driver.D) (run.kick -= dt), (driver.D.u += 9 * dt);
+    if (run.bog > 0 && driver.D) (run.bog -= dt), (driver.D.spin = 1), driver.D.u > 3 && (driver.D.u -= 9 * dt);
     const P = state.pos;
     if (r.kind === 'score') {
       if (run.t >= r.secs) return finish();
@@ -488,12 +525,20 @@ export function createRaces(C, { world, state, driver, getIn, getOut, putAt, fad
       const L = Math.hypot(next.x - prev.x, next.z - prev.z);
       run.s = run.i * 100 + 100 * Math.max(0, 1 - Math.hypot(next.x - P.x, next.z - P.z) / L);
     }
-    if (rival) {
-      run.gap = (run.s - rival.s) / Math.max(12, rival.v, Math.abs(driver.S.v));
-      run.them = rival.s;
-      if (!run.beaten && rival.s >= r.gates.at(-1).s) (run.beaten = run.t), sfx('time');
-      if (run.s > 0 && rival.s >= r.len - 4) rival.done = true;
+    if (field) {
+      const o = field.order;
+      const k = field.me.place - 1;
+      const secs = (q) => (q.s - field.me.s) / Math.max(9, field.me.s > q.s ? q.D.u : Math.abs(driver.S.v));
+      run.front = o[k - 1];
+      run.back = o[k + 1];
+      run.gapFront = run.front ? Math.max(0, run.front.home ? run.t - run.front.home + (field.end - field.me.s) / Math.max(12, driver.S.v) : secs(run.front)) : 0;
+      run.gapBack = run.back ? Math.max(0, -secs(run.back)) : 0;
+      if (r.duel) run.gap = run.front ? -run.gapFront : run.gapBack;
+      if (run.place && run.place !== field.me.place && run.t > 1) (run.moved = { up: field.me.place < run.place, t: run.t });
+      run.place = field.me.place;
+      if (r.duel && !run.beaten && field.cars[0].home) (run.beaten = run.t), sfx('time');
       if (run.beaten && run.t - run.beaten > 12) return finish();
+      snap();
     } else run.gap = gap(run.t, run.s);
     ghostAt(run.t);
     run.tapeT -= dt;
@@ -513,9 +558,18 @@ export function createRaces(C, { world, state, driver, getIn, getOut, putAt, fad
   }
   return {
     start, quit, update, signs, open,
-    get rival() {
-      return rival;
+    lineup,
+    get field() {
+      return field;
     },
+    get after() {
+      return after;
+    },
+    // the others, for the little map
+    dots() {
+      return (field || after)?.cars.map((R) => [R.x, R.z, R.d.paint, 6]) || [];
+    },
+    loudest: () => (field || after)?.loudest(),
     get run() {
       return run;
     },
@@ -530,6 +584,7 @@ export function createRaces(C, { world, state, driver, getIn, getOut, putAt, fad
       if (!run || run.r.kind === 'score') return false;
       const p = run.i ? gateAt(run.i - 1) : run.r.start;
       lineUp();
+      if (field) field.me.i = Math.round(p.s / field.T.gap) + run.lap * field.T.n;
       if (run.r.path) run.k = Math.max(0, run.r.path.indexOf(p)) + run.lap * run.r.path.length;
       return true;
     },
