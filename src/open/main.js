@@ -447,6 +447,7 @@ let warming = false;
 const PACE = 'shire-city-pace';
 const pace = createPace({
   start: Number(sessionStorage.getItem(PACE) || 0),
+  mode: Number(localStorage.getItem('shire-city-picture') || 0),
   save: (n) => sessionStorage.setItem(PACE, n),
   // (drawn again in the same frame, so the change itself is never seen)
   apply: (s) => renderer.setPixelRatio(pixelRatio(innerWidth, innerHeight) * s.sharp),
@@ -1707,7 +1708,7 @@ function frame() {
   if (warming) return;
   const dt = clock.getDelta();
   tick(Math.min(0.05, dt));
-  if (window.DRAW === undefined && !document.hidden) pace.frame(dt);
+  if (window.DRAW === undefined && !document.hidden && !ui.modalOpen()) pace.frame(dt);
   // (three.js poses skinned bodies once per frame number, and the shadow pass uses the number up: on
   // frames without one, people would be drawn where they were a frame ago)
   renderer.info.render.frame++;
@@ -1747,6 +1748,7 @@ game = createGame({
 });
 
 shell = createShell({
+  pace, setPicture: (m) => (localStorage.setItem('shire-city-picture', m), sessionStorage.removeItem(PACE), pace.setMode(m)),
   game, ui, map, state, camera, setMode, travelTo, pad, times: TIMES, cams: CAMS,
   getTime: () => timeI, setTime: (i) => (i === timeI ? 0 : ((timeI = i), applyTime())),
   getCam: () => camI, setCam: (i) => ((camI = i), (state.dist = CAMS[i][1])),

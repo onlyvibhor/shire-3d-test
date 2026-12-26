@@ -16,7 +16,7 @@ const CONTROLS = [
 ];
 const LEVELS = [['master', 'Master'], ['music', 'Music'], ['ambience', 'Ambience'], ['sfx', 'Effects'], ['films', 'Film audio']];
 
-export function createShell({ game, ui, map, state, camera, times, getTime, setTime, setMode, cams, getCam, setCam, travelTo, pad }) {
+export function createShell({ game, ui, map, state, camera, times, getTime, setTime, setMode, cams, getCam, setCam, travelTo, pad, pace, setPicture }) {
   // ---------- pages of the pause menu ----------
   game.addTab('map', ['Map', () => '', () => '<div class="gm-map"></div>'], true);
   game.addTab('me', ['Vibhor', () => '', () => `<div class="gm-me">
@@ -30,10 +30,11 @@ export function createShell({ game, ui, map, state, camera, times, getTime, setT
   const pick = (name, list, on) => `<div class="gm-pick" role="group" aria-label="${name}">${list.map((q, i) => `<button data-shell="${name}" data-v="${i}" aria-pressed="${i === on}">${esc(q)}</button>`).join('')}</div>`;
   game.addTab('settings', ['Settings', () => '', () => {
     const a = audioSettings();
+    const picture = `<h3>Picture</h3>${pick('picture', ['Automatic', 'Sharpest', 'Smoothest'], pace.mode)}<p style="margin-top:12px">${pace.fps ? `Running at about ${pace.fps} frame${pace.fps === 1 ? "" : "s"} a second.` : 'Automatic softens the picture a little when your computer falls behind.'}</p>`;
     return `<div class="gm-set"><section><h3>Sound</h3>${LEVELS.map(([k, n]) => `<label>${n}<input type="range" min="0" max="1" step="0.01" value="${a[k]}" data-vol="${k}"></label>`).join('')}<button class="btn btn--ghost" data-shell="mute">${a.muted ? 'Unmute' : 'Mute'}</button>
       <h3>Time of day</h3>${pick('time', times.map((q) => q.label), getTime())}<h3>Camera on foot</h3>${pick('cam', cams.map((q) => q[0]), getCam())}
       <h3>Guided tour</h3><p>Every place, one after another.</p><button class="btn btn--ghost" data-shell="tour">Start the tour</button></section>
-      ${CONTROLS.map(([n, l]) => `<section><h3>${n}</h3><dl>${l.map(([k, v]) => `<div><dt>${kb(k)}</dt><dd>${v}</dd></div>`).join('')}</dl></section>`).join('')}</div>`;
+      ${CONTROLS.map(([n, l], i) => `<section><h3>${n}</h3><dl>${l.map(([k, v]) => `<div><dt>${kb(k)}</dt><dd>${v}</dd></div>`).join('')}</dl>${i === CONTROLS.length - 1 ? picture : ''}</section>`).join('')}</div>`;
   }]);
   game.onTab = (tab, menu) => {
     if (tab === 'map') map.mount(menu.querySelector('.gm-map'));
@@ -48,6 +49,7 @@ export function createShell({ game, ui, map, state, camera, times, getTime, setT
     if (what === 'mute') (startAudio(), toggleMute());
     if (what === 'time') setTime(+v);
     if (what === 'cam') setCam(+v);
+    if (what === 'picture') setPicture(+v);
     if (what === 'tour') return game.closeMenu(), setMode('tour');
     game.redraw();
   };

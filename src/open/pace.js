@@ -11,8 +11,11 @@ const SLOW = 1 / 48; // a frame longer than this is slow
 const WINDOW = 90; // frames in one look
 const CALM = 25; // seconds of easy running before trying a step back up
 
-export function createPace({ apply, start = 0, save = () => {} }) {
-  let level = Math.max(0, Math.min(STEPS.length - 1, start | 0));
+// mode: 0 looks after itself, 1 always as sharp as it gets, 2 always as light as it gets
+export function createPace({ apply, start = 0, mode = 0, save = () => {} }) {
+  const FIXED = [null, 0, STEPS.length - 1];
+  let level = FIXED[mode] ?? Math.max(0, Math.min(STEPS.length - 1, start | 0));
+  let mean = 0; // seconds a frame, lately
   let times = [];
   let slowLooks = 0;
   let calm = 0;
@@ -33,6 +36,15 @@ export function createPace({ apply, start = 0, save = () => {} }) {
   return {
     get level() { return level; },
     get step() { return STEPS[level]; },
+    get mode() { return mode; },
+    get fps() { return mean ? Math.round(1 / mean) : 0; },
+    setMode(m) {
+      mode = m;
+      trial = null;
+      stuck = false;
+      ups = fails = 0;
+      if (level !== (FIXED[m] ?? 0)) set(FIXED[m] ?? 0);
+    },
     // something big just happened (a door, a journey, a hidden tab): don't judge by it
     skip(s = 2) {
       wait = Math.max(wait, s);
@@ -42,6 +54,8 @@ export function createPace({ apply, start = 0, save = () => {} }) {
       if (dt > 0.4 && ++long < 4) return this.skip(0.3); // (the tab was away; one after another, it's really that slow)
       if (dt <= 0.4) long = 0;
       if (wait > 0) return void (wait -= dt);
+      mean += (dt - (mean || dt)) * 0.03 + (mean ? 0 : dt);
+      if (mode) return;
       times.push(dt);
       if (times.length < WINDOW && times.reduce((a, b) => a + b, 0) < 3) return;
       const typical = times.sort((a, b) => a - b)[times.length >> 1];
