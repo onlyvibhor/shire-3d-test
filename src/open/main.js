@@ -6,7 +6,9 @@ import { repairAllNormals } from '../normals.js';
 import * as THREE from 'three';
 import { step, finishLoading, hideLoader } from '../loading.js';
 import { loadFonts } from '../type.js';
-import { startAudio, sfx, updateAudio } from '../audio.js';
+import { startAudio, sfx, updateAudio, useScore, sting, audioDebug } from '../audio.js';
+import { createScore } from './score.js';
+import { STATIONS } from './tracks.js';
 import '../style.css';
 import '../theme.css';
 import '../mobile.css';
@@ -390,7 +392,7 @@ function endPlay(done = false) {
 }
 
 // ---------- vehicles ----------
-const KEYS_CAR = '<kbd>W</kbd><kbd>S</kbd> go, brake <kbd>A</kbd><kbd>D</kbd> steer <kbd>Space</kbd> handbrake <kbd>Shift</kbd> boost <kbd>R</kbd> hold to rewind <kbd>C</kbd> view <kbd>E</kbd> get out';
+const KEYS_CAR = '<kbd>W</kbd><kbd>S</kbd> go, brake <kbd>A</kbd><kbd>D</kbd> steer <kbd>Space</kbd> handbrake <kbd>Shift</kbd> boost <kbd>R</kbd> hold to rewind <kbd>C</kbd> view <kbd>N</kbd> radio <kbd>E</kbd> get out';
 const bar = document.getElementById('ridebar');
 const barKeys = bar.querySelector('.ridebar__keys');
 const speedEl = document.getElementById('ride-speed');
@@ -832,11 +834,13 @@ addEventListener('keydown', (e) => {
   else if (k === 'i') ui.openAbout();
   else if (k === 'h') ui.toggleHire(true);
   else if (k === 'b' && !driver.S.on) bringRide();
+  else if (k === 'n' && driver.S.on) nextStation();
   else if (k === 't') setMode(state.mode === 'tour' ? 'walk' : 'tour');
   else if (state.mode === 'tour' && (k === 'arrowright' || k === 'arrowleft')) tourStep(k === 'arrowright' ? 1 : -1);
 });
 addEventListener('keyup', (e) => keys.delete(e.key.toLowerCase()));
 addEventListener('blur', () => keys.clear());
+useScore(createScore);
 for (const ev of ['pointerdown', 'keydown', 'touchstart', 'touchend', 'click']) addEventListener(ev, startAudio, { passive: true });
 initTouch({ onJump: () => (driver.S.on ? 0 : jump()), onBell: () => sfx('horn'), onGetOff: () => getOut(), onUse: () => act(near), isRiding: () => driver.S.on });
 let drag = null;
@@ -1653,6 +1657,7 @@ function tick(dt) {
       }
     }
     if (pad.hit[11]) cycleCam();
+    if (pad.hit[15] && driver.S.on) nextStation();
   }
   hud.update(t, driver.S.on && driver.car.spec.id !== 'cycle' ? driver : null, driver.S.on ? driver.car.spec : null);
   if (state.mode === 'walk' && !modal) {
@@ -1762,6 +1767,7 @@ function tick(dt) {
   if (frameN++ % pace.step.shade === 0) renderer.shadowMap.needsUpdate = true;
 
   Object.assign(ear, { yaw: state.yaw, night: state.night, speed: driver.S.on ? 0 : state.speed, running: state.speed > 7, mode: state.mode, room: state.indoor?.id || null, surface: state.indoor ? 'stone' : surface(P.x, P.z), coastDist: coastZ(P.x) - P.z, air: state.air, riding: driver.S.on, engine: driver.S.on && driver.eng.on ? driver.eng : null, other: state.indoor ? null : game?.races.loudest(), crowd: districtAt(P.x, P.z) ? 0.8 : 0.1, woods: Math.max(0, 1 - Math.hypot(P.x + 690, P.z + 260) / 160) });
+  ear.score = mood(dt);
   ear.pos.copy(state.pos);
   if (driver.S.on) ear.speed = state.speed;
   try {
@@ -1769,6 +1775,57 @@ function tick(dt) {
   } catch {
     /* sound is a nicety */
   }
+}
+// ---------- what the band should be playing ----------
+let station = 0;
+try {
+  station = Math.max(0, Math.min(STATIONS.length - 1, +(localStorage.getItem('city-radio') || 0)));
+} catch {
+  /* storage may be blocked */
+}
+const radioOn = () => driver.S.on && driver.car.spec.id !== 'cycle' && STATIONS[station].id;
+function nextStation() {
+  if (!driver.S.on || driver.car.spec.id === 'cycle' || game.races.run) return;
+  station = (station + 1) % STATIONS.length;
+  try {
+    localStorage.setItem('city-radio', station);
+  } catch {
+    /* it just won't be remembered */
+  }
+  toast(`<b>📻 ${STATIONS[station].name}</b> ${STATIONS[station].say} <kbd>N</kbd>`, 2200);
+}
+// rooms share the music of the part of town they belong to
+const ROOM_SKIN = { home: 'plaza', brand: 'plaza', pmm: 'razorpay', lab: 'art', fun: 'films' };
+const band = { skin: 'plaza', for: 0, push: 0 };
+function mood(dt) {
+  const n = state.night > 0.55 ? 2 : timeI === 1 ? 1 : 0;
+  const run = game?.races.run;
+  const m = { id: null, energy: 0.4, indoor: false, quiet: 0 };
+  // a film or a page of somebody's work playing its own sound comes first; behind a menu it only steps back
+  if (document.querySelector('#webpop.is-open')) m.quiet = 2;
+  else if (state.mode !== 'intro' && !game?.scenes.on && !run && ui.modalOpen()) m.quiet = 1;
+  if (state.mode === 'intro') m.id = 'intro';
+  else if (run) {
+    // (it builds towards the line, and with somebody right behind you)
+    const to = run.r.kind === 'score' ? run.t / run.r.secs : (run.s || 0) / (game.races.field?.end || run.r.len * (run.r.laps || 1));
+    m.id = run.count > 0 ? 'grid' : run.r.foot ? 'tops' : 'race';
+    m.energy = run.count > 0 ? 0.1 : Math.min(1, 0.45 + to * 0.35 + (Math.min(run.gapFront || 9, run.gapBack || 9) < 1 ? 0.2 : 0));
+  } else if (game?.festival.on) (m.id = 'festival'), (m.energy = 0.9);
+  else if (game?.scenes.on) m.id = `story:${n}`;
+  else if (radioOn()) (m.id = `radio:${STATIONS[station].id}:${n}`), (m.energy = Math.min(1, 0.12 + Math.abs(driver.S.v) / 36));
+  else {
+    const room = state.indoor?.id;
+    const here = room ? ROOM_SKIN[room] || room : districtAt(state.pos.x, state.pos.z)?.key || 'wild';
+    // (only once you've really gone somewhere: not for cutting a corner)
+    if (here !== band.skin && (band.for += dt) > (room ? 0.2 : 2.5)) (band.skin = here), (band.for = 0);
+    else if (here === band.skin) band.for = 0;
+    const high = !room && state.pos.y - ground(state.pos.x, state.pos.z) > 6;
+    band.push += ((state.speed > 5 ? 1 : 0) - band.push) * Math.min(1, dt * 0.35);
+    m.id = `walk:${band.skin}:${n}${high ? ':h' : ''}`;
+    m.energy = room ? 0.28 : 0.35 + band.push * 0.3 + (high ? 0.2 : 0);
+    m.indoor = !!room;
+  }
+  return m;
 }
 function frame() {
   if (warming) return;
@@ -1802,7 +1859,7 @@ document.getElementById('keys').innerHTML = `<div><kbd>WASD</kbd> move <kbd>Shif
 
 C.onBank = (n) => game?.bank(n);
 game = createGame({
-  C, ui, map, world, camera, renderer, scene, fx, owner: OWNER, state, driver, player, projects: PROJECTS, career: CHAPTERS, places: PLACES, quest, getIn, getOut, leaveRoom, putAt, spotFor, travelTo, startPlay, sfx: say,
+  C, ui, map, world, camera, renderer, scene, fx, owner: OWNER, state, driver, player, projects: PROJECTS, career: CHAPTERS, places: PLACES, quest, getIn, getOut, leaveRoom, putAt, spotFor, travelTo, startPlay, sting, sfx: say,
   setTime(i) {
     const was = timeI;
     timeI = i;
@@ -1831,7 +1888,7 @@ await plainKits().catch((e) => console.warn(e)); // (without them everything is 
 C.B.update(camera.position.x, camera.position.z);
 tick(0.016);
 await finishLoading({ renderer, scene, camera, render: () => renderer.render(scene, camera) });
-window.__city = { game, shell, player, moves, phys, dressed, streets, C, state, driver, map, scene, camera, renderer, ui, act, putAt, travelTo, tick, enterRoom, leaveRoom, getIn, getOut, floorAt, collide, ground, PLACES, STOPS, keys, setMode, cycleTime, time: (i) => ((timeI = i), applyTime()), get near() { return near; } };
+window.__city = { audio: audioDebug, nextStation, game, shell, player, moves, phys, dressed, streets, C, state, driver, map, scene, camera, renderer, ui, act, putAt, travelTo, tick, enterRoom, leaveRoom, getIn, getOut, floorAt, collide, ground, PLACES, STOPS, keys, setMode, cycleTime, time: (i) => ((timeI = i), applyTime()), get near() { return near; } };
 renderer.setAnimationLoop(frame);
 hideLoader();
 ui.ready();

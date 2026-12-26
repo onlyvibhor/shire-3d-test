@@ -37,7 +37,7 @@ registerPose('dive', (p, { hips, chest, head, armL, armR, legL, legR }) => {
   legL.knee.rotation.x = legR.knee.rotation.x = 0.1;
 }, [0.6, 0.6]);
 
-export function createGame({ C, ui, map, world, camera, renderer, scene, fx, owner, setTime, state, driver, player, projects, places, career, quest, getIn, getOut, leaveRoom, putAt, travelTo, spotFor, startPlay, sfx, hidden, trophies }) {
+export function createGame({ C, ui, map, world, camera, renderer, scene, fx, owner, setTime, state, driver, player, projects, places, career, quest, getIn, getOut, leaveRoom, putAt, travelTo, spotFor, startPlay, sfx, sting, hidden, trophies }) {
   // ---------- what's been done ----------
   const save = { xp: 0, tasks: [], chapters: [], badges: [], work: [], spotted: [], synced: [], races: {}, ghosts: {}, duels: {}, shots: [], told: [], bank: 0, shipped: 0, track: 'arrive' };
   try {
@@ -144,7 +144,8 @@ export function createGame({ C, ui, map, world, camera, renderer, scene, fx, own
     banner.innerHTML = `${b.art}<div><p>${esc(b.head)}</p><h2>${esc(b.name)}</h2>${b.text ? `<span>${esc(b.text)}</span>` : ''}</div>`;
     banner.style.setProperty('--c', b.color || '#ff4f9e');
     banner.classList.add('is-on');
-    sfx(b.sound || 'goal');
+    if (b.sound === 'badge') sting('badge');
+    else sfx(b.sound || 'goal');
     setTimeout(() => banner.classList.remove('is-on'), b.ms || 3400);
     setTimeout(nextShout, (b.ms || 3400) + 450);
   }
@@ -163,7 +164,7 @@ export function createGame({ C, ui, map, world, camera, renderer, scene, fx, own
       if (save.badges.includes(b.id) || b.of(save) < b.n) continue;
       save.badges.push(b.id);
       keep();
-      shout({ art: emblem(b.icon, b.color), head: 'Badge earned', name: b.name, text: b.text, color: b.color, sound: 'trophy' });
+      shout({ art: emblem(b.icon, b.color), head: 'Badge earned', name: b.name, text: b.text, color: b.color, sound: 'badge' });
       xp(200, b.name);
     }
   }
@@ -329,7 +330,7 @@ export function createGame({ C, ui, map, world, camera, renderer, scene, fx, own
       areaTitle('Race over', `${d.r.name}. The start is where you left it.`, d.r.color);
     } else if (ev === 'done' && d.duel) {
       const p = state.pos;
-      sfx(d.won ? 'trophy' : 'time');
+      sting(d.won ? 'win' : 'lose');
       if (d.won) C.confetti(p.x, p.z, d.r.color, 90, p.y + 3);
       stopping = 1.6;
       later(1.6, () => {
@@ -342,7 +343,7 @@ export function createGame({ C, ui, map, world, camera, renderer, scene, fx, own
       const won = Math.max(0, d.medal - d.was);
       const cup = d.versus ? [220, 130, 80, 40, 25, 15][d.place - 1] * (d.cupWas.place > d.place || (d.place === 1 && d.level > d.cupWas.level) ? 1 + d.level * 0.5 : 0.35) : 0;
       const pay = cup + (d.r.kind === 'score' ? 20 : 30) + (won ? [0, 100, 220, 400][d.medal + 1] - [0, 100, 220, 400][d.was + 1] : 0) + (d.better && d.old !== undefined ? 60 : 0);
-      sfx((d.versus ? d.place < 4 : d.medal >= 0) ? 'trophy' : 'goal');
+      sting((d.versus ? d.place < 4 : d.medal >= 0) ? 'win' : 'lose');
       const p = state.pos;
       C.confetti(p.x, p.z, d.versus ? ['#ffcf4a', '#dfe6ee', '#cd8a55'][d.place - 1] || d.r.color : d.medal >= 0 ? ['#cd8a55', '#dfe6ee', '#ffcf4a'][d.medal] : d.r.color, d.place === 1 ? 140 : 60, p.y + 3);
       stopping = 1.6;

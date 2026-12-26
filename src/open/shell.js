@@ -11,7 +11,7 @@ const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&l
 const kb = (s) => s.split(' ').map((k) => `<kbd>${k}</kbd>`).join('');
 const CONTROLS = [
   ['On foot', [['W A S D', 'Move'], ['Shift', 'Sprint'], ['Space', 'Jump, vault, climb'], ['S', 'Climb down'], ['E', 'Use, talk, get in'], ['G', 'Lift the camera'], ['B', 'Bring my ride'], ['Q', 'Stroll'], ['V', 'Mouse look']]],
-  ['Driving', [['W S', 'Go, brake'], ['A D', 'Steer'], ['Space', 'Handbrake, to drift'], ['Shift', 'Boost'], ['R', 'Hold to rewind'], ['C', 'Change the view'], ['E', 'Get out']]],
+  ['Driving', [['W S', 'Go, brake'], ['A D', 'Steer'], ['Space', 'Handbrake, to drift'], ['Shift', 'Boost'], ['R', 'Hold to rewind'], ['C', 'Change the view'], ['N', 'Next radio station'], ['E', 'Get out']]],
   ['Anywhere', [['Esc', 'This menu'], ['J', 'Missions'], ['O', 'Map'], ['P', 'About this place'], ['L', 'Time of day'], ['I', 'Vibhor'], ['H', 'Work with me']]],
 ];
 const LEVELS = [['master', 'Master'], ['music', 'Music'], ['ambience', 'Ambience'], ['sfx', 'Effects'], ['films', 'Film audio']];

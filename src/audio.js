@@ -88,6 +88,11 @@ function makeImpulse(seconds, decay) {
   return buf;
 }
 
+// a page can bring its own music (the open city does: open/score.js) in place of what's written here
+let score = null;
+let scoreWith = null;
+export const useScore = (make) => (scoreWith = make);
+export const sting = (kind) => score?.sting(kind);
 let started = false;
 // Call from a user gesture. Safe to call many times.
 export function startAudio() {
@@ -123,7 +128,8 @@ export function startAudio() {
     if (!document.hidden && ctx.state !== 'running') ctx.resume().catch(() => {});
   });
   buildAmbience();
-  music.start();
+  if (scoreWith) score = scoreWith({ ctx, out: bus.music, reverb });
+  else music.start();
   films.start();
 }
 
@@ -812,7 +818,8 @@ export function updateAudio(s, dt) {
   const outside = !s.room;
   const day = 1 - s.night;
   // music follows the place, and outdoors the time of day
-  music.set(s.mode === 'intro' ? 'intro' : s.room ? s.room : s.night > 0.55 ? 'night' : 'day');
+  if (score) score.set(s.score);
+  else music.set(s.mode === 'intro' ? 'intro' : s.room ? s.room : s.night > 0.55 ? 'night' : 'day');
   // ambience levels
   const height = Math.max(0, Math.min(1, (s.pos.y - 4) / 14));
   setLevelSmooth(amb.wind.g, outside ? 0.05 + height * 0.12 + Math.max(0, 1 - s.coastDist / 40) * 0.06 + (s.riding ? Math.min(0.12, s.speed * 0.01) : 0) : 0);
@@ -867,5 +874,5 @@ export function audioDebug() {
     audioDebug.an.getFloatTimeDomainData(buf);
     rms = Math.sqrt(buf.reduce((a, v) => a + v * v, 0) / buf.length);
   }
-  return { state: ctx?.state ?? 'off', rms: +rms.toFixed(4), theme: music.theme, films: films.list.map((f) => ({ url: f.url, playing: f.playing, gain: f.g ? +f.g.gain.value.toFixed(3) : 0 })) };
+  return { state: ctx?.state ?? 'off', rms: +rms.toFixed(4), theme: score ? score.id : music.theme, score: score && { energy: +score.energy.toFixed(2), loaded: +score.loaded.toFixed(2) }, films: films.list.map((f) => ({ url: f.url, playing: f.playing, gain: f.g ? +f.g.gain.value.toFixed(3) : 0 })) };
 }
