@@ -7,7 +7,7 @@ import { addPost, floorAt, collide, wallsNear } from './phys.js';
 import { Site } from './site.js';
 import { metal, neon, stone, text, sign } from './build.js';
 
-const RING = ['grofers', 'plaza', 'social', 'awards', 'art'];
+const RING = ['grofers', 'plaza', 'social', 'razorpay', 'ai', 'art', 'awards'];
 const OUT = 1.75; // the cars pass this far from the railing
 const HANG = 3.3; // the rope over the floor of a car
 const SLOW = 1.5;
@@ -77,6 +77,8 @@ export function createRopeway(C, net) {
             const [px, pz] = n.at(lx, lz);
             const mx = px + nx * (1.2 + OUT);
             const mz = pz + nz * (1.2 + OUT);
+            const good = turn - Math.hypot(n.x - mids[i][0], n.z - mids[i][1]) * 0.006 - Math.abs(u) * 0.02 + (n.stair ? 0.3 : 0);
+            if (best && good <= best.s) continue;
             let ok = true;
             for (let d = -20; d <= 20 && ok; d += 1.5) {
               const x = mx + tx * d;
@@ -85,7 +87,10 @@ export function createRopeway(C, net) {
               if (floorAt(x, z, n.y + 5, 0) > n.y - 0.6 + lift || crosses(x, z, n.y - 0.6 + lift) || collide(x, z, 1.2, n.y - 0.3 + lift, 4, 0.05).hit) ok = false;
             }
             if (!ok) continue;
-            const s = turn - Math.hypot(n.x - mids[i][0], n.z - mids[i][1]) * 0.006 - Math.abs(u) * 0.02 + (n.stair ? 0.3 : 0);
+            // (nor where the line would have to go up over a tower straight after)
+            let tall = 0;
+            for (let d = 16; d <= 96; d += 6) for (const f of [-1, 1]) tall = Math.max(tall, need(mx + tx * d * f, mz + tz * d * f) + 3 - n.y - (d - 8) * 0.4);
+            const s = good - tall * 0.12;
             if (!best || s > best.s) best = { s, n, k, u, x: mx, z: mz, tx, tz, nx, nz, px, pz, y: n.y, key };
           }
         }
@@ -97,8 +102,26 @@ export function createRopeway(C, net) {
 
   // ---------- the line: straight between stops, bent gently into each ----------
   const pts = [];
-  stops.forEach((s) => {
-    for (const d of [-26, -9, 9, 26]) pts.push(new THREE.Vector3(s.x + s.tx * d, 0, s.z + s.tz * d));
+  const by = (s, d) => new THREE.Vector3(s.x + s.tx * d, 0, s.z + s.tz * d);
+  stops.forEach((s, i) => {
+    for (const d of [-26, -9, 9, 26]) pts.push(by(s, d));
+    // (round the tall towers on the way to the next, rather than over them)
+    const e = stops[(i + 1) % stops.length];
+    const [a, b] = [by(s, 26), by(e, -26)];
+    const far = a.distanceTo(b);
+    let best = null;
+    for (const at of [0, 0.25, 0.5, 0.75]) for (const o of best?.cost <= 34 ? [] : at ? [-60, -45, -30, -18, 18, 30, 45, 60] : [0]) {
+      const m = a.clone().lerp(b, at);
+      m.x -= ((b.z - a.z) / far) * o;
+      m.z += ((b.x - a.x) / far) * o;
+      const c = new THREE.CatmullRomCurve3([by(s, 9), a, ...(at ? [m] : []), b, by(e, -9)], false, 'centripetal');
+      const n = Math.ceil(c.getLength() / 4);
+      let high = 0;
+      for (const p of c.getSpacedPoints(n)) high = Math.max(high, need(p.x, p.z));
+      const cost = Math.max(high, 26) + Math.abs(o) * 0.12;
+      if (!best || cost < best.cost) best = { cost, m: at ? m : null };
+    }
+    if (best.m) pts.push(best.m);
   });
   const plan = new THREE.CatmullRomCurve3(pts, true, 'centripetal');
   const len0 = plan.getLength();
@@ -183,7 +206,7 @@ export function createRopeway(C, net) {
     for (let y = 8; y < H; y += 5) B.cyl(neon(y % 2 ? '#ff4f9e' : '#22e0ee'), 0.46, 0.46, 0.1, -arm, y, 0, s.F, 12);
     C.claims.push({ x: s.at(-arm, 0)[0], z: s.at(-arm, 0)[1], r: 1.6 });
   }
-  const names = { grofers: 'Grofers years', plaza: 'The plaza', social: 'Social', awards: 'Awards', art: 'Art' };
+  const names = { grofers: 'Grofers years', plaza: 'The plaza', social: 'Social', razorpay: 'Razorpay years', ai: 'AI', awards: 'Awards', art: 'Art' };
   for (const s of stops) {
     const S = new Site(C, s.px + s.nx * 1.2, s.pz + s.nz * 1.2, Math.atan2(s.nx, s.nz), s.y);
     // a gap in the railing, a lip to step from, a gate of light over it

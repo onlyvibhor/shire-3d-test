@@ -143,7 +143,7 @@ export function tower(Ctx, x, z, yaw, w, d, H, r, key, names, { block = true, y 
 
 // ---------- an open haveli: rooms on every floor, stairs up the outside, a terrace on the roof ----------
 // w across, d deep, n floors. `pics(floor)` hands out pictures for the walls; `roof(site)` furnishes the top.
-export function haveli(s, w, d, n, { key = 'plaza', pics = null, roof = null, name = '', room = null, light = '#ff5fa8', side = 1, rise = 4.2, r = rng(Math.round(s.x * 7 + s.z * 3)) } = {}) {
+export function haveli(s, w, d, n, { key = 'plaza', pics = null, roof = null, name = '', room = null, light = '#ff5fa8', side = 1, airy = false, rise = 4.2, r = rng(Math.round(s.x * 7 + s.z * 3)) } = {}) {
   const B = s.B;
   const K = SKIN[key] || SKIN.plaza;
   const wm = wallTile(K[0]);
@@ -213,16 +213,16 @@ export function haveli(s, w, d, n, { key = 'plaza', pics = null, roof = null, na
   // the roof: rails, corner chhatris, a gap where the stairs arrive
   const H = n * rise;
   const e = 0.25;
-  s.rail(-w / 2 - e, d / 2 + e, w / 2 + e, d / 2 + e, H, { light });
+  if (!airy) s.rail(-w / 2 - e, d / 2 + e, w / 2 + e, d / 2 + e, H, { light });
   // (the back and the side away from the stairs wait for the bridges)
   (s.C.openRoofs ||= []).push(roofNode({
-    x: s.x, z: s.z, yaw: s.yaw, w: w + 0.6, d: d + 0.6, y: s.y + H, key, sides: [1, side > 0 ? 3 : 2],
+    x: s.x, z: s.z, yaw: s.yaw, w: w + 0.6, d: d + 0.6, y: s.y + H, key, sides: [1, side > 0 ? 3 : 2, ...(airy ? [0] : [])],
     rim: (gaps) => {
-      for (const k of [1, side > 0 ? 3 : 2]) {
-        const L = (k === 1 ? w : d) / 2 + e;
+      for (const k of [1, side > 0 ? 3 : 2, ...(airy ? [0] : [])]) {
+        const L = (k < 2 ? w : d) / 2 + e;
         let at = -L;
         for (const [a, b] of [...gaps[k].sort((p, q) => p[0] - q[0]), [L, L]]) {
-          if (k === 1) s.rail(at, -d / 2 - e, a, -d / 2 - e, H, { light });
+          if (k < 2) s.rail(at, (k ? -1 : 1) * (d / 2 + e), a, (k ? -1 : 1) * (d / 2 + e), H, { light });
           else s.rail(-side * (w / 2 + e), at, -side * (w / 2 + e), a, H, { light });
           at = b;
         }

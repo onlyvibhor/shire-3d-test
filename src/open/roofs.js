@@ -69,20 +69,26 @@ export function buildRoofs(C, nodes) {
     // (the largest stretch that hangs together)
     const seen = new Uint8Array(n.free.length);
     let best = [];
+    n.bits = [];
     for (let k = 0; k < n.free.length; k++) {
       if (!n.free[k] || seen[k]) continue;
       const list = [k];
       seen[k] = 1;
       for (let q = 0; q < list.length; q++) for (const m of around(n, list[q])) if (n.free[m] && !seen[m]) (seen[m] = 1), list.push(m);
+      if (list.length > 24) n.bits.push(list);
       if (list.length > best.length) best = list;
     }
     n.main = new Uint8Array(n.free.length);
     for (const k of best) n.main[k] = 1;
-    // where a bridge could come in
+    enter(n, 0.7, 1.7, 0.75);
+  }
+  // where a bridge could come in
+  function enter(n, step, edge, girth) {
+    n.ports.length = 0;
     for (const k of n.sides) {
       const [ox, oz] = N[k];
       const L = k < 2 ? n.w : n.d;
-      for (let u = -L / 2 + 1.7; u <= L / 2 - 1.7; u += 0.7) {
+      for (let u = -L / 2 + edge; u <= L / 2 - edge; u += step) {
         const ex = k < 2 ? u : (ox * n.w) / 2;
         const ez = k < 2 ? (oz * n.d) / 2 : u;
         const lx = ex - ox * 1.15;
@@ -91,7 +97,7 @@ export function buildRoofs(C, nodes) {
         if (q < 0 || !n.main[q]) continue;
         const [px, pz] = n.at(ex, ez);
         const [ix, iz] = n.at(lx, lz);
-        if (collide(ix, iz, 0.75, n.y, 1.8, 0.5).hit) continue;
+        if (collide(ix, iz, girth, n.y, 1.8, 0.5).hit) continue;
         n.ports.push({ n, k, u, x: px, z: pz, ix, iz, q, nx: ox * n.c + oz * n.s, nz: -ox * n.s + oz * n.c });
       }
     }
@@ -162,12 +168,12 @@ export function buildRoofs(C, nodes) {
 
   // ---------- which roofs to join, and how ----------
   // nothing in the way of a body that goes from a to b (heights ya, yb), `wide` each side
-  function clear(a, b, ya, yb, wide, m0 = 0.9, m1 = 0.9, tall = 2.6) {
+  function clear(a, b, ya, yb, wide, m0 = 0.9, m1 = 0.9, tall = 2.6, sag = 0) {
     const L = Math.hypot(b.x - a.x, b.z - a.z);
     for (let t = m0; t <= L - m1; t += 0.8) {
       const x = a.x + ((b.x - a.x) * t) / L;
       const z = a.z + ((b.z - a.z) * t) / L;
-      const y = ya + ((yb - ya) * t) / L;
+      const y = ya + ((yb - ya) * t) / L - (sag * 4 * t * (L - t)) / (L * L);
       if (floorAt(x, z, y + tall, 0) > y - 0.7) return false;
       // (the two houses themselves don't count)
       const e = Math.min(t, L - t);
@@ -225,6 +231,22 @@ export function buildRoofs(C, nodes) {
     const o = (a, b, c) => (b.x - a.x) * (c.z - a.z) - (b.z - a.z) * (c.x - a.x);
     return o(p, q, l.p) * o(p, q, l.q) < 0 && o(l.p, l.q, p) * o(l.p, l.q, q) < 0;
   };
+  function join(c, s, kind) {
+    // (from the higher one, where it only goes down; from the lower, where it's a ladder up)
+    const down = kind === 'ladder' ? c.dh < 0 : c.dh > 0;
+    const l = down ? { a: c.b, b: c.a, p: s.q, q: s.p } : { a: c.a, b: c.b, p: s.p, q: s.q };
+    Object.assign(l, { kind, L: s.L, e: Math.min(s.e, s.f), color: NEON[Math.floor(r() * 5)], ux: (l.q.x - l.p.x) / s.L, uz: (l.q.z - l.p.z) / s.L });
+    net.links.push(l);
+    c.a.links.push(l);
+    c.b.links.push(l);
+    boss.set(top(c.a), top(c.b));
+    for (const P of [l.p, l.q]) {
+      const half = (kind === 'bridge' || kind === 'rope' || kind === 'ladder' ? WIDE / 2 + 0.1 : 0.85) / l.e + 0.05;
+      P.n.gaps[P.k].push([P.u - half, P.u + half]);
+    }
+    return l;
+  }
+  const taken = (P, room = 3.1) => P.n.links.some((l) => [l.p, l.q].some((o) => o.n === P.n && o.k === P.k && Math.abs(o.u - P.u) < room));
   for (const c of cand) {
     const joined = top(c.a) === top(c.b);
     if (joined && (c.a.links.length > 2 || c.b.links.length > 2 || price(c) > 40 || hops(c.a, c.b, 3) < 4)) continue;
@@ -234,24 +256,115 @@ export function buildRoofs(C, nodes) {
       if (++tries > 14) break;
       const kind = kindOf(s.L, c.dh);
       if (!kind) continue;
-      const taken = (P) => P.n.links.some((l) => [l.p, l.q].some((o) => o.n === P.n && o.k === P.k && Math.abs(o.u - P.u) < 3.1));
       if (taken(s.p) || taken(s.q) || net.links.some((l) => cross(s.p, s.q, l))) continue;
       const zip = kind === 'zip';
       if (!clear(s.p, s.q, c.a.y + (zip ? 0.7 : 0), c.b.y + (zip ? 0.6 : 0), zip ? 0.9 : 1.3, zip ? 0.5 : 0.9, zip ? 0.5 : 0.9, zip ? 2.6 : kind === 'bridge' ? 3.7 : 2.5)) continue;
-      // (from the higher one, where it only goes down)
-      const down = c.dh > 0;
-      const l = down ? { a: c.b, b: c.a, p: s.q, q: s.p } : { a: c.a, b: c.b, p: s.p, q: s.q };
-      Object.assign(l, { kind, L: s.L, e: Math.min(s.e, s.f), color: NEON[Math.floor(r() * 5)], ux: (l.q.x - l.p.x) / s.L, uz: (l.q.z - l.p.z) / s.L });
-      net.links.push(l);
-      c.a.links.push(l);
-      c.b.links.push(l);
-      boss.set(top(c.a), top(c.b));
-      for (const P of [l.p, l.q]) {
-        const half = (kind === 'bridge' || kind === 'rope' ? WIDE / 2 + 0.1 : 0.85) / l.e + 0.05;
-        P.n.gaps[P.k].push([P.u - half, P.u + half]);
-      }
+      join(c, s, kind);
       break;
     }
+  }
+
+  // ---------- whatever is still on its own: further, steeper, over and under ----------
+  const droop = (L) => 0.35 + L * 0.035;
+  const ways = (L, dh) => {
+    const a = Math.abs(dh);
+    const k = [];
+    if (a <= 0.7 && L <= 12) k.push('bridge');
+    if (a > 0.7 && a <= 9.5 && L >= a / 0.6 && L <= 36) k.push('bridge');
+    if (a <= 4 && L <= 6.2) k.push('jump');
+    if (L > 8 && L <= 92 && a / L < 0.12) k.push('rope');
+    if (a > 3 && a <= 15 && L <= 11) k.push('ladder');
+    if (L <= 190 && a / L > 0.05 && a / L < 0.6) k.push('zip');
+    return k;
+  };
+  // how high a way is, `t` along it (0 to 1)
+  const high = (kind, ya, yb, L, t) => (kind === 'ladder' ? Math.min(ya, yb) : ya + (yb - ya) * t) - (kind === 'rope' ? droop(L) * 4 * t * (1 - t) : 0) + (kind === 'zip' ? 1 : 0);
+  const tangled = (p, q, kind, L) => net.links.some((l) => {
+    if (!cross(p, q, l)) return false;
+    const dx = q.x - p.x;
+    const dz = q.z - p.z;
+    const ex = l.q.x - l.p.x;
+    const ez = l.q.z - l.p.z;
+    const w = dx * ez - dz * ex;
+    const t = ((l.p.x - p.x) * ez - (l.p.z - p.z) * ex) / w;
+    const v = ((l.p.x - p.x) * dz - (l.p.z - p.z) * dx) / w;
+    return Math.abs(high(kind, p.n.y, q.n.y, L, t) - high(l.kind, l.a.y, l.b.y, l.L, v)) < 4.6;
+  });
+  // a landing against the wall of the taller one: how far out it is, if there's a sheer wall to go up
+  const sheer = (P, Q, L) => {
+    const ux = (Q.x - P.x) / L;
+    const uz = (Q.z - P.z) / L;
+    const y = P.n.y;
+    let d = 0;
+    while (d < L + 1 && !collide(P.x + ux * d, P.z + uz * d, 0.1, y, 1.8, 0.3).hit) d += 0.1;
+    if (d < 1.6 || d > L + 0.9 || d < L - 1) return 0;
+    for (let h = 0.5; h < Q.n.y - y - 0.4; h += 0.7) for (const e of [-0.45, 0, 0.45]) {
+      const x = P.x + ux * (d - 0.55) - uz * e;
+      const z = P.z + uz * (d - 0.55) + ux * e;
+      if (collide(x, z, 0.3, y + h, 0.5, 0.05).hit || !collide(x + ux * 0.9, z + uz * 0.9, 0.2, y + h, 0.3, 0.05).hit) return 0;
+    }
+    return d;
+  };
+  for (let round = 0; round < 4; round++) {
+    // (last of all, a closer look at the roofs still left out: narrower ways in, at more of a slant)
+    const slant = round < 2 ? 0.52 : 0.36;
+    if (round === 2) for (const n of nodes) if (nodes.filter((m) => top(m) === top(n)).length < 20) {
+      enter(n, 0.35, 1.35, 0.6);
+      // (or in by another part of it, if the largest is shut in)
+      for (const list of n.bits.sort((p, q) => q.length - p.length)) {
+        if (n.ports.length) break;
+        n.main.fill(0);
+        for (const k of list) n.main[k] = 1;
+        enter(n, 0.35, 1.35, 0.6);
+      }
+    }
+    const far = [];
+    for (let i = 0; i < nodes.length; i++) for (let j = i + 1; j < nodes.length; j++) {
+      const a = nodes[i];
+      const b = nodes[j];
+      if (top(a) === top(b) || !a.ports.length || !b.ports.length) continue;
+      const g = Math.hypot(a.x - b.x, a.z - b.z);
+      if (g < 215) far.push({ a, b, dh: b.y - a.y, g: g + Math.abs(b.y - a.y) });
+    }
+    far.sort((u, v) => u.g - v.g);
+    let more = false;
+    for (const c of far) {
+      if (top(c.a) === top(c.b) || c.a.links.length > 5 + (round >> 1) || c.b.links.length > 5 + (round >> 1)) continue;
+      const list = [];
+      for (const p of c.a.ports) for (const q of c.b.ports) {
+        const L = Math.hypot(q.x - p.x, q.z - p.z);
+        if (L < 1.5 || L > 190) continue;
+        const e = (p.nx * (q.x - p.x) + p.nz * (q.z - p.z)) / L;
+        const f = -(q.nx * (q.x - p.x) + q.nz * (q.z - p.z)) / L;
+        // (the towers stand skew to each other: any way between two of them will do)
+        const lean = Math.min(c.a.y, c.b.y) > 25 ? 0.36 : slant;
+        if (e > lean && f > lean) list.push({ p, q, L, e, f, cost: L + 5 * (2 - e - f) });
+      }
+      list.sort((u, v) => u.cost - v.cost);
+      let left = 160;
+      find: for (const s of list) {
+        if (taken(s.p, round > 1 ? 2.5 : 3.1) || taken(s.q, round > 1 ? 2.5 : 3.1)) continue;
+        if (left-- < 0) break;
+        for (const kind of ways(s.L, c.dh)) {
+          if (tangled(s.p, s.q, kind, s.L)) continue;
+          if (kind === 'ladder') {
+            if (Math.min(s.e, s.f) < 0.97) continue;
+            const [P, Q] = c.dh > 0 ? [s.p, s.q] : [s.q, s.p];
+            const out = sheer(P, Q, s.L);
+            if (!out || !clear(P, { x: P.x + ((Q.x - P.x) * out) / s.L, z: P.z + ((Q.z - P.z) * out) / s.L }, P.n.y, P.n.y, 1, 0.9, 0.9, 2.5)) continue;
+            join(c, s, kind).out = out;
+          } else {
+            const zip = kind === 'zip';
+            if (kind === 'jump' && Math.min(s.e, s.f) < 0.8) continue;
+            if (!clear(s.p, s.q, c.a.y + (zip ? 0.7 : 0), c.b.y + (zip ? 0.6 : 0), zip ? 0.9 : 1.3, zip ? 0.5 : 0.9, zip ? 0.5 : 0.9, zip ? 2.6 : kind === 'bridge' ? 3.7 : 2.5, kind === 'rope' ? droop(s.L) : zip ? s.L * 0.018 : 0)) continue;
+            join(c, s, kind);
+          }
+          more = true;
+          break find;
+        }
+      }
+    }
+    if (!more && round > 1) break;
   }
 
   // ---------- up from the street: a flight of stairs, or a ladder ----------
@@ -399,10 +512,34 @@ export function buildRoofs(C, nodes) {
           B.put(matt(col), g, s.F);
         }
       }
-    } else zip(l);
+    } else if (l.kind === 'ladder') ladder(l, yaw, lap, color);
+    else zip(l);
+  }
+  // a footbridge to a taller neighbour's wall, and a ladder up it
+  function ladder(l, yaw, lap, color) {
+    const { a, b, p } = l;
+    const L = l.out;
+    const H = b.y - a.y;
+    const s = new Site(C, p.x + (l.ux * L) / 2, p.z + (l.uz * L) / 2, yaw, a.y);
+    bridge({ F: new THREE.Matrix4().makeRotationY(yaw).setPosition(s.x, 0, s.z), x: s.x, z: s.z, yaw, block: (w, d, x, y0, y1, z) => s.block(w, d, x, y0 - a.y, y1 - a.y, z) }, l, L, a.y + 0.04, a.y + 0.04, 0, Math.min(lap, 0.5), color, true);
+    const z = L / 2 - 0.12;
+    const gold = metal('#d8a54a');
+    for (const e of [-0.34, 0.34]) B.bar(gold, [e, 0, z], [e, H + 0.9, z], 0.05, s.F);
+    for (let y = 0.4; y < H + 0.1; y += 0.42) B.bar(gold, [-0.34, y, z], [0.34, y, z], 0.03, s.F, 4);
+    for (const e of [-0.46, 0.46]) B.box(neon(color), 0.06, H, 0.05, e, 0, z, s.F);
+    l.foot = s.at(0, L / 2 - 0.75);
+    l.head = [l.q.ix, l.q.iz];
+    C.act({ kind: 'call', verb: 'Climb', label: 'to the next roof', r: 1.6, x: l.foot[0], y: a.y, z: l.foot[1], fn: () => C.climb?.(Math.atan2(l.ux, l.uz), ...l.foot) });
+    const down = (k, o) => {
+      const t = Math.min(1, k * 1.25);
+      const u = Math.min(1, k * 5);
+      o.set(l.head[0] + (l.foot[0] - l.head[0]) * u, a.y + 0.05 + H * (1 - Math.max(0, (t - 0.2) / 0.8)), l.head[1] + (l.foot[1] - l.head[1]) * u);
+    };
+    l.down = { dur: 0.7 + H / 6, pose: 'zip', free: true, path: down };
+    C.act({ kind: 'call', verb: 'Slide down', label: 'the ladder', r: 1.6, x: l.head[0], y: b.y, z: l.head[1], fn: () => C.play({ ...l.down }) });
   }
   // stone and neon, with steps in it if one end is higher
-  function bridge(s, l, L, ya, yb, dh, lap, color) {
+  function bridge(s, l, L, ya, yb, dh, lap, color, bare = false) {
     const LL = L + lap * 2;
     const y = (z) => ya + dh * Math.max(0, Math.min(1, z / L + 0.5));
     const flat = Math.abs(dh) < 0.75;
@@ -439,7 +576,7 @@ export function buildRoofs(C, nodes) {
       for (const w of [-0.75, 0.75]) B.bar(iron, [w, by - 2.3, (e * L) / 2], [w, by - 0.3, e * (L / 2 - Math.min(2.6, L * 0.32))], 0.08, s.F);
     }
     // cloth overhead, or hoops of light
-    const hoops = Math.floor(L / 3.4);
+    const hoops = bare ? 0 : Math.floor(L / 3.4);
     const cloth = r() < 0.5;
     for (let i = 0; i < hoops; i++) {
       const z = -L / 2 + ((i + 0.5) * L) / hoops;
@@ -706,6 +843,7 @@ export function buildRoofs(C, nodes) {
     links.forEach((l) => {
       const out = l.p.n === at ? l.p : l.q;
       const inn = out === l.p ? l.q : l.p;
+      sweep(at); // (round what's been put on it since)
       const w = way(at, cell, new Set([out.q]));
       for (const [x, z] of w?.pts || []) add(x, floorAt(x, z, at.y + 0.7, 0), z, 'run', null);
       add(out.x, at.y, out.z, l.kind === 'jump' || l.kind === 'zip' ? l.kind : 'cross', l);
@@ -728,7 +866,7 @@ export function buildRoofs(C, nodes) {
       if (links.length >= many) return;
       for (const l of n.links) {
         const o = l.a === n ? l.b : l.a;
-        if (seen.includes(o) || !o.house || (o.key !== key && seen.filter((q) => q.key !== key).length > 1) || (l.kind === 'zip' && l.a !== n) || (l.kind === 'jump' && o.y > n.y + 0.8)) continue;
+        if (seen.includes(o) || !o.house || (o.key !== key && seen.filter((q) => q.key !== key).length > 1) || l.kind === 'ladder' || l.L > 80 || (l.kind === 'zip' && l.a !== n) || (l.kind === 'jump' && o.y > n.y + 0.8)) continue;
         const again = links.filter((q) => q.kind === l.kind).length;
         links.push(l);
         seen.push(o);

@@ -1076,7 +1076,7 @@ export function buildPlaces(C) {
     ramp(742, -300, 2.6, 9, 16, 4.6, '#ffd34d');
     ramp(655, -330, 1.6, 8, 12, 2.6, '#a56bff');
     const s = C.claim([606, -200], 11, 'dunes');
-    haveli(s, 14, 12, 1, { key: 'art', name: 'Stunt garage', light: '#22e0ee', roof: (q, w, d) => cafe(q, w, d, { name: 'Pit Stop', menu: 'a cold nimbu soda' }) });
+    haveli(s, 14, 12, 1, { key: 'art', name: 'Stunt garage', airy: true, light: '#22e0ee', roof: (q, w, d) => cafe(q, w, d, { name: 'Pit Stop', menu: 'a cold nimbu soda' }) });
     for (let i = 0; i < 3; i++) C.parkedBikes.push([...s.at(-4 + i * 2.4, 9), s.yaw, 'moto']);
     C.parkedDune.push([...s.at(5, 9.6), s.yaw]);
   }
