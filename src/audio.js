@@ -432,6 +432,16 @@ const SFX = {
     const t = now();
     for (let k = 0; k < 8; k++) burst({ kind: 'pink', t: t + k * 0.05 + Math.random() * 0.03, a: 0.005, d: 0.05, v: 0.12, f: 700, q: 0.8, dest: o });
   },
+  // somebody saying something, more or less
+  mumble: (o, { n = 5, pitch = 1, rough = 0 } = {}) => {
+    let t = now();
+    for (let i = 0; i < n; i++) {
+      const d = 0.05 + Math.random() * 0.06;
+      const f = 165 * pitch * (0.86 + Math.random() * 0.34) * (i === n - 1 ? 0.84 : 1);
+      tone({ type: rough > 0.3 ? 'sawtooth' : 'triangle', f, f2: f * (0.9 + Math.random() * 0.25), t, a: 0.012, d, v: 0.1, dest: o, filter: { f: 500 + Math.random() * 1300, q: 3 } });
+      t += d + 0.025 + (Math.random() < 0.16 ? 0.07 : 0);
+    }
+  },
   whoosh: (o) => burst({ kind: 'pink', a: 0.12, d: 0.45, v: 0.12, f: 400, f2: 2200, q: 0.8, dest: o }),
   reel: (o) => {
     const t = now();

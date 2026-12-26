@@ -1,0 +1,457 @@
+// Productions: missions in which you make the campaign yourself. Each is a script (golden.js, edition.js,
+// prompt.js) that reads top to bottom: a scene, a choice, something to play, the finished piece. This is
+// what they're written with: the camera, the talking, the questions, the counters, and the way out.
+import './shoots.css';
+import { pad, rumble } from '../pad.js';
+
+const STOP = { stop: true };
+const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+const el = (id, html = '') => {
+  const e = document.createElement('div');
+  e.id = id;
+  e.innerHTML = html;
+  document.body.appendChild(e);
+  return e;
+};
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+export const smooth = (u) => u * u * (3 - 2 * u);
+export const mix = (a, b, u) => a + (b - a) * u;
+const reading = (s) => 1.1 + String(s).split(/\s+/).length * 0.27;
+
+export function createKit(env) {
+  const { C, state, sfx, sting, setSky, ui } = env;
+  const talk = el('ctalk', '<b></b><p></p><kbd>E</kbd>');
+  const ask = el('cask');
+  const hud = el('chud', '<div class="ch__a"><b></b><span></span></div><div class="ch__m"></div>');
+  const word = el('cword');
+  const doing = el('cdo');
+  const view = el('cview');
+  const end = el('cend');
+  const halt = el('chalt');
+  let run = null;
+  let halted = false;
+
+  // ---------- the parts of a script ----------
+  function script(def) {
+    const R = { def, t: 0, tasks: [], each: [], undo: [], cam: null, keys: {}, dead: false, slow: 0, music: null, night: null };
+    const wait = (test) => new Promise((ok, no) => {
+      if (R.dead) return no(STOP);
+      R.tasks.push({ test, ok, no });
+    });
+    const m = {
+      R, env, C, state, sfx, rumble,
+      get t() { return R.t; },
+      until: (fn) => wait((dt) => fn(dt)),
+      wait: (s) => wait((dt) => (s -= dt) <= 0),
+      // runs every frame until the script ends, or until what it returns is called
+      each(fn) {
+        R.each.push(fn);
+        return () => void (R.each = R.each.filter((q) => q !== fn));
+      },
+      // something to put back when it's over, however it ends
+      after: (fn) => R.undo.push(fn),
+      add(o, parent = env.world) {
+        parent.add(o);
+        R.undo.push(() => o.parent?.remove(o));
+        return o;
+      },
+      music: (id, energy = 0.5) => (R.music = { id, energy }),
+      sting,
+      // ----- the camera -----
+      // shot(u, t): { pos, look, fov }, held until the next one or free()
+      cut(shot, secs = 1) {
+        R.cam = { shot: typeof shot === 'function' ? shot : () => shot, t: 0, secs };
+        document.body.classList.add('is-cine', 'is-film');
+      },
+      pan(a, b, secs) {
+        m.cut((u) => {
+          const e = smooth(u);
+          const l = (p, q) => p.map((v, i) => mix(v, q[i], e));
+          return { pos: l(a.pos, b.pos || a.pos), look: l(a.look, b.look || a.look), fov: mix(a.fov || 45, b.fov || a.fov || 45, e) };
+        }, secs);
+      },
+      free() {
+        R.cam = null;
+        state.shot = null;
+        document.body.classList.remove('is-cine', 'is-film');
+      },
+      // hold: you can't move, though the picture is still yours
+      hold: (on) => (R.hold = on),
+      slow(k, secs) {
+        C.slow = k;
+        R.slow = secs * k;
+      },
+      // ----- talking -----
+      async say(who, text, secs = reading(text)) {
+        speak(who, text);
+        talk.classList.add('is-key');
+        R.skip = false;
+        await wait((dt) => (secs -= dt) <= 0 || R.skip);
+        R.skip = false;
+        hush(who);
+      },
+      // over whatever you're doing: it doesn't wait
+      line(who, text, secs = reading(text) + 0.8) {
+        const id = (R.lineId = (R.lineId || 0) + 1);
+        speak(who, text);
+        talk.classList.remove('is-key');
+        wait((dt) => (secs -= dt) <= 0).then(() => R.lineId === id && !talk.classList.contains('is-key') && hush(who), () => {});
+      },
+      // ----- questions -----
+      // cards side by side, or answers one under another; gives back which
+      async pick({ who, q, options, secs = 0, late = 0, tall = false, onLook }) {
+        if (who) speak(who, q);
+        talk.classList.remove('is-key');
+        R.lineId = (R.lineId || 0) + 1;
+        ask.className = `is-on ${tall ? 'is-tall' : ''}`;
+        ask.innerHTML = `${who ? '' : `<h2>${esc(q)}</h2>`}<div class="ck__c">${options.map((o, i) => `<button data-i="${i}" style="--c:${o.color || '#ff4f9e'}"><i>${i + 1}</i>${o.art ? `<span class="ck__a">${o.art}</span>` : ''}<b>${esc(o.name)}</b>${o.text ? `<em>${esc(o.text)}</em>` : ''}</button>`).join('')}</div>${secs ? '<u class="ck__t"><s></s></u>' : ''}`;
+        const cards = [...ask.querySelectorAll('button')];
+        let at = -1;
+        let got = -1;
+        const look = (i) => {
+          at = (i + cards.length) % cards.length;
+          cards.forEach((c, k) => c.classList.toggle('is-at', k === at));
+          onLook?.(at);
+        };
+        const take = (i) => {
+          if (i >= 0 && i < cards.length) got = i;
+        };
+        cards.forEach((c, i) => ((c.onclick = () => take(i)), (c.onpointerenter = () => at !== i && (look(i), sfx('hover')))));
+        if (options.length && !secs) look(0);
+        R.ask = {
+          key(k) {
+            if (+k >= 1 && +k <= cards.length) return take(+k - 1), true;
+            const d = { a: -1, arrowleft: -1, w: -1, arrowup: -1, d: 1, arrowright: 1, s: 1, arrowdown: 1 }[k];
+            if (d) return look(at < 0 ? (d > 0 ? 0 : cards.length - 1) : at + d), sfx('click'), true;
+            if ((k === 'e' || k === 'enter' || k === ' ') && at >= 0) return take(at), true;
+            return k !== 'escape';
+          },
+        };
+        const bar = ask.querySelector('s');
+        let left = secs;
+        await wait((dt) => {
+          if (secs) {
+            const was = Math.ceil(left);
+            left -= dt;
+            bar.style.transform = `scaleX(${clamp(left / secs, 0, 1)})`;
+            if (Math.ceil(left) !== was && left < 4 && left > 0) sfx('tick');
+            if (left <= 0 && got < 0) return true;
+          }
+          return got >= 0;
+        });
+        const timedOut = got < 0;
+        if (timedOut) got = late;
+        R.ask = null;
+        cards.forEach((c, k) => c.classList.add(k === got ? 'is-got' : 'is-no'));
+        sfx(timedOut ? 'time' : 'stamp');
+        let hold = 0.45;
+        await wait((dt) => (hold -= dt) <= 0);
+        ask.className = '';
+        if (who) hush(who);
+        m.timedOut = timedOut;
+        return got;
+      },
+      // who comes along: a table of people, what each costs, what each is good for
+      async team({ q, sub, budget, stats, people }) {
+        const on = new Set();
+        const sum = (k) => people.reduce((s, p, i) => s + (on.has(i) ? p.gives[k] || 0 : 0), 0);
+        const spent = () => people.reduce((s, p, i) => s + (on.has(i) ? p.cost : 0), 0);
+        let at = 0;
+        let ok = false;
+        ask.className = 'is-on is-team';
+        const draw = () => {
+          const left = budget - spent();
+          ask.innerHTML = `<div class="ck__h"><div><h2>${esc(q)}</h2><p>${esc(sub)}</p></div><div class="ck__b" aria-label="${left} of ${budget} left">${Array.from({ length: budget }, (_, i) => `<i class="${i < left ? 'is-on' : ''}"></i>`).join('')}</div></div>
+            <div class="ck__p">${people.map((p, i) => `<button data-i="${i}" class="${on.has(i) ? 'is-got' : p.cost > left ? 'is-dear' : ''} ${at === i ? 'is-at' : ''}"><i>${i + 1}</i><b>${esc(p.name)}</b><em>${esc(p.text)}</em><span>${Array.from({ length: p.cost }, () => '<s></s>').join('')}</span></button>`).join('')}</div>
+            <div class="ck__s">${stats.map((s) => `<div><b>${esc(s.name)}</b><u>${Array.from({ length: s.max }, (_, i) => `<i class="${i < s.base ? 'is-base' : i < s.base + sum(s.id) ? 'is-on' : ''}"></i>`).join('')}</u><span>${esc(s.text)}</span></div>`).join('')}</div>
+            <button class="btn" data-go ${on.size ? '' : 'disabled'}>That's my crew <kbd>E</kbd></button>`;
+          for (const b of ask.querySelectorAll('[data-i]')) b.onclick = () => flip(+b.dataset.i);
+          ask.querySelector('[data-go]').onclick = () => (ok = on.size > 0);
+        };
+        const flip = (i) => {
+          if (!people[i]) return;
+          at = i;
+          if (on.has(i)) on.delete(i), sfx('click');
+          else if (people[i].cost <= budget - spent()) on.add(i), sfx('stamp');
+          else sfx('bump', { gap: 0.2 });
+          draw();
+        };
+        draw();
+        R.ask = {
+          key(k) {
+            if (+k >= 1 && +k <= people.length) return flip(+k - 1), true;
+            const d = { a: -1, arrowleft: -1, d: 1, arrowright: 1 }[k];
+            if (d) return (at = (at + d + people.length) % people.length), sfx('click'), draw(), true;
+            if (k === ' ') return flip(at), true;
+            if (k === 'e' || k === 'enter') return (ok = on.size > 0), true;
+            return k !== 'escape';
+          },
+        };
+        await wait(() => ok);
+        R.ask = null;
+        sfx('goal');
+        ask.className = '';
+        return Object.fromEntries([...stats.map((s) => [s.id, s.base + sum(s.id)]), ['who', [...on].map((i) => people[i].id)]]);
+      },
+      // ----- what's on the screen while you play -----
+      hud(o) {
+        hud.classList.toggle('is-on', !!o);
+        if (!o) return void (R.hud = null);
+        const s = R.hud || {};
+        const [a, b] = hud.querySelector('.ch__a').children;
+        const clock = o.time === undefined ? o.big ?? '' : `${Math.floor(Math.max(0, o.time) / 60)}:${String(Math.floor(Math.max(0, o.time) % 60)).padStart(2, '0')}`;
+        if (s.clock !== clock) a.textContent = clock;
+        if (s.goal !== o.goal) b.textContent = o.goal || '';
+        a.classList.toggle('is-low', o.time !== undefined && o.time < 15);
+        const M = hud.querySelector('.ch__m');
+        const list = o.meters || [];
+        const key = list.map((q) => q.name).join('|');
+        if (s.key !== key) M.innerHTML = list.map((q) => `<div style="--c:${q.color || '#ffcf4a'}"><span>${esc(q.name)}</span><u><s></s></u></div>`).join('');
+        list.forEach((q, i) => {
+          M.children[i].querySelector('s').style.transform = `scaleX(${clamp(q.v, 0, 1).toFixed(3)})`;
+          M.children[i].classList.toggle('is-low', q.v < 0.25);
+        });
+        R.hud = { clock, goal: o.goal, key };
+      },
+      word(text, good = true) {
+        word.textContent = text;
+        word.className = '';
+        void word.offsetWidth;
+        word.className = `is-on ${good ? 'is-good' : 'is-bad'}`;
+      },
+      // the one thing to press; tapping it works too
+      action(label, key = 'e', fn = null) {
+        if (!label) {
+          if (R.doing) (delete R.keys[R.doing.key], (R.doing = null), (doing.className = ''));
+          return;
+        }
+        if (R.doing?.label === label && R.doing.key === key) return void ((R.doing.fn = fn), (R.keys[key] = fn));
+        if (R.doing) delete R.keys[R.doing.key];
+        R.doing = { label, key, fn };
+        R.keys[key] = fn;
+        doing.innerHTML = `<button><kbd>${key === ' ' ? 'Space' : key.toUpperCase()}</kbd>${esc(label)}</button>`;
+        doing.className = 'is-on';
+        doing.firstChild.onpointerdown = (e) => (e.preventDefault(), e.stopPropagation(), R.doing?.fn?.());
+      },
+      // thrown off, or it's upside down: back on, on the road
+      remount(v, p) {
+        if (env.mounted() === v) return false;
+        env.mount(v.spec.id, p);
+        return true;
+      },
+      key: (k, fn) => (fn ? (R.keys[k] = fn) : delete R.keys[k]),
+      // a layer of its own for a script to draw on
+      screen(o) {
+        run.screen = o;
+      },
+      view(html, cls = '') {
+        if (html === null) return void ((view.className = ''), (view.innerHTML = ''));
+        view.innerHTML = html;
+        view.className = `is-on ${cls}`;
+        return view;
+      },
+      fade: (fn) => new Promise((ok, no) => {
+        const go = async () => {
+          try {
+            await fn?.();
+            ok();
+          } catch (e) {
+            no(e);
+          }
+        };
+        if (ui.fade(go) === false) go();
+      }),
+      sky(a, b, u, over) {
+        R.sky = true;
+        setSky(a, b, u, over);
+      },
+      // ----- the end -----
+      async done({ stars, title, text, rows, real, extra = [] }) {
+        m.hud(null);
+        m.action(null);
+        m.view(null);
+        hush();
+        const old = env.save.camps?.[def.id] || { stars: 0, runs: 0 };
+        const up = Math.max(0, stars - old.stars);
+        (env.save.camps ||= {})[def.id] = { stars: Math.max(old.stars, stars), runs: old.runs + 1 };
+        env.keep(true);
+        end.style.setProperty('--c', def.color);
+        end.innerHTML = `<div class="ce"><div class="ce__s" aria-label="${stars} of 3 stars">${[0, 1, 2].map((i) => `<i class="${i < stars ? 'is-on' : ''}" style="--i:${i}"></i>`).join('')}</div>
+          <h2>${esc(title)}</h2><p class="ce__t">${esc(text)}</p>
+          <ul>${rows.map(([a, b, good]) => `<li class="${good ? 'is-good' : ''}"><span>${esc(a)}</span><b>${esc(b)}</b></li>`).join('')}</ul>
+          ${real ? `<button class="ce__r" data-do="real"><img src="${esc(real.img)}" alt=""><span><em>${esc(real.say)}</em><b>${esc(real.title)}</b></span></button>` : ''}
+          <div class="gd__b"><button class="btn" data-do="done">Back to the city <kbd>E</kbd></button><button class="btn btn--ghost" data-do="again">Make another</button>${extra.map((x) => `<button class="btn btn--ghost" data-do="${x.id}">${esc(x.name)}</button>`).join('')}</div></div>`;
+        end.classList.add('is-on');
+        sting(stars ? 'win' : 'lose');
+        env.xp(60 + up * 120, title);
+        env.badges();
+        for (;;) {
+          let got = null;
+          for (const b of end.querySelectorAll('[data-do]')) b.onclick = () => (got = b.dataset.do);
+          R.ask = { key: (k) => (k === 'e' || k === 'enter' || k === 'escape' ? ((got = 'done'), true) : false) };
+          await wait(() => got);
+          const x = extra.find((q) => q.id === got);
+          if (x) {
+            x.fn();
+            continue;
+          }
+          if (got === 'real') {
+            env.openReal(real.slug);
+            continue;
+          }
+          R.ask = null;
+          end.classList.remove('is-on');
+          return got;
+        }
+      },
+    };
+    let mouth = null;
+    function speak(who, text) {
+      const w = who || {};
+      if (mouth && mouth !== w) mouth.talk?.(false);
+      mouth = w;
+      w.talk?.(true);
+      talk.style.setProperty('--c', w.color || '#ffcf4a');
+      talk.children[0].textContent = w.name || '';
+      talk.children[1].textContent = text;
+      talk.classList.remove('is-on');
+      void talk.offsetWidth;
+      talk.classList.add('is-on');
+      sfx('mumble', { n: Math.min(9, Math.ceil(text.length / 8)), pitch: w.voice || 1, rough: w.rough || 0 });
+    }
+    function hush() {
+      mouth?.talk?.(false);
+      mouth = null;
+      talk.classList.remove('is-on', 'is-key');
+    }
+    R.hush = hush;
+    return m;
+  }
+
+  // ---------- starting and stopping ----------
+  async function play(def) {
+    if (run) stop();
+    const m = script(def);
+    run = m.R;
+    halted = false;
+    document.body.classList.add('is-shoot');
+    talk.className = ask.className = '';
+    let again = false;
+    try {
+      again = (await def.play(m)) === 'again';
+    } catch (e) {
+      if (e !== STOP) {
+        console.error(e);
+        C.toast('<b>That production fell apart.</b> Try it again from its marker.', 4000);
+      }
+    }
+    if (run === m.R || m.R.dead) clean(m.R);
+    if (again) play(def);
+  }
+  function clean(R) {
+    if (R.cleaned) return;
+    R.cleaned = true;
+    R.dead = true;
+    R.hush();
+    for (const f of R.undo.reverse()) {
+      try {
+        f();
+      } catch (e) {
+        console.error(e);
+      }
+    }
+    C.slow = 1;
+    state.shot = null;
+    state.glance = state.lift = 0;
+    if (R.sky) setSky(null);
+    for (const e of [talk, ask, hud, word, doing, view, end, halt]) e.className = '';
+    view.innerHTML = '';
+    document.body.classList.remove('is-shoot', 'is-cine', 'is-film');
+    if (run === R) run = null;
+    env.onStop?.();
+  }
+  function stop() {
+    const R = run;
+    if (!R) return;
+    R.dead = true;
+    for (const q of R.tasks.splice(0)) q.no(STOP);
+    clean(R);
+  }
+  function pause(on = !halted) {
+    if (!run) return;
+    halted = on;
+    halt.className = on ? 'is-on' : '';
+    if (!on) return;
+    halt.innerHTML = `<div><h2>${esc(run.def.name)}</h2><p>Paused.</p><div class="gd__b"><button class="btn" data-k="on">Keep going <kbd>E</kbd></button><button class="btn btn--ghost" data-k="again">Start over <kbd>R</kbd></button><button class="btn btn--ghost" data-k="out">Leave <kbd>X</kbd></button></div></div>`;
+    for (const b of halt.querySelectorAll('button')) b.onclick = () => halting(b.dataset.k);
+  }
+  function halting(what) {
+    pause(false);
+    const def = run?.def;
+    if (what === 'again') (stop(), env.start(def));
+    else if (what === 'out') stop();
+  }
+
+  // ---------- keys ----------
+  function key(k) {
+    if (!run) return false;
+    if (halted) {
+      if (k === 'e' || k === 'enter' || k === 'escape') halting('on');
+      else if (k === 'r') halting('again');
+      else if (k === 'x') halting('out');
+      return true;
+    }
+    if (run.ask?.key(k)) return true;
+    if (k === 'escape') return pause(true), true;
+    if (run.ask) return true;
+    if (talk.classList.contains('is-key') && (k === 'e' || k === 'enter' || k === ' ')) return (run.skip = true), true;
+    if (run.keys[k]) return run.keys[k](), true;
+    // (none of the city's other keys while you're working: getting out, the map, the time of day…)
+    return !['w', 'a', 's', 'd', ' ', 'shift', 'c', 'v', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright', 'r'].includes(k) || !!run.cam;
+  }
+  talk.onclick = () => run && (run.skip = true);
+
+  function buttons() {
+    if (!pad.on || !run) return;
+    const hit = (i) => pad.hit[i];
+    if (hit(9)) return void pause();
+    if (halted) return void ((hit(0) || hit(2)) && halting('on'));
+    if (run.ask || talk.classList.contains('is-key')) {
+      if (hit(0) || hit(2)) key('e');
+      if (hit(3)) key(' ');
+      if (hit(14)) key('a');
+      if (hit(15)) key('d');
+    } else if (hit(2) && run.doing) run.doing.fn?.();
+  }
+
+  function update(dt) {
+    buttons();
+    const R = run;
+    if (!R || halted) return;
+    R.t += dt;
+    if (R.slow > 0 && (R.slow -= dt) <= 0) C.slow = 1;
+    if (R.cam) {
+      const c = R.cam;
+      c.t += dt;
+      const s = c.shot(clamp(c.t / c.secs, 0, 1), c.t);
+      if (s) state.shot = s;
+    }
+    for (const f of R.each) f(dt);
+    for (const q of [...R.tasks]) {
+      if (R.dead) break;
+      const v = q.test(dt);
+      if (!v) continue;
+      R.tasks.splice(R.tasks.indexOf(q), 1);
+      q.ok(v);
+    }
+  }
+  return {
+    play, stop, pause, key, update,
+    get run() { return run; },
+    get hold() { return !!run && (halted || !!run.cam || !!run.hold || !!run.ask); },
+    get film() { return !!run?.cam; },
+    get music() { return run?.music || null; },
+    get halted() { return halted; },
+    get screen() { return (!run?.cam && run?.screen) || null; },
+  };
+}

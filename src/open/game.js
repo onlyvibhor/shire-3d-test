@@ -745,7 +745,7 @@ export function createGame({ C, ui, map, world, camera, renderer, scene, fx, own
   let wayAt = -9;
   function drawWay(t) {
     const run = races.run;
-    const on = (driver.S.on || !!run?.r.foot) && !state.indoor;
+    const on = (driver.S.on || !!run?.r.foot) && !state.indoor && !shoots?.run;
     if (run?.r.foot) {
       const { p } = run.r.foot;
       way = [];
@@ -937,6 +937,7 @@ export function createGame({ C, ui, map, world, camera, renderer, scene, fx, own
       drawTrack();
       return closeMenu();
     }
+    if (d.shoot) return closeMenu(), enter(), shoots.start(d.shoot);
     if (d.shell) return api.onShell?.(d.shell, d.v);
     if (d.go) return closeMenu(), enter(), travelTo(d.go);
     if (d.race) return go(d.race);
@@ -970,6 +971,8 @@ export function createGame({ C, ui, map, world, camera, renderer, scene, fx, own
       if ((k === 'e' || k === 'enter') && !e.repeat) return eat(), cardKeys?.enter ? cardKeys.enter() : closeCard();
       if (k === 'arrowright' || k === 'd') return eat(), cardKeys?.side?.(1);
       if (k === 'arrowleft' || k === 'a') return eat(), cardKeys?.side?.(-1);
+    } else if (shoots?.run && !menu.classList.contains('is-open') && !document.querySelector('.modal.is-open, #webpop.is-open') && !ui.modalOpen()) {
+      if (shoots.key(k)) return eat();
     } else if (menu.classList.contains('is-open')) {
       if (k === 'j') return eat(), closeMenu();
       if (k === 'arrowright' || k === 'e') return e.target.type === 'range' ? 0 : (eat(), turn(1));
@@ -985,7 +988,7 @@ export function createGame({ C, ui, map, world, camera, renderer, scene, fx, own
   // ---------- marks on the maps ----------
   let marks = [];
   function paintMarks() {
-    marks = [[festival.x, festival.z, '#ffcf4a', 5, 'fest', 'Night festival']];
+    marks = [...(shoots?.marks() || []), [festival.x, festival.z, '#ffcf4a', 5, 'fest', 'Night festival']];
     for (const v of views) marks.push([v.x, v.z, save.synced.includes(v.c.id) ? '#ffffff' : v.c.color, 4, 'view', v.c.name]);
     for (const r of [...RACES, ...DUELS.filter((q) => races.open(q))]) marks.push([r.sign.x, r.sign.z, r.color, 5, 'race', r.name]);
     for (const v of views) if (save.synced.includes(v.c.id)) {
@@ -997,6 +1000,7 @@ export function createGame({ C, ui, map, world, camera, renderer, scene, fx, own
 
   // ---------- every tick ----------
   const waits = [];
+  let shoots = null;
   const later = (s, fn) => waits.push([C.time + s, fn]);
   let stopping = 0;
   let sprinted = 0;
@@ -1013,6 +1017,7 @@ export function createGame({ C, ui, map, world, camera, renderer, scene, fx, own
     const P = state.pos;
     const on = state.mode === 'walk';
     document.body.classList.toggle('game-on', on && !state.indoor);
+    shoots?.update(t, dt, modal || !on);
     races.update(t, dt, modal || !on);
     drawRace();
     photo.update(t);
@@ -1104,18 +1109,37 @@ export function createGame({ C, ui, map, world, camera, renderer, scene, fx, own
     addTab, turn, areaTitle, redraw: draw, menuOpen: () => menu.classList.contains('is-open') && !reading(),
     save, races, views, photo, festival, festive, showPoster, DUELS, update, openMenu, closeMenu, present, scenes, visit, tellCareer, sync, leap, check, xp, go, chapterDone, CHAPTERS, RACES, targetOf,
     get film() {
-      return !!(scenes.on || pan);
+      return !!(scenes.on || pan || shoots?.film);
     },
     get hold() {
-      return races.held || stopping > 0 || !!pan;
+      return races.held || stopping > 0 || !!pan || !!shoots?.hold;
     },
     get frozen() {
       return !!pan;
     },
+    // the productions (shoots/): made once the city is up
+    get shoots() {
+      return shoots;
+    },
+    attach(q) {
+      shoots = q;
+      addTab('shoots', ['Productions', () => `${shoots.stars()}/${shoots.SHOOTS.length * 3}`, () => shoots.tab()], true);
+      paintMarks();
+    },
+    lend: { save, keep, xp, badges, repaint: () => paintMarks(), clear() {
+      closeCard();
+      closeMenu();
+      scenes.close(true);
+      if (races.run) races.quit();
+      if (festival.on) festival.stop();
+      if (state.mode === 'intro') api.onEnter?.();
+    } },
     // what E would do here, before anything else
     near() {
-      if (state.indoor || state.play || races.run) return null;
+      if (state.indoor || state.play || races.run || shoots?.run) return null;
       const P = state.pos;
+      const shoot = !driver.S.on && shoots?.near(P.x, P.y, P.z);
+      if (shoot) return { kind: 'game', verb: 'Make', label: `the ${shoot.kind === 'Print' ? 'front page' : shoot.kind === 'AI film' ? 'AI film' : 'brand film'}: ${shoot.name}`, fn: () => shoots.start(shoot.id) };
       if (driver.S.on ? Math.abs(driver.S.v) < 9 : true) {
         const r = races.near(P.x, P.y, P.z, driver.S.on ? 6.5 : 2.6);
         if (r) return { kind: 'game', verb: r.duel ? 'Challenge' : 'Race', label: r.name, fn: () => go(r.id) };
@@ -1148,7 +1172,7 @@ export function createGame({ C, ui, map, world, camera, renderer, scene, fx, own
     },
     onPlace: () => check('place'),
     marks: () => marks,
-    way: () => (way.length > 4 && (driver.S.on || !races.run) ? way : null),
+    way: () => (!shoots?.run && way.length > 4 && (driver.S.on || !races.run) ? way : null),
     wayColor: () => (races.run ? races.run.r.color : aimAt?.color || '#ff4f9e'),
     back: () => races.back(),
   };

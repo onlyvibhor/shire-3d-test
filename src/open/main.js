@@ -38,11 +38,13 @@ import { buildLand, buildSky, buildRoads, buildSigns, registerNature, plantLand 
 import { fillStreets } from './houses.js';
 import { dressCity, buildGates } from './dress.js';
 import { buildPlaces } from './places.js';
+import { buildSets, createShoots } from './shoots/index.js';
 import { createBoards, SLOTS } from './boards.js';
 import { createSmash } from './smash.js';
 import { createGarage, createDriver, createTraffic, createPeople } from './life.js';
 import { createCityMap } from './map.js';
 import { createGame } from './game.js';
+import { CARS, MOTO } from '../carspecs.js';
 import { createPace } from './pace.js';
 import { createShell } from './shell.js';
 
@@ -116,6 +118,8 @@ C.claims.push({ x: -227, z: 190, r: 23 }, { x: -647, z: -105, r: 17 }, { x: 690,
 const effects = createEffects();
 Object.assign(C, effects.api);
 buildPlaces(C);
+C.world = world;
+const sets = buildSets(C);
 C.carparks();
 await step('Building the streets', 0.42);
 const gates = buildGates(C);
@@ -426,6 +430,7 @@ function getIn(v, quiet = false) {
   state.pitch = 0.2;
 }
 function getOut(quiet = false) {
+  if (window.TRACE) console.error(new Error('out').stack);
   const v = driver.leave(player, world);
   if (!v) return;
   document.body.classList.remove('is-riding');
@@ -579,6 +584,39 @@ async function goInside(id) {
   }
   if (first) await warm(room.group);
 }
+// a set of a scene's own, away from the city; lit as it asks
+function goSet(room, L) {
+  if (driver.S.on) getOut(true);
+  state.back = [state.pos.x, state.pos.y, state.pos.z, state.heading + Math.PI];
+  state.indoor = room;
+  world.visible = false;
+  room.group.visible = true;
+  scene.add(room.group, player.root);
+  room.onLeave = () => scene.remove(room.group);
+  state.pos.set(room.origin.x + room.spawn.x, room.origin.y, room.origin.z + room.spawn.z);
+  state.heading = room.spawn.heading;
+  state.yaw = state.heading + Math.PI;
+  state.pitch = 0.2;
+  skyMesh(false);
+  scene.fog = null;
+  lightSet(L);
+  document.body.classList.add('is-indoor');
+  snap = true;
+}
+function lightSet(L) {
+  const o = state.indoor.origin;
+  scene.background = new THREE.Color(L.bg);
+  hemi.color.set(L.hemi[0]);
+  hemi.groundColor.set(L.hemi[1]);
+  hemi.intensity = L.hemi[2];
+  sun.color.set(L.sun[0]);
+  sun.intensity = L.sun[1];
+  sun.target.position.copy(o);
+  sun.target.updateMatrixWorld();
+  sun.position.set(o.x + L.sun[2], o.y + L.sun[3], o.z + L.sun[4]);
+  renderer.toneMappingExposure = L.exp;
+  scene.environmentIntensity = L.env;
+}
 function leaveRoom(now = false) {
   const room = state.indoor;
   if (!room) return;
@@ -622,7 +660,23 @@ let timeI = 0;
 const sunDir = new THREE.Vector3();
 let envNow = null;
 function applyTime() {
-  const T = TIMES[timeI];
+  skyAs(TIMES[timeI]);
+}
+// in between two of them, for a scene: numbers, or one of these two that only scenes have
+const MORE = {
+  dusk: { ...TIMES[1], hour: 19.1, top: '#2f2f78', mid: '#d85f8e', low: '#ff8f4a', fog: '#d97a8a', sun: '#ff8a4a', si: 2.1, hi: 0.58, el: 0.075, ex: 0.94, night: 0.85, disc: '#ffb060' },
+  dawn: { ...TIMES[0], hour: 6.1, top: '#6f8fd0', mid: '#f7b0b4', low: '#ffd9a0', fog: '#f9cdbd', sun: '#ffc890', si: 2.4, hi: 0.8, el: 0.22, az: 1.0, ex: 0.92, night: 0.1, disc: '#ffe0a8' },
+};
+const lerpC = (a, b, u) => `#${new THREE.Color(a).lerp(new THREE.Color(b), u).getHexString()}`;
+function setSky(a, b, u) {
+  if (a === null) return applyTime();
+  const A = MORE[a] || TIMES[a];
+  const B = MORE[b] || TIMES[b];
+  const T = {};
+  for (const k of Object.keys(A)) T[k] = typeof A[k] === 'number' ? A[k] + (B[k] - A[k]) * u : A[k]?.[0] === '#' ? lerpC(A[k], B[k], u) : A[k];
+  if (!state.indoor) skyAs(T);
+}
+function skyAs(T) {
   state.night = T.night;
   sky.top.value.set(T.top);
   sky.mid.value.set(T.mid);
@@ -855,7 +909,7 @@ addEventListener('keyup', (e) => keys.delete(e.key.toLowerCase()));
 addEventListener('blur', () => keys.clear());
 useScore(createScore);
 for (const ev of ['pointerdown', 'keydown', 'touchstart', 'touchend', 'click']) addEventListener(ev, startAudio, { passive: true });
-initTouch({ onJump: () => (driver.S.on ? 0 : jump()), onBell: () => sfx('horn'), onGetOff: () => getOut(), onUse: () => act(near), isRiding: () => driver.S.on });
+initTouch({ onJump: () => (driver.S.on ? 0 : jump()), onBell: () => sfx('horn'), onGetOff: () => !game?.shoots?.run && getOut(), onUse: () => act(near), isRiding: () => driver.S.on });
 let drag = null;
 let looked = -9;
 canvas.addEventListener('pointerdown', (e) => {
@@ -1259,6 +1313,7 @@ function proximity(t) {
   else if (state.seat) near = null;
   else near = reachFor();
   if (!state.seat && !state.scope) near = game?.near() || near;
+  if (game?.shoots?.run) near = null; // (a production has its own things to press)
   if (near?.kind === 'enter' && !rooms[near.room]) fetchRoom(near.room).catch(() => {}); // (its plans, ahead of the door)
   ui.prompt(near);
   let line = null;
@@ -1551,11 +1606,11 @@ function aim(dt, t) {
       return;
     }
     if (drive) {
-      eye.set(driver.S.x, camY(driver.S.y, dt) + 1.02, driver.S.z);
+      eye.set(driver.S.x, camY(driver.S.y, dt) + 1.02 + (state.lift || 0), driver.S.z);
       if (t - looked > 1.2) {
         // look where the car is going, not only where it points: slides open up in front of you
         const slip = sp > 3 && V.u > 0 ? Math.max(-0.5, Math.min(0.5, Math.atan2(V.w, V.u))) : 0;
-        const back = V.u < -1.5 ? V.heading : V.heading + Math.PI + slip * 0.55 + Math.max(-0.22, Math.min(0.22, V.r * 0.13));
+        const back = (state.glance || 0) + (V.u < -1.5 ? V.heading : V.heading + Math.PI) + (V.u < -1.5 ? 0 : slip * 0.55 + Math.max(-0.22, Math.min(0.22, V.r * 0.13)));
         state.yaw += Math.atan2(Math.sin(back - state.yaw), Math.cos(back - state.yaw)) * (1 - Math.exp(-dt * (2.2 + sp * 0.11)));
         state.pitch = near(state.pitch, 0.2 - 0.07 * Math.min(1, sp / 35) + driver.S.pitch * 0.5, 2.5);
       }
@@ -1661,7 +1716,9 @@ function tick(dt) {
   shell?.update(dt);
   if (pad.on && state.mode === 'walk' && !modal) {
     if (pad.rx || pad.ry) turnEye(-pad.rx * dt * 2.9, pad.ry * dt * 1.7);
-    if (driver.S.on) {
+    if (game?.shoots?.run) {
+      if (pad.hit[0] && !driver.S.on && !game.hold) jump();
+    } else if (driver.S.on) {
       if (pad.hit[1]) getOut();
     } else {
       if (pad.hit[0]) jump();
@@ -1822,7 +1879,11 @@ function mood(dt) {
   if (document.querySelector('#webpop.is-open')) m.quiet = 2;
   else if (state.mode !== 'intro' && !game?.scenes.on && !run && ui.modalOpen()) m.quiet = 1;
   if (state.mode === 'intro') m.id = 'intro';
-  else if (run) {
+  else if (game?.shoots?.music) {
+    const q = game.shoots.music;
+    if (q.id === 'hush') m.quiet = 2;
+    else (m.id = q.id), (m.energy = q.energy);
+  } else if (run) {
     // (it builds towards the line, and with somebody right behind you)
     const to = run.r.kind === 'score' ? run.t / run.r.secs : (run.s || 0) / (game.races.field?.end || run.r.len * (run.r.laps || 1));
     m.id = run.count > 0 ? 'grid' : run.r.foot ? 'tops' : 'race';
@@ -1847,13 +1908,40 @@ function mood(dt) {
 function frame() {
   if (warming) return;
   const dt = clock.getDelta();
-  tick(Math.min(0.05, dt));
+  tick(Math.min(0.05, dt) * (C.slow || 1));
   if (window.DRAW === undefined && !document.hidden && !ui.modalOpen()) pace.frame(dt);
   // (three.js poses skinned bodies once per frame number, and the shadow pass uses the number up: on
   // frames without one, people would be drawn where they were a frame ago)
   renderer.info.render.frame++;
-  if (window.DRAW !== 0) renderer.render(scene, camera);
+  if (window.DRAW !== 0) {
+    renderer.render(scene, camera);
+    if (game?.shoots?.screen) monitor(game.shoots.screen);
+  }
   if (window.DRAW > 0) window.DRAW--;
+}
+// what a film camera sees, in a small screen in the corner of yours
+function monitor({ cam, el, off }) {
+  const r = el.getBoundingClientRect();
+  if (r.width < 8) return;
+  const { fog, background } = scene;
+  const y = innerHeight - r.bottom;
+  off.visible = false;
+  renderer.autoClear = false;
+  renderer.setScissorTest(true);
+  renderer.setScissor(r.left, y, r.width, r.height);
+  renderer.setViewport(r.left, y, r.width, r.height);
+  renderer.setClearColor(fog ? fog.color : '#ffc9a8', 1);
+  renderer.clear(true, true, false);
+  cam.aspect = r.width / r.height;
+  cam.updateProjectionMatrix();
+  cam.updateMatrixWorld();
+  scene.background = null;
+  renderer.render(scene, cam);
+  scene.background = background;
+  renderer.setScissorTest(false);
+  renderer.setViewport(0, 0, innerWidth, innerHeight);
+  renderer.autoClear = true;
+  off.visible = true;
 }
 function resize() {
   renderer.setPixelRatio(pixelRatio(innerWidth, innerHeight) * pace.step.sharp);
@@ -1909,6 +1997,12 @@ await plainKits().catch((e) => console.warn(e)); // (without them everything is 
 C.B.update(camera.position.x, camera.position.z);
 tick(0.016);
 await finishLoading({ renderer, scene, camera, render: () => renderer.render(scene, camera) });
+game.attach(createShoots({
+  C, ui, state, driver, player, camera, world, projects: PROJECTS, sets, sfx: say, sting, fx, setSky, goSet, light: lightSet, getIn, getOut, putAt, leaveRoom,
+  G: game.lend, spec: (id) => [...CARS, MOTO].find((q) => q.id === id), sun: () => sunDir, img: (n) => n,
+  backdrop: (c) => state.indoor && (scene.background ||= new THREE.Color()).copy(c),
+  openReal: (slug) => ui.openProject(slug),
+}));
 window.__city = { audio: audioDebug, nextStation, game, shell, player, moves, phys, dressed, streets, C, state, driver, map, scene, camera, renderer, ui, act, putAt, travelTo, tick, enterRoom, leaveRoom, getIn, getOut, floorAt, collide, ground, PLACES, STOPS, keys, setMode, cycleTime, time: (i) => ((timeI = i), applyTime()), get near() { return near; } };
 renderer.setAnimationLoop(frame);
 hideLoader();
