@@ -8,7 +8,8 @@ import { CARS, MOTO, rideSpec } from '../carspecs.js';
 import { rideModel } from '../ridemodels.js';
 import { makeCar, makeMotorbike } from '../vehicles.js';
 import { createDrive } from '../cardrive.js';
-import { cityTune } from './racecraft.js';
+import { cityTune, bump } from './racecraft.js';
+import { rolling, massOf, strike, skid, still, dent, mend } from './crash.js';
 import { makePerson, animate, hit, flee } from '../characters.js';
 
 const TAU = Math.PI * 2;
@@ -34,7 +35,7 @@ export function createGarage(C) {
   let k = 0;
   const add = (spec, x, z, yaw, y = null) => {
     const color = pick(spec.colours || [spec.color]);
-    const v = { spec: spec.id === 'cycle' ? spec : rideSpec(spec), obj: makeRide(spec, color), x, z, heading: yaw, y: y ?? floorAt(x, z, 60, 0), color };
+    const v = { spec: spec.id === 'cycle' ? spec : rideSpec(spec), obj: makeRide(spec, color), x, z, heading: yaw, y: y ?? floorAt(x, z, 60, 0), color, size: spec.size, mass: massOf(spec), D: rolling(yaw, massOf(spec)) };
     v.obj.position.set(x, v.y, z);
     v.obj.rotation.y = yaw;
     C.scene.add(v.obj);
@@ -50,17 +51,18 @@ export function createGarage(C) {
       for (const v of all) {
         if (v.driven) continue;
         v.obj.visible = Math.hypot(v.x - P.x, v.z - P.z) < 110;
-        const sp = Math.hypot(v.vx || 0, v.vz || 0);
-        if (!v.obj.visible || (sp < 0.05 && Math.abs(v.obj.position.x - v.x) + Math.abs(v.obj.position.z - v.z) < 1e-3)) continue;
-        const o = collide(v.x + (v.vx || 0) * dt, v.z + (v.vz || 0) * dt, v.spec.size.r || 0.9, v.y + 0.05, 1.3, 0.42);
-        v.x = o.x;
-        v.z = o.z;
-        if (o.hit) v.vx = v.vz = 0;
-        const k = Math.max(0, 1 - (dt * 8) / Math.max(0.1, sp));
-        v.vx = (v.vx || 0) * k;
-        v.vz = (v.vz || 0) * k;
-        v.y += (floorAt(v.x, v.z, v.y, 0.42) - v.y) * Math.min(1, dt * 14);
+        if (v.dented && !v.obj.visible) mend(v.obj), (v.dented = false);
+        const D = v.D;
+        const moving = !still(D);
+        if (!v.obj.visible || (!moving && !v.down && Math.abs(v.obj.position.x - v.x) + Math.abs(v.obj.position.z - v.z) < 1e-3)) continue;
+        if (moving) {
+          skid(v, dt, C.through);
+          v.heading = D.heading;
+        } else D.setVel(0, (D.r = 0)), (D.heading = v.heading);
+        // (two wheels go over when they're hit)
+        v.lie = (v.lie || 0) + ((v.down || 0) - (v.lie || 0)) * Math.min(1, dt * 7);
         v.obj.position.set(v.x, v.y, v.z);
+        v.obj.rotation.set(0, v.heading, v.lie, 'YXZ');
       }
     },
     near(x, y, z, r = 3) {
@@ -155,19 +157,21 @@ export function createDriver(C, fx, sfx) {
     skill.points = 0;
     skill.parts.clear();
   }
-  // street lamps give way: the post goes over, and is back up once you've gone
+  // lamps and trees give way at speed: over they go, and they're back up once you've gone
   const downed = [];
   const lm = new THREE.Matrix4();
   const lq = new THREE.Quaternion();
   const lq2 = new THREE.Quaternion();
   const lp = new THREE.Vector3();
   const ls = new THREE.Vector3();
-  function smash(w, dx, dz, v) {
+  const TIMBER = { lamp: 6, tree: 11, palm: 11 };
+  const gives = (w, v) => (w.kind === 'lamp' ? v > TIMBER.lamp : w.kind in TIMBER && v > TIMBER[w.kind] + ((w.k || 1) - 0.8) * 6);
+  function fell(w, dx, dz, v) {
     let best = null;
     let bd = 1;
     for (const c of C.B.list) {
       if (Math.abs(c.x - w.x) > 90 || Math.abs(c.z - w.z) > 90) continue;
-      for (const { im } of c.kits) if (im.name === 'lamp') for (let i = 0; i < im.count; i++) {
+      for (const { im } of c.kits) if (im.name === w.kind) for (let i = 0; i < im.count; i++) {
         im.getMatrixAt(i, lm);
         const d = Math.hypot(lm.elements[12] - w.x, lm.elements[14] - w.z);
         if (d < bd) (bd = d), (best = { im, i, m: lm.clone() });
@@ -175,12 +179,46 @@ export function createDriver(C, fx, sfx) {
     }
     w.on = false;
     const l = Math.hypot(dx, dz) || 1;
-    downed.push({ w, ...best, t: 0, ax: new THREE.Vector3(dz / l, 0, -dx / l), push: Math.min(3.4, v * 0.12), dx: dx / l, dz: dz / l });
-    sfx('crash', { gap: 0.3 });
-    fx?.sparks(w.x, S.y + 0.7, w.z, 16, vel);
-    S.shake = Math.max(S.shake, 0.45);
-    rumble(0.5);
-    award('Smash', 60);
+    const lamp = w.kind === 'lamp';
+    dx /= l;
+    dz /= l;
+    downed.push({ w, ...best, t: 0, ax: new THREE.Vector3(dz, 0, -dx), push: Math.min(lamp ? 3.4 : 1.6, v * (lamp ? 0.12 : 0.05)), dx, dz, secs: lamp ? 0.6 : 1.05, lie: lamp ? 1.5 : 1.36, y: S.y });
+    sfx(lamp ? 'crash' : 'timber', { gap: 0.2 });
+    if (lamp) fx?.sparks(w.x, S.y + 0.7, w.z, 16, vel);
+    else {
+      const o = { x: w.x, y: S.y, z: w.z };
+      C.smash?.planks(9, o, dx * v * 0.6, dz * v * 0.6, ['#8f6549', '#a5795a', '#6d4a33'], 0.5);
+      C.smash?.shower(16, { ...o, y: S.y + 2.4 }, dx * v * 0.25, dz * v * 0.25, () => ['box', 0.22, 0.02, 0.16, pick(['#4fa055', '#69b45e', '#8cc864', '#ff7ab0'])], { up: 2, spread: 3, wide: 1.6, h: 1.8 });
+      fx?.puff?.(w.x, S.y + 0.4, w.z, '#b99a78', 7, 1.6, dx * 2, dz * 2);
+    }
+    C.people?.scare(w.x, S.y, w.z, 7, dx, dz);
+    S.shake = Math.max(S.shake, lamp ? 0.4 : 0.6);
+    rumble(lamp ? 0.5 : 0.8, 200);
+    award('Smash', lamp ? 60 : 90);
+    C.smash?.on.smash?.(w.kind, 0);
+    // a lamp is nothing much; a tree you feel
+    const keep = lamp ? 0.94 : 1 - Math.min(0.42, (0.2 * (w.k || 1) * 16) / Math.max(12, v));
+    D.u *= keep;
+    D.w *= keep;
+    if (!lamp) (D.r += (Math.random() - 0.5) * 0.5), hurt(v * 0.55, dx * -1, dz * -1, w.x, w.z, true);
+  }
+  // whatever can be driven through is: returns whether it gave way
+  function through(w, dx, dz) {
+    const v = Math.hypot(D.u, D.w);
+    const l = Math.hypot(dx, dz) || 1;
+    const two = V.spec.drive.bike;
+    if (w.item) {
+      if (v < w.item.v || (two && w.item.r > 1)) return false;
+      const cost = C.smash.hit(w.item, (dx / l) * v, (dz / l) * v);
+      D.u *= 1 - cost;
+      D.w *= 1 - cost;
+      if (D.spec.boost) D.boost = Math.min(1, D.boost + 0.035);
+      if (cost > 0.045) (S.shake = Math.max(S.shake, 0.3)), rumble(0.45, 120), hurt(v * 0.35, -dx / l, -dz / l, w.x, w.z, true);
+      return true;
+    }
+    if (two || !gives(w, v)) return false;
+    fell(w, dx, dz, v);
+    return true;
   }
   function lampsUpdate(dt) {
     for (let i = downed.length - 1; i >= 0; i--) {
@@ -188,13 +226,13 @@ export function createDriver(C, fx, sfx) {
       const was = o.t;
       o.t += dt;
       const away = Math.hypot(o.w.x - S.x, o.w.z - S.z);
-      if (o.t > 25 && away > 90) {
+      if (o.t > 25 && away > (o.w.kind === 'lamp' ? 90 : 170)) {
         o.w.on = true;
         if (o.im) (o.im.setMatrixAt(o.i, o.m), (o.im.instanceMatrix.needsUpdate = true));
         downed.splice(i, 1);
-      } else if (o.im && was < 0.9) {
-        const u = Math.min(1, o.t / 0.6);
-        const a = 1.5 * u * u + (u === 1 ? Math.sin((o.t - 0.6) * 22) * 0.06 * Math.max(0, 1 - (o.t - 0.6) * 3.4) : 0);
+      } else if (o.im && was < o.secs + 0.35) {
+        const u = Math.min(1, o.t / o.secs);
+        const a = o.lie * u * u + (u === 1 ? Math.sin((o.t - o.secs) * 22) * 0.05 * Math.max(0, 1 - (o.t - o.secs) * 3.4) : 0);
         o.m.decompose(lp, lq, ls);
         lq2.setFromAxisAngle(o.ax, a);
         lp.x += o.dx * o.push * u;
@@ -202,14 +240,30 @@ export function createDriver(C, fx, sfx) {
         lp.y += 0.12 * u;
         o.im.setMatrixAt(o.i, lm.compose(lp, lq2.multiply(lq), ls));
         o.im.instanceMatrix.needsUpdate = true;
+        // the crown comes down
+        if (o.w.kind !== 'lamp' && was < o.secs && o.t >= o.secs) {
+          const h = 3.6 * (o.w.k || 1);
+          const q = { x: o.w.x + o.dx * h, y: o.y + 0.3, z: o.w.z + o.dz * h };
+          C.smash?.shower(18, q, o.dx * 2, o.dz * 2, () => ['box', 0.22, 0.02, 0.16, pick(['#4fa055', '#69b45e', '#8cc864'])], { up: 3, spread: 3, wide: 1.8 });
+          fx?.puff?.(q.x, q.y, q.z, '#a9bf8a', 9, 2, o.dx, o.dz);
+          sfx('rustle', { gap: 0.1 });
+        }
       }
     }
   }
+  const me = { x: 0, z: 0, D: null, size: null, mass: 1 };
+  const hitAt = {};
+  let close = [];
   function take(v, player) {
     V = v;
+    v.lie = v.down = 0;
+    v.D.setVel(0, (v.D.r = 0));
     v.driven = true;
     D = createDrive(cityTune(v.spec.drive));
     D.heading = v.heading;
+    Object.assign(me, { D, size: v.spec.size, mass: massOf(v.spec) });
+    S.daze = S.harm = 0;
+    close = [];
     tape.length = 0;
     Object.assign(S, { on: true, x: v.x, y: v.y, z: v.z, heading: v.heading, vy: 0, air: 0, pitch: 0, roll: 0, slope: 0, bank: 0, climb: 0, fly: false, vis: v.y, shake: 0, back: 0, wound: 0, wheel: 0, rough: 0, hub: null, spec: v.spec });
     const u = v.obj.userData;
@@ -233,7 +287,7 @@ export function createDriver(C, fx, sfx) {
     Object.assign(v, { x: S.x, y: S.y, z: S.z, heading: D.heading, driven: false });
     v.obj.rotation.set(S.pitch, v.heading, 0, 'YXZ');
     v.obj.position.set(S.x, S.y, S.z);
-    v.vx = v.vz = 0;
+    v.D = rolling(D.heading, massOf(v.spec));
     home.add(player.root);
     player.root.scale.setScalar(1);
     player.root.visible = true;
@@ -254,23 +308,32 @@ export function createDriver(C, fx, sfx) {
     return Math.abs(f - g) < 0.6 && Math.abs(b - g) < 0.6 ? g * 0.5 + (f + b) * 0.25 : g;
   }
   let bumped = 0;
-  // take the speed that goes into something out of it, and keep what runs along it
-  function deflect(nx, nz, share = 1) {
-    D.vel(vel);
-    const k = vel.x * nx + vel.z * nz;
-    if (k >= 0) return 0;
-    const back = k < -6 ? 1.16 : 1.02;
-    D.setVel((vel.x - nx * k * back * share) * 0.998, (vel.z - nz * k * back * share) * 0.998);
-    if (k < -4.5 && C.time - bumped > 0.35) {
-      bumped = C.time;
-      sfx('crash', { gap: 0.4 });
-      fx?.sparks(S.x - nx, S.y + 0.5, S.z - nz, 14, vel);
-      D.diveV += Math.min(0.5, -k * 0.03) * Math.sign(D.u || 1);
-      S.shake = Math.min(1, -k / 16);
-      rumble(-k / 14, 220);
-      if (k < -10) (skill.points = 0), skill.parts.clear();
+  // a crash, felt: v is how much speed it took, (nx, nz) the way out of it, (x, z) where it touched
+  function hurt(v, nx, nz, x, z, soft = false) {
+    if (v < 1.2) return;
+    if (C.time - bumped < 0.22 && v < S.last * 1.4) return;
+    bumped = C.time;
+    S.last = v;
+    if (!soft) {
+      sfx(v > 9 ? 'wreck' : 'crash', { gap: 0.15, k: Math.min(1, 0.3 + v / 20) });
+      S.shake = Math.min(0.85, Math.max(S.shake, v / 22));
+      rumble(v / 14, 120 + v * 12);
+      if (v > 3) fx?.sparks(x, S.y + 0.45, z, Math.min(22, v * 1.6), { x: nx * v * 0.4, z: nz * v * 0.4 });
+      if (v > 9) (skill.points = 0), skill.parts.clear();
+      // the wind knocked out of it: a moment before the engine pulls again
+      if (v > 7) S.daze = Math.min(0.7, v * 0.03);
     }
-    return -k;
+    const s = Math.sin(D.heading);
+    const c = Math.cos(D.heading);
+    // the body goes down on its springs towards the hit, once
+    D.diveV += Math.min(0.32, v * 0.014) * Math.sign(-(nx * s + nz * c) || 1);
+    D.rollV += Math.max(-0.35, Math.min(0.35, (nx * c - nz * s) * v * 0.025));
+    S.settle = 0.5;
+    if (V.spec.drive.bike || v < 4) return;
+    const lx = (x - S.x) * c - (z - S.z) * s;
+    const lz = (x - S.x) * s + (z - S.z) * c;
+    if (dent(V.obj, lx, lz, v)) (V.dented = true), C.smash?.trim(x, S.y + 0.5, z, -nx * v * 0.3 + nz * 2, -nz * v * 0.3 - nx * 2, v, V.color);
+    S.harm = Math.min(1, (S.harm || 0) + (v - 4) * 0.022);
   }
   // called for every small step of the engine's sums (h: how long it is)
   function onMove(dx, dz, h) {
@@ -279,76 +342,45 @@ export function createDriver(C, fx, sfx) {
     const reach = Z.len + (two ? 0.2 : 0.35);
     let x = S.x + dx;
     let z = S.z + dz;
-    let hx = 0;
-    let hz = 0;
-    let turn = 0;
-    for (const e of [1, -1]) {
-      const s = Math.sin(D.heading);
-      const c = Math.cos(D.heading);
-      const px = x + s * reach * e;
-      const pz = z + c * reach * e;
-      let cx = 0;
-      let cz = 0;
-      let o = collide(px, pz, Z.r, S.y + 0.05, 1.3, UP);
-      if (o.hit && o.wall.kind === 'lamp' && !two && Math.abs(D.u) > 6) {
-        smash(o.wall, dx, dz, Math.abs(D.u));
-        D.u *= 0.94;
-        o = collide(px, pz, Z.r, S.y + 0.05, 1.3, UP);
-      }
-      if (o.hit) {
-        cx = o.x - px;
-        cz = o.z - pz;
-      }
-      for (const t of C.traffic?.cars || []) {
-        if (!t.on || t.racer || Math.abs(t.y - S.y) > 1.6 || Math.abs(t.x - px) > 5 || Math.abs(t.z - pz) > 5) continue;
-        // (a car is as long as a car: the nearest point of the line down its middle)
-        const ts = Math.sin(t.h);
-        const tc = Math.cos(t.h);
-        const l = t.spec.size.len;
-        const k = Math.max(-l, Math.min(l, (px - t.x) * ts + (pz - t.z) * tc));
-        const ex = px - t.x - ts * k;
-        const ez = pz - t.z - tc * k;
-        const d = Math.hypot(ex, ez);
-        const R = Z.r + t.spec.size.r;
-        if (d < R && d > 0.01) {
-          cx += (ex / d) * (R - d) * 0.6;
-          cz += (ez / d) * (R - d) * 0.6;
-          const v = deflect(ex / d, ez / d, 0.6);
-          if (v > 0.8) t.hit(-ex / d, -ez / d, v, k);
-          t.ox -= (ex / d) * (R - d) * 0.4;
-          t.oz -= (ez / d) * (R - d) * 0.4;
-        }
-      }
-      for (const t of C.garage.all) {
-        if (t.driven || Math.abs(t.x - px) > 5 || Math.abs(t.z - pz) > 5 || Math.abs(t.y - S.y) > 1.6) continue;
-        const ex = px - t.x;
-        const ez = pz - t.z;
-        const d = Math.hypot(ex, ez);
-        const R = Z.r + (t.spec.size.r || 0.9);
-        if (d < R && d > 0.01) {
-          // parked ones get shoved, and slide to a stop
-          const v = deflect(ex / d, ez / d, t.spec.id === 'cycle' ? 0.08 : t.spec.id === 'moto' ? 0.2 : 0.5);
-          t.vx = (t.vx || 0) - (ex / d) * v * 0.6;
-          t.vz = (t.vz || 0) - (ez / d) * v * 0.6;
-          t.x -= (ex / d) * (R - d) * 0.5;
-          t.z -= (ez / d) * (R - d) * 0.5;
-          cx += (ex / d) * (R - d) * 0.5;
-          cz += (ez / d) * (R - d) * 0.5;
-        }
-      }
-      if (cx || cz) {
-        x += cx;
-        z += cz;
-        hx += cx;
-        hz += cz;
-        // pushed at one end, it turns: that's what lets it slide along a wall and not stick to it
-        turn += ((cx * c - cz * s) * e) / reach;
-      }
+    // other vehicles: two weights meeting, each taking its share of the speed and the turn
+    for (const t of close) {
+      if (Math.abs(t.y - S.y) > 1.6 || t.driven || t.on === false) continue;
+      me.x = x;
+      me.z = z;
+      const ox = t.x;
+      const oz = t.z;
+      const u0 = D.vel(vel).x;
+      const w0 = vel.z;
+      const v = bump(me, t, hitAt);
+      if (!v) continue;
+      x = me.x;
+      z = me.z;
+      D.vel(vel);
+      const mine = Math.hypot(vel.x - u0, vel.z - w0);
+      if (t.struck) t.struck(v, hitAt, ox, oz);
+      else if (t.mass < 0.5 && v > 3 && !t.down) t.down = (hitAt.nx * Math.cos(t.heading) - hitAt.nz * Math.sin(t.heading) > 0 ? 1 : -1) * 1.38;
+      if (v > 0.6) hurt(Math.max(mine, v * 0.3), hitAt.nx, hitAt.nz, hitAt.x, hitAt.z);
+      if (v > 5) dentOther(t, v * 0.55);
     }
-    if (hx || hz) {
-      const l = Math.hypot(hx, hz);
-      if (l > 1e-4) deflect(hx / l, hz / l);
-      if (!two) D.heading += Math.max(-0.02, Math.min(0.02, turn * 0.6));
+    // walls, posts, and what stands about
+    for (const e of [1, -1]) {
+      const s = Math.sin(D.heading) * reach * e;
+      const c = Math.cos(D.heading) * reach * e;
+      let o = collide(x + s, z + c, Z.r, S.y + 0.05, 1.3, UP);
+      for (let k = 0; k < 5 && o.hit && through(o.wall, dx, dz); k++) o = collide(x + s, z + c, Z.r, S.y + 0.05, 1.3, UP);
+      if (!o.hit) continue;
+      const cx = o.x - x - s;
+      const cz = o.z - z - c;
+      const l = Math.hypot(cx, cz);
+      if (l < 1e-6) continue;
+      const nx = cx / l;
+      const nz = cz / l;
+      x += cx;
+      z += cz;
+      const v = strike(D, s - nx * Z.r, c - nz * Z.r, nx, nz);
+      hurt(v, nx, nz, x + s - nx * Z.r, z + c - nz * Z.r);
+      // (leaning on it at a crawl, it slides round and doesn't stick)
+      if (!two && Math.abs(D.u) < 8) D.heading += Math.max(-0.006, Math.min(0.006, (((nx * Math.cos(D.heading) - nz * Math.sin(D.heading)) * e) / reach) * l * 0.6));
     }
     const s = Math.sin(D.heading);
     const c = Math.cos(D.heading);
@@ -356,7 +388,10 @@ export function createDriver(C, fx, sfx) {
     if (g > S.y + UP + 0.06) {
       // a bank too steep to drive up
       const l = Math.hypot(dx, dz);
-      if (l > 1e-5) deflect(-dx / l, -dz / l);
+      if (l > 1e-5) {
+        hurt(strike(D, 0, 0, -dx / l, -dz / l), -dx / l, -dz / l, x, z);
+        D.setVel(0, 0);
+      }
       return;
     }
     S.x = x;
@@ -373,6 +408,14 @@ export function createDriver(C, fx, sfx) {
     const rate = Math.max(-most, Math.min(most, dg / h));
     S.climb += (rate - S.climb) * Math.min(1, h * 12);
     S.y = g;
+  }
+  function dentOther(t, v) {
+    if (!t.obj) return;
+    const h = t.D.heading;
+    const dx = hitAt.x - t.x;
+    const dz = hitAt.z - t.z;
+    dent(t.obj, dx * Math.cos(h) - dz * Math.sin(h), dx * Math.sin(h) + dz * Math.cos(h), v);
+    t.dented = true;
   }
   function reset() {
     let best = null;
@@ -391,6 +434,7 @@ export function createDriver(C, fx, sfx) {
     D.stop?.();
   }
   const wheels = [0, 0, 0, 0];
+  const A0 = (v) => v.obj.userData.axles?.f ?? 0.6;
   function update(dt, inp, t) {
     const u = V.obj.userData;
     const bike = !!V.spec.drive.bike;
@@ -403,6 +447,22 @@ export function createDriver(C, fx, sfx) {
     }
     inp.steer = S.wheel;
     lampsUpdate(dt);
+    // who could be reached this frame
+    const far = 7 + Math.abs(D.u) * dt * 1.5;
+    close.length = 0;
+    for (const c of C.traffic?.cars || []) if (c.on && !c.racer && !c.rival && Math.abs(c.x - S.x) < far && Math.abs(c.z - S.z) < far) c.sync(), close.push(c);
+    for (const c of C.garage.all) if (c !== V && !c.driven && Math.abs(c.x - S.x) < far && Math.abs(c.z - S.z) < far) (c.D.heading = c.heading), close.push(c);
+    if (S.daze > 0) (S.daze -= dt), (inp.throttle *= 0.15), (inp.boost = false);
+    // (a hit settles, it doesn't bob)
+    if (S.settle > 0) {
+      S.settle -= dt;
+      const k = Math.exp(-dt * 9);
+      D.diveV *= k;
+      D.rollV *= k;
+      D.heaveV *= k;
+    }
+    S.harm = Math.max(0, (S.harm || 0) - dt * 0.012);
+    if (S.harm > 0.45 && fx?.puff && Math.random() < dt * 9 * S.harm) fx.puff(S.x + Math.sin(D.heading) * A0(V), S.y + 0.95, S.z + Math.cos(D.heading) * A0(V), S.harm > 0.75 ? '#4a444c' : '#c9c4cc', 1, 1.3, 0, 0);
     if (inp.rewind && tape.length) rewind(dt);
     else {
       if (S.back && inp.rewind) S.back = 0; // (the tape's run out)
@@ -507,17 +567,9 @@ export function createDriver(C, fx, sfx) {
     const o = collide(S.x + dx, S.z + dz, V.spec.size.r, S.y + 0.05, 1.3, UP);
     S.x = o.x;
     S.z = o.z;
-    if (v < 1.5 || C.time - bumped < 0.25) return;
-    bumped = C.time;
-    D.vel(vel);
-    if (v > 2.5) sfx('crash', { gap: 0.3 });
-    fx?.sparks(hit.x, S.y + 0.5, hit.z, Math.min(16, 3 + v * 1.5), vel);
-    D.rollV += Math.max(-0.5, Math.min(0.5, (hit.nx * Math.cos(D.heading) - hit.nz * Math.sin(D.heading)) * v * 0.06));
-    S.shake = Math.max(S.shake || 0, Math.min(0.9, v / 14));
-    rumble(Math.min(1, v / 10), 160);
-    if (v > 9) (skill.points = 0), skill.parts.clear();
+    if (v > 1.5) hurt(v * 0.6, hit.nx, hit.nz, hit.x, hit.z);
   }
-  return { S, skill, take, leave, update, reset, eng, shove, last: () => last, get car() { return V; }, get D() { return D; }, rig };
+  return { S, skill, award, repair: () => V && (mend(V.obj), (V.dented = false), (S.harm = S.daze = 0)), take, leave, update, reset, eng, shove, last: () => last, get car() { return V; }, get D() { return D; }, rig };
 }
 
 // ---------- traffic ----------
@@ -584,8 +636,9 @@ export function createTraffic(C, count) {
       });
       if (k > pts.length - 4) continue;
       if (cars.some((o) => o !== c && Math.hypot(o.x - pts[k][0], o.z - pts[k][2]) < 14)) continue;
-      Object.assign(c, { road: r, dir, pts, i: k, u: 0, v: 6, round: false, slow: false, ox: 0, oz: 0, kx: 0, kz: 0, cruise: (r.highway ? 17 : 10) + Math.random() * 4, on: true });
+      Object.assign(c, { road: r, dir, pts, i: k, u: 0, v: 6, round: false, slow: false, ox: 0, oz: 0, spinA: 0, side: 0, loose: false, lie: 0, wait: 0, cruise: (r.highway ? 17 : 10) + Math.random() * 4, on: true });
       [c.x, c.y, c.z] = pts[k];
+      if (c.dented) mend(c.obj), (c.dented = false);
       c.h = Math.atan2(pts[k + 1][0] - c.x, pts[k + 1][2] - c.z);
       return;
     }
@@ -594,7 +647,7 @@ export function createTraffic(C, count) {
   function make(i, spec, color) {
     const moto = spec.id === 'moto';
     const obj = makeRide(spec, color);
-    const c = { spec, color, obj, on: false, outer: Math.random() < 0.6, x: 0, y: -99, z: 0, h: 0, v: 0, kx: 0, kz: 0, wait: 0, roll: 0 };
+    const c = { spec, color, obj, on: false, outer: Math.random() < 0.6, x: 0, y: -99, z: 0, h: 0, v: 0, ox: 0, oz: 0, wait: 0, roll: 0, side: 0 };
     c.bike = moto;
     if (obj.userData.mount && !obj.userData.hide) {
       // someone at the wheel of every one
@@ -610,7 +663,7 @@ export function createTraffic(C, count) {
         c.out = 0;
       };
       // turned out of their own car: they land beside it and tell you about it
-      c.evict = () => {
+      c.evict = (how = 'fall') => {
         const s = Math.sin(c.h);
         const k = Math.cos(c.h);
         C.scene.add(p.root);
@@ -620,18 +673,38 @@ export function createTraffic(C, count) {
         const z = c.z + s * 1.9;
         p.root.position.set(x, floorAt(x, z, c.y, 0.5), z);
         p.root.rotation.set(0, c.h - Math.PI / 2, 0);
-        hit(p, 'fall', new THREE.Vector3(0, 0, 1), C.time, { angry: true });
+        hit(p, how, new THREE.Vector3(0, 0, 1), C.time, { angry: true });
         c.out = C.time;
       };
       c.sit();
     }
-    c.hit = (nx, nz, v, at = 0) => {
-      c.kx += nx * Math.min(8, v * 0.6);
-      c.kz += nz * Math.min(8, v * 0.6);
-      c.spinV = (c.spinV || 0) + Math.max(-1.6, Math.min(1.6, (nx * Math.cos(c.h) - nz * Math.sin(c.h)) * at * v * 0.12));
-      c.v *= 0.5;
-      c.wait = 1.6;
-      C.sfx('horn', { pos: obj.position, gap: 1.2 });
+    // on its rails until something hits it; then it's a ton of metal, sliding
+    c.size = spec.size;
+    c.mass = massOf(spec);
+    c.D = rolling(0, c.mass);
+    c.sync = () => {
+      if (c.loose) return;
+      const h = c.h + (c.spinA || 0);
+      c.D.heading = h;
+      c.D.r = 0;
+      c.D.setVel(Math.sin(h) * c.v, Math.cos(h) * c.v);
+    };
+    c.struck = (v, hit, x0 = c.x, z0 = c.z) => {
+      if (!c.loose) {
+        if (v < 0.7) {
+          // a nudge: it shifts over
+          c.ox += c.x - x0;
+          c.oz += c.z - z0;
+          return;
+        }
+        c.loose = true;
+        c.bad = 0;
+      }
+      c.calm = 0;
+      if (v > 1.5) {
+        c.bad = Math.max(c.bad, v * (c.mass < 0.5 ? 1.6 : 0.6));
+        C.sfx('horn', { pos: obj.position, gap: 1.6 });
+      }
     };
     C.scene.add(obj);
     cars.push(c);
@@ -648,6 +721,61 @@ export function createTraffic(C, count) {
     if (!rivals.has(k)) rivals.set(k, Object.assign(make(90 + rivals.size, spec, color), { rival: true }));
     return rivals.get(k);
   }
+  // back into its lane from wherever it ended up, if it can still drive
+  function rejoin(c) {
+    let bi = -1;
+    let bd = 5.5;
+    for (let i = Math.max(0, c.i - 6); i < Math.min(c.pts.length - 2, c.i + 12); i++) {
+      const d = Math.hypot(c.pts[i][0] - c.x, c.pts[i][2] - c.z);
+      if (d < bd) (bd = d), (bi = i);
+    }
+    if (bi < 0) return false;
+    const a = c.pts[bi];
+    const b = c.pts[bi + 1];
+    const h = Math.atan2(b[0] - a[0], b[2] - a[2]);
+    const off = Math.atan2(Math.sin(c.D.heading - h), Math.cos(c.D.heading - h));
+    if (Math.abs(off) > 1.1) return false;
+    Object.assign(c, { i: bi, u: 0, h, spinA: off, ox: c.x - a[0], oz: c.z - a[2], v: 0, loose: false, wait: 0.3 });
+    return true;
+  }
+  // knocked off its rails
+  function slide(c, t, dt, P, far) {
+    const D = c.D;
+    if (!still(D)) {
+      skid(c, dt, C.through);
+      // (and into the next one)
+      if (Math.hypot(D.vx, D.vz) > 1) for (const o of cars) {
+        if (o === c || !o.on || o.rival || Math.abs(o.x - c.x) > 6 || Math.abs(o.z - c.z) > 6 || Math.abs(o.y - c.y) > 1.6) continue;
+        o.sync();
+        const x = o.x;
+        const z = o.z;
+        const v = bump(c, o, pile);
+        if (v) o.struck(v, pile, x, z);
+        if (v > 3 && far < 90) C.sfx('crash', { pos: c.obj.position, gap: 0.3, k: Math.min(1, v / 14) });
+      }
+    } else {
+      D.setVel(0, (D.r = 0));
+      c.calm = (c.calm || 0) + dt;
+      // a bad one: the driver gets out to look at it, and to tell you
+      if (c.bad > 5 && c.calm > 0.5 && !c.told && c.rider && !c.out && far < 45) (c.told = true), c.evict('stumble');
+      if ((c.bad <= 5 && c.calm > 1.4) || (c.calm > 24 && !c.out)) {
+        c.told = false;
+        if (!rejoin(c)) c.bad = 9;
+      }
+    }
+    if (c.bad > 6 && far < 80 && Math.random() < dt * 5) C.fx?.puff(c.x + Math.sin(D.heading) * 1.3, c.y + 0.9, c.z + Math.cos(D.heading) * 1.3, '#8a848c', 1, 1.3, 0, 0);
+    if (far > 75 && c.calm > 1) (c.on = c.loose = c.told = false), c.out && c.sit();
+    if (!c.loose) return;
+    c.v = 0;
+    c.h = D.heading;
+    c.spinA = 0;
+    c.lie = (c.lie || 0) + ((c.bike && c.bad > 4 ? 1.3 : 0) - (c.lie || 0)) * Math.min(1, dt * 6);
+    c.obj.position.set(c.x, c.y, c.z);
+    c.obj.rotation.set(0, D.heading, c.lie, 'YXZ');
+    c.obj.userData.spin?.((D.vx * Math.sin(D.heading) + D.vz * Math.cos(D.heading)) * dt * 0.3);
+    if (c.rider && !c.out && (c.rider.root.visible = far < 75)) animate(c.rider, 'ride', t, 0);
+  }
+  const pile = {};
   let first = true;
   const v3 = new THREE.Vector3();
   function update(t, dt, P) {
@@ -674,7 +802,7 @@ export function createTraffic(C, count) {
           if (o.hit) p.root.rotation.y += dt * 2.5;
           q.set(o.x, floorAt(o.x, o.z, q.y), o.z);
         }
-        if (e > 26 || Math.hypot(q.x - P.x, q.z - P.z) > 70) c.sit();
+        if ((e > 26 && !c.loose) || e > 23 || Math.hypot(q.x - P.x, q.z - P.z) > 70) c.sit();
       }
       if (c.taken) {
         if (far > 60 && !c.out) c.taken = false;
@@ -687,6 +815,11 @@ export function createTraffic(C, count) {
       if (c.on && far > 60 && out0.course?.(c.x, c.z, c.y)) c.on = false;
       c.obj.visible = c.on && far < 240;
       if (!c.on) continue;
+      if (c.loose) {
+        slide(c, t, dt, P, far);
+        continue;
+      }
+      c.lie = 0;
       // slow down for whatever is ahead
       let want = c.cruise * (c.slow ? 0.62 : 1);
       const sx = Math.sin(c.h);
@@ -699,7 +832,20 @@ export function createTraffic(C, count) {
         if (f < 0.5 || f > look + 3 || Math.abs(y - c.y) > 2.4) return;
         if (Math.abs(dx * sz - dz * sx) < r) want = Math.min(want, Math.max(0, (f - 5.2) * 0.9));
       };
-      for (const o of cars) if (o !== c && o.on && c.patience < 6) block(o.x, o.z, o.y);
+      let by = null;
+      for (const o of cars) if (o !== c && o.on && c.patience < 6) {
+        const w = want;
+        block(o.x, o.z, o.y);
+        if (o.loose && want < w) by = o;
+      }
+      // (stuck behind a wreck: round it, slowly)
+      if (by && c.v < 1.5 && c.patience > 1.2) c.dodge = { o: by, e: (by.x - c.x) * sz - (by.z - c.z) * sx > 0 ? -1 : 1 };
+      if (c.dodge) {
+        const { o, e } = c.dodge;
+        if (!o.loose || (o.x - c.x) * sx + (o.z - c.z) * sz < -5) c.dodge = null;
+        c.side += Math.max(-1.6 * dt, Math.min(1.6 * dt, (c.dodge ? e * 3.1 : 0) - c.side));
+        want = Math.max(want, Math.abs(c.side) > 2.2 ? 4 : 1);
+      } else c.side -= Math.max(-1.6 * dt, Math.min(1.6 * dt, c.side));
       block(P.x, P.z, P.y, 2);
       if (out0.course?.(c.x + sx * (6 + c.v * 0.6), c.z + sz * (6 + c.v * 0.6), c.y) && !out0.course(c.x, c.z, c.y)) (want = 0), (c.patience = 0);
       for (const w of C.people?.walkers || []) if (w.r && (w.p.react || w.p.ep)) block(w.p.root.position.x + w.p.parts.tilt.position.x, w.p.root.position.z + w.p.parts.tilt.position.z, w.p.root.position.y, 2);
@@ -749,20 +895,13 @@ export function createTraffic(C, count) {
         c.roll += (-turn * 6 - c.roll) * Math.min(1, dt * 5);
         c.obj.userData.steer?.(Math.max(-0.5, Math.min(0.5, dh)));
       }
-      c.kx *= 1 - Math.min(1, dt * 2.4);
-      c.kz *= 1 - Math.min(1, dt * 2.4);
-      c.ox = (c.ox || 0) * (1 - Math.min(1, dt * 0.7)) + c.kx * dt;
-      c.oz = (c.oz || 0) * (1 - Math.min(1, dt * 0.7)) + c.kz * dt;
-      // knocked, not through walls
-      const lx = a[0] + (b[0] - a[0]) * c.u;
-      const lz = a[2] + (b[2] - a[2]) * c.u;
-      if (Math.abs(c.ox) + Math.abs(c.oz) > 0.3) {
-        const o = collide(lx + c.ox, lz + c.oz, 0.9, c.y + 0.05, 1.3, 0.42);
-        c.ox = o.x - lx;
-        c.oz = o.z - lz;
-      }
-      c.spinA = ((c.spinA || 0) + (c.spinV || 0) * dt) * (1 - Math.min(1, dt * (c.wait > 0 ? 0.2 : 1.6)));
-      c.spinV = (c.spinV || 0) * (1 - Math.min(1, dt * 2.6));
+      // back towards the lane by driving there, not by being pulled
+      const lx = a[0] + (b[0] - a[0]) * c.u + Math.cos(c.h) * c.side;
+      const lz = a[2] + (b[2] - a[2]) * c.u - Math.sin(c.h) * c.side;
+      const k = Math.exp((-dt * c.v) / 9);
+      c.ox *= k;
+      c.oz *= k;
+      c.spinA = (c.spinA || 0) * Math.exp((-dt * c.v) / 4);
       c.x = lx + c.ox;
       c.y = a[1] + (b[1] - a[1]) * c.u;
       c.z = lz + c.oz;
@@ -826,7 +965,7 @@ export function createPeople(C, count) {
   };
   function assign(P) {
     const want = slots
-      .filter((s) => s.sit !== false)
+      .filter((s) => s.sit !== false && !s.tag?.broken)
       .map((s) => [Math.hypot(s.x - P.x, s.z - P.z) + Math.abs(s.y - P.y) * 0.8, s])
       .filter(([d]) => d < 95)
       .sort((a, b) => a[0] - b[0])
@@ -943,6 +1082,24 @@ export function createPeople(C, count) {
           const far = room(q, c * l, -s * l, 2.8);
           if (far > 1) flee(p, local(p, c * l, -s * l), C.time, { dist: far });
         }
+      }
+    },
+    // something's just come apart next to them
+    scare(x, y, z, R, wx = 0, wz = 0) {
+      for (const m of everyone()) {
+        const q = m.p.root.position;
+        const dx = q.x - x;
+        const dz = q.z - z;
+        const d = Math.hypot(dx, dz);
+        if (d > R || Math.abs(q.y - y) > 2 || busy(m.p)) continue;
+        const l = Math.hypot(wx, wz) || 1;
+        // away from it, and out of the way of what's coming
+        const e = Math.sign(dx * wz - dz * wx) || 1;
+        const ax = dx / (d || 1) + (e * wz) / l;
+        const az = dz / (d || 1) - (e * wx) / l;
+        const n = Math.hypot(ax, az) || 1;
+        const far = room(q, ax / n, az / n, 3);
+        if (far > 0.8) flee(m.p, local(m.p, ax / n, az / n), C.time, { dist: far });
       }
     },
     // you, on foot: you don't walk through people, and running into them sends them reeling

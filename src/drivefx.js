@@ -113,6 +113,15 @@ export function createDriveFX(scene, camera) {
     sparks(x, y, z, k, v) {
       for (let n = 0; n < k; n++) emit(x, y, z, { life: 0.25 + Math.random() * 0.35, vx: v.x * 0.5 + r(4), vy: 1 + Math.random() * 4, vz: v.z * 0.5 + r(4), grow: 0.4, size: 0.12, a: 1, g: 12, col: [2.4, 1.5, 0.6] });
     },
+    // a burst of dust, powder or steam in any colour (hex), drifting off at (vx, vz)
+    puff(x, y, z, hex, n = 8, big = 1.5, vx = 0, vz = 0) {
+      const c = parseInt(hex.slice(1), 16);
+      const lin = [c >> 16, (c >> 8) & 255, c & 255].map((q) => 0.1 + 0.85 * (q / 255) ** 2.2);
+      for (let k = 0; k < n; k++) {
+        const f = 0.3 + Math.random() * 0.8;
+        emit(x + r(0.35), y + r(0.3), z + r(0.35), { life: 0.9 + Math.random() * 1.1, vx: vx * f + r(1.6), vy: 0.7 + Math.random() * 1.8, vz: vz * f + r(1.6), grow: 3.2, size: 0.4 * big, a: 0.4, g: 0.5, col: lin });
+      }
+    },
     flame(x, y, z, s, c, k, dt, v) {
       for (let n = due('f', 70 * k, dt); n > 0; n--) emit(x + r(0.3) * c, y + r(0.05), z - r(0.3) * s, { life: 0.12 + Math.random() * 0.14, vx: v.x * 0.75 - s * 5, vy: r(0.3), vz: v.z * 0.75 - c * 5, grow: 0.5, size: 0.34, a: 0.8, col: Math.random() < 0.5 ? [0.6, 1.6, 2.6] : [2.4, 1.2, 2.0] });
     },

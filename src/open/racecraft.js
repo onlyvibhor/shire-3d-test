@@ -393,7 +393,7 @@ export function bump(A, B, hit = {}) {
   const tb = pb * (nx * bc - nz * bs);
   const Ia = A.D.Iz * 1.6;
   const Ib = B.D.Iz * 1.6;
-  const j = (-vn * 1.18) / (ma + mb + (ta * ta * ma) / Ia + (tb * tb * mb) / Ib);
+  const j = (-vn * 1.04) / (ma + mb + (ta * ta * ma) / Ia + (tb * tb * mb) / Ib);
   // paint on paint: a little drag along the side
   const tx = -nz;
   const tz = nx;

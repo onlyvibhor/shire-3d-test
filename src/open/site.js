@@ -2,11 +2,29 @@
 // same breath, so what you see is what you can stand on, climb and bump into.
 import * as THREE from 'three';
 import { frameAt, matt, metal, stone, neon, glass, M, tint } from './build.js';
-import { addFloor, addWall, addPost, addPit } from './phys.js';
+import { addFloor, addWall, addPost, addPit, noting } from './phys.js';
 
 export class Site {
   constructor(C, x, z, yaw = 0, y = C.ground(x, z)) {
     Object.assign(this, { C, B: C.B, x, z, yaw, y, c: Math.cos(yaw), s: Math.sin(yaw), F: frameAt(x, y, z, yaw) });
+  }
+  // something a car can go through: whatever `fn` puts up comes down together (smash.js).
+  // kind: what it breaks into; v: how fast it takes
+  breakable(kind, v, r, fn, more = {}) {
+    const C = this.C;
+    if (this.B.tag) return fn();
+    const T = { kind, v, r, x: this.x, z: this.z, y: this.y, yaw: this.yaw, parts: [], solids: [], acts: [], npcs: [], ...more };
+    T.solids.item = T;
+    const was = noting(T.solids);
+    const a = C.acts.length;
+    const n = C.npcs.length;
+    this.B.tag = T;
+    fn();
+    this.B.tag = null;
+    noting(was);
+    for (const q of (T.acts = C.acts.slice(a))) q.tag = T;
+    for (const q of (T.npcs = C.npcs.slice(n))) q.tag = T;
+    (C.breakables ||= []).push(T);
   }
   // a place on the plot, in the world
   at(lx, lz) {
@@ -149,7 +167,11 @@ export class Site {
     return obj;
   }
   // ----- furniture -----
-  table(x, y, z, { umbrella = null, seats = 3, act = true } = {}) {
+  table(x, y, z, o = {}) {
+    const s = this.sub(x, y, z);
+    s.breakable('table', 4, 1, () => s.setTable(0, 0, 0, o), { cloth: o.umbrella });
+  }
+  setTable(x, y, z, { umbrella = null, seats = 3, act = true } = {}) {
     const B = this.B;
     B.cyl(metal('#5b4640'), 0.05, 0.05, 0.74, x, y, z, this.F, 6);
     B.cyl(matt('#fff1dc'), 0.52, 0.52, 0.05, x, y + 0.74, z, this.F, 14);
@@ -164,7 +186,7 @@ export class Site {
       const sz = z + Math.cos(a) * 1;
       B.cyl(matt('#d9785f'), 0.24, 0.24, 0.46, sx, y, sz, this.F, 10);
       if (act && !i) this.seat(sx, y, sz, a + Math.PI, 0.46);
-      else if (i === 1 && (x * 7 + z * 3) % 2 > 0.6) this.npc(sx, y - 0.02, sz, a + Math.PI, 'sit', { chair: true });
+      else if (i === 1 && (this.x * 7 + this.z * 3) % 2 > 0.6) this.npc(sx, y - 0.02, sz, a + Math.PI, 'sit', { chair: true });
     }
   }
   seat(x, y, z, yaw, h = 0.46, o = {}) {
@@ -172,11 +194,13 @@ export class Site {
   }
   bench(x, z, yaw = 0, y = 0) {
     const f = this.sub(x, y, z, yaw);
-    this.B.box(stone('#f3cdb8'), 2.1, 0.12, 0.55, 0, 0.4, 0, f.F);
-    for (const s of [-1, 1]) this.B.box(stone('#c67865'), 0.26, 0.4, 0.5, s * 0.75, 0, 0, f.F);
-    this.B.box(neon('#22d3e0'), 1.7, 0.03, 0.04, 0, 0.36, 0.26, f.F);
-    f.block(2.1, 0.5, 0, 0, 0.5, 0);
-    f.seat(0, 0, 0.1, 0, 0.5);
+    f.breakable('bench', 10, 1.1, () => {
+      this.B.box(stone('#f3cdb8'), 2.1, 0.12, 0.55, 0, 0.4, 0, f.F);
+      for (const s of [-1, 1]) this.B.box(stone('#c67865'), 0.26, 0.4, 0.5, s * 0.75, 0, 0, f.F);
+      this.B.box(neon('#22d3e0'), 1.7, 0.03, 0.04, 0, 0.36, 0.26, f.F);
+      f.block(2.1, 0.5, 0, 0, 0.5, 0);
+      f.seat(0, 0, 0.1, 0, 0.5);
+    });
   }
   stringLights(x0, y0, z0, x1, y1, z1, sag = 0.7, color = '#ffd27a') {
     const n = Math.max(4, Math.round(Math.hypot(x1 - x0, z1 - z0) / 1.2));

@@ -322,6 +322,55 @@ const SFX = {
     const t = now();
     for (let k = 0; k < 6; k++) burst({ kind: 'brown', t: t + k * 0.11, a: 0.03, d: 0.08, v: 0.22, f: 120, q: 1.5, dest: o });
   },
+  // things coming apart (k: how much of a hit it was)
+  wood: (o, { k = 1 } = {}) => {
+    const t = now();
+    tone({ type: 'triangle', f: 190, f2: 80, t, d: 0.12, v: 0.24 * k, dest: o });
+    [0, 0.03, 0.07, 0.13].forEach((dt, i) => burst({ kind: 'pink', t: t + dt, a: 0.001, d: 0.05 + i * 0.015, v: (0.34 - i * 0.05) * k, f: 1500 - i * 220 + Math.random() * 500, q: 2.4, dest: o }));
+  },
+  carton: (o, { k = 1 } = {}) => {
+    burst({ kind: 'brown', d: 0.1, v: 0.4 * k, f: 480, type: 'lowpass', dest: o });
+    burst({ kind: 'pink', t: now() + 0.02, d: 0.09, v: 0.13 * k, f: 1300, q: 0.9, dest: o });
+  },
+  tin: (o, { k = 1 } = {}) => {
+    const t = now();
+    [310, 497, 742, 1130, 1690].forEach((f, i) => tone({ type: i < 2 ? 'triangle' : 'sine', f: f * (0.94 + Math.random() * 0.12), t: t + i * 0.004, d: 0.32 - i * 0.04, v: (0.11 - i * 0.015) * k, dest: o }));
+    burst({ kind: 'white', t, d: 0.06, v: 0.22 * k, f: 2600, q: 1.2, dest: o });
+    burst({ kind: 'pink', t: t + 0.12, d: 0.12, v: 0.08 * k, f: 1900, q: 3, dest: o });
+  },
+  thump: (o, { k = 1 } = {}) => {
+    tone({ f: 120, f2: 48, d: 0.16, v: 0.36 * k, dest: o });
+    burst({ kind: 'brown', d: 0.18, v: 0.4 * k, f: 420, type: 'lowpass', dest: o });
+  },
+  pots: (o, { k = 1 } = {}) => {
+    const t = now();
+    burst({ kind: 'white', t, d: 0.05, v: 0.2 * k, f: 3200, q: 0.8, dest: o });
+    for (let i = 0; i < 7; i++) tone({ type: 'triangle', f: 900 + Math.random() * 1500, t: t + Math.random() * 0.22, d: 0.05 + Math.random() * 0.05, v: 0.06 * k, dest: o });
+  },
+  bang: (o, { k = 1 } = {}) => {
+    const t = now();
+    tone({ f: 150, f2: 38, t, d: 0.3, v: 0.42 * k, dest: o });
+    burst({ kind: 'white', t, a: 0.001, d: 0.12, v: 0.34 * k, f: 1800, q: 0.5, dest: o });
+    for (let i = 0; i < 6; i++) burst({ kind: 'white', t: t + 0.12 + Math.random() * 0.5, a: 0.001, d: 0.03, v: 0.09 * k, f: 3500, q: 1, dest: o });
+  },
+  // a trunk going: a crack, a groan, and the crown landing
+  timber: (o) => {
+    const t = now();
+    [0, 0.05, 0.11, 0.2, 0.34].forEach((dt, i) => burst({ kind: 'pink', t: t + dt, a: 0.001, d: 0.06, v: 0.4 - i * 0.06, f: 1100 - i * 130, q: 2, dest: o }));
+    tone({ type: 'sawtooth', f: 95, f2: 62, t: t + 0.1, a: 0.1, d: 0.7, v: 0.05, dest: o, filter: { type: 'lowpass', f: 500, q: 2 } });
+    burst({ kind: 'brown', t: t + 1, d: 0.4, v: 0.5, f: 300, type: 'lowpass', dest: o });
+    burst({ kind: 'white', t: t + 0.95, a: 0.05, d: 0.6, v: 0.12, f: 3400, q: 0.6, type: 'highpass', dest: o });
+  },
+  // a car, properly hit: a low thud, panels folding, glass after
+  wreck: (o, { k = 1 } = {}) => {
+    const t = now();
+    tone({ f: 88, f2: 32, t, d: 0.42, v: 0.62 * k, dest: o });
+    burst({ kind: 'brown', t, d: 0.45, v: 0.75 * k, f: 340, type: 'lowpass', dest: o });
+    [0, 0.035, 0.08, 0.14].forEach((dt, i) => burst({ kind: 'pink', t: t + dt, a: 0.002, d: 0.1, v: (0.34 - i * 0.06) * k, f: 900 - i * 140, q: 1.6, dest: o }));
+    [212, 331, 547].forEach((f, i) => tone({ type: 'square', f, f2: f * 0.8, t: t + 0.02 * i, d: 0.16, v: 0.035 * k, dest: o, filter: { type: 'bandpass', f: 1200, q: 2 } }));
+    for (let i = 0; i < 9; i++) tone({ type: 'triangle', f: 2600 + Math.random() * 2800, t: t + 0.08 + Math.random() * 0.45, d: 0.05, v: 0.03 * k, dest: o });
+    burst({ kind: 'pink', t: t + 0.18, a: 0.05, d: 0.6, v: 0.1 * k, f: 1500, f2: 600, q: 0.8, dest: o });
+  },
   crash: (o) => {
     const t = now();
     tone({ f: 90, f2: 40, t, d: 0.3, v: 0.45, dest: o });

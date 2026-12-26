@@ -96,13 +96,13 @@ export class Builder {
   solid(x, z, b, inv) {
     const k = `${Math.floor(x / 24)},${Math.floor(z / 24)}`;
     if (!this.solids.has(k)) this.solids.set(k, []);
-    this.solids.get(k).push({ b, inv });
+    this.solids.get(k).push({ b, inv, tag: this.tag });
   }
   // the outlines within reach of a spot
   solidsNear(x, z) {
     const l = [];
     for (let i = -1; i < 2; i++) for (let j = -1; j < 2; j++) l.push(...(this.solids.get(`${Math.floor(x / 24) + i},${Math.floor(z / 24) + j}`) || []));
-    return l;
+    return l.filter((q) => !q.tag?.broken);
   }
   cell(x, z) {
     const i = Math.floor(x / CELL);
@@ -133,6 +133,7 @@ export class Builder {
     box.copy(g.boundingBox);
     box.getCenter(v);
     box.getSize(S);
+    if (this.tag) g.userData.tag = this.tag;
     const cell = this.cell(v.x, v.z);
     // (outlines of the larger boxes, kept for whoever climbs over them)
     if (geo.type === 'BoxGeometry' && Math.max(S.x, S.y, S.z) > 1.4 && Math.max(S.x, S.y, S.z) < 60) {
@@ -197,6 +198,14 @@ export class Builder {
     this.bytes = 0;
     // one mesh from many pieces, in compact numbers; its copy in main memory goes once the card has it
     const fuse = (geos, mat) => {
+      // (which stretch of it belongs to anything that can be broken)
+      const cuts = [];
+      let at = 0;
+      for (const q of geos) {
+        const n = q.attributes.position.count;
+        if (q.userData.tag) cuts.push([q.userData.tag, at, n]);
+        at += n;
+      }
       const g = mergeGeometries(geos);
       geos.length = 0;
       const n = g.attributes.normal;
@@ -227,6 +236,14 @@ export class Builder {
       m.receiveShadow = mat !== M.neon;
       m.matrixAutoUpdate = false;
       m.userData.fixed = true;
+      if (cuts.length) {
+        m.userData.gone = [];
+        for (const [tag, from, n] of cuts) {
+          const last = tag.parts.at(-1);
+          if (last?.m === m && last.from + last.n === from) last.n += n;
+          else tag.parts.push({ m, from, n });
+        }
+      }
       return m;
     };
     // the big shapes in squares twice the size: they're always there, so fewer, larger pieces
@@ -265,6 +282,27 @@ export class Builder {
     }
     this.cells.clear();
     this.list = list;
+  }
+  // take something out of the city's big meshes, or put it back: they're drawn in stretches round the gaps
+  hide(tag, on) {
+    for (const q of tag.parts) {
+      const { m } = q;
+      const gone = m.userData.gone;
+      if (on) gone.push(q);
+      else gone.splice(gone.indexOf(q), 1);
+      const mat = Array.isArray(m.material) ? m.material[0] : m.material;
+      m.geometry.clearGroups();
+      m.material = gone.length ? [mat] : mat;
+      if (!gone.length) continue;
+      gone.sort((a, b) => a.from - b.from);
+      let at = 0;
+      for (const g of gone) {
+        if (g.from > at) m.geometry.addGroup(at, g.from - at, 0);
+        at = Math.max(at, g.from + g.n);
+      }
+      const all = m.geometry.attributes.position.count;
+      if (at < all) m.geometry.addGroup(at, all - at, 0);
+    }
   }
   // what's worth drawing from here
   update(x, z, reach = 1) {

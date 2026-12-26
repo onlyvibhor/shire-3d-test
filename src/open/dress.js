@@ -15,7 +15,8 @@ const FOOD = [
 const LINES = ['Fresh off the pan!', 'First one’s on the house.', 'You look like you need two.', 'The neon’s new. The recipe isn’t.', 'Mind the pipe, it’s hot.', 'Everyone stops here on the way to the baori.'];
 
 // ---------- one stall ----------
-function stall(s, r, i) {
+const stall = (s, r, i) => s.breakable('stall', 7, 2, () => setStall(s, r, i), { cloth: ['#ff5f8a', '#2fb7c4', '#ffb02e'][i % 3], food: true });
+function setStall(s, r, i) {
   const B = s.B;
   const c = NEON[i % NEON.length];
   const [name, label] = FOOD[i % FOOD.length];
@@ -41,7 +42,8 @@ function stall(s, r, i) {
   s.act(0, 0, 1.7, { kind: 'food', verb: 'Try', label, r: 1.7 });
 }
 // two humming machines
-function vending(s, r, i) {
+const vending = (s, r, i) => s.breakable('machine', 9, 1.6, () => setVending(s, r, i));
+function setVending(s, r, i) {
   const B = s.B;
   for (const [x, c] of [[-0.62, NEON[i % 5]], [0.62, NEON[(i + 2) % 5]]]) {
     B.box(metal('#3a2c4c'), 1.1, 2.1, 0.8, x, 0, 0, s.F);
@@ -332,8 +334,9 @@ export function dressCity(C) {
       if (!inPoly(D.poly, x, z) || !free(x, z, 2.2)) continue;
       const y = ground(x, z);
       if (k < 0.42) {
-        B.kit('tree', x, y - 0.05, z, k * 14, 0.75 + r() * 0.5);
-        C.post(x, z, 0.3, y - 1, y + 4);
+        const big = 0.75 + r() * 0.5;
+        B.kit('tree', x, y - 0.05, z, k * 14, big);
+        Object.assign(C.post(x, z, 0.3, y - 1, y + 4), { kind: 'tree', k: big });
       } else if (k < 0.8) {
         const pet = petal[Math.floor(r() * petal.length)];
         for (let i = 0; i < 12; i++) {

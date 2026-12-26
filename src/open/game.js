@@ -1135,6 +1135,11 @@ export function createGame({ C, ui, map, world, camera, renderer, scene, fx, own
       check('act', a);
     },
     studied,
+    smashed() {
+      save.smashed = (save.smashed || 0) + 1;
+      if (save.smashed % 10 === 0) keep();
+      if (save.smashed === 1) C.toast('<b>Most things on the street break.</b> Crates, carts, stalls, lamps, even trees if you’re quick enough.', 5200);
+    },
     bank(n) {
       if (races.run?.r.kind === 'score') races.run.score += n;
       if (n > save.bank) (save.bank = n), keep();

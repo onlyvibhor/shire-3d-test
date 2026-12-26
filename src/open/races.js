@@ -20,6 +20,7 @@ export const RACES = [
   { id: 'neon', name: 'Neon sprint', sub: 'Art to AI to the dunes', kind: 'drive', nodes: ['art', 'ai', 'dunes'], color: '#a56bff', cars: ['roadster', 'hyper', 'volt', 'drift', 'moto'] },
   { id: 'drift', name: 'Sixty seconds sideways', sub: 'Every slide scores. Chain them.', kind: 'score', secs: 60, at: ['cb', 'cp'], goals: [1000, 2500, 5000], color: '#ff7a3c', cars: ['drift', 'roadster', 'hyper'] },
   { id: 'stunt', name: 'Stunt minute', sub: 'Air time, near misses and anything that falls over', kind: 'score', secs: 60, spot: [664, -262, 2.6], goals: [300, 900, 1800], color: '#ffd34d', cars: ['moto', 'dune', 'drift'] },
+  { id: 'smash', name: 'Kabadi minute', sub: 'Boxes, carts, stalls, trees: if it breaks, it pays', kind: 'score', secs: 60, at: ['grofers', 'plaza'], goals: [800, 1700, 3200], color: '#ff9f3c', cars: ['dune', 'drift', 'volt'] },
   { id: 'tops', name: 'Rooftop run', sub: 'Over the plaza by bridge, leap and rope', kind: 'foot', node: 'plaza', color: '#ff7eb0' },
   { id: 'tops-grofers', name: 'Bazaar rooftops', sub: 'The close-packed roofs of the Grofers years', kind: 'foot', node: 'grofers', color: '#ff9f3c' },
   { id: 'tops-art', name: 'Art quarter rooftops', sub: 'The long way over the art quarter', kind: 'foot', node: 'art', color: '#ff6f61' },
@@ -40,7 +41,7 @@ export const DUELS = [
 // five of them turn up for every race on the road (the quickest first)
 const FIELD = 5;
 const lineup = (r) => {
-  const n = RACES.indexOf(r) * 2;
+  const n = RACES.filter((q) => q.id !== 'smash').indexOf(r) * 2;
   const all = [...DUELS].reverse();
   return all.filter((_, k) => (k * 4 + n) % 9 < FIELD).slice(0, FIELD);
 };
@@ -340,6 +341,7 @@ export function createRaces(C, { world, state, driver, getIn, getOut, putAt, fad
     v.obj.position.set(v.x, v.y, v.z);
     putAt(p.x, p.z, null, p.y + 2);
     getIn(v, true);
+    driver.repair();
     for (const c of C.traffic.cars) if (c.on && !c.rival && Math.hypot(c.x - p.x, c.z - p.z) < 40) (c.on = false), (c.y = -99);
   }
   // versus: with others on the road (a duel always is)

@@ -39,6 +39,7 @@ import { fillStreets } from './houses.js';
 import { dressCity, buildGates } from './dress.js';
 import { buildPlaces } from './places.js';
 import { createBoards, SLOTS } from './boards.js';
+import { createSmash } from './smash.js';
 import { createGarage, createDriver, createTraffic, createPeople } from './life.js';
 import { createCityMap } from './map.js';
 import { createGame } from './game.js';
@@ -275,8 +276,20 @@ const player = makePerson({ seed: 0.31, style: 'linen', fem: false, skin: '#a875
 world.add(player.root);
 state.pos.y = floorAt(state.pos.x, state.pos.z, 20, 0);
 const fx = createDriveFX(world, camera);
+const tmpAt = new THREE.Vector3();
+const rolls = {};
 const driver = createDriver(C, fx, say);
 C.driver = driver;
+C.fx = fx;
+C.smash = createSmash(C, world, fx, (n, k, o) => say(n, { k, pos: tmpAt.set(o.x, o.y, o.z), range: 60, gap: 0.02 }));
+// anything else on wheels that runs into what can be broken: `w` the wall it met, D its speed
+C.through = (w, D) => {
+  const u = D.vel({});
+  if (Math.hypot(u.x, u.z) < w.item.v) return false;
+  const k = 1 - C.smash.hit(w.item, u.x, u.z, 'them');
+  D.setVel(u.x * k, u.z * k);
+  return true;
+};
 
 // ---------- going places ----------
 let snap = true;
@@ -1098,6 +1111,8 @@ function walk(dt) {
   // against a wall you stop running
   if (!state.vx && !state.vz && dt > 0) state.speed = Math.min(state.speed, Math.hypot(P.x - x0, P.z - z0) / dt + 1.4);
   C.people.brush(P, state.speed);
+  // at a sprint you go through the light stuff
+  if (state.speed > 6.5) C.smash.sweep(P.x, P.y, P.z, 0.62, Math.sin(state.heading) * 5.5, Math.cos(state.heading) * 5.5);
   // cars, moving and parked: round their real shape
   for (const t of nearCars(P)) {
     const h = t.h ?? t.heading;
@@ -1730,6 +1745,8 @@ function tick(dt) {
     C.garage.update(P, dt);
     C.traffic.update(t, dt, P);
     C.people.update(t, dt, P);
+    if (driver.S.on) driver.D.vel(rolls);
+    C.smash.update(dt, P, driver.S.on ? Object.assign(rolls, { x: P.x, y: P.y, z: P.z, vx: rolls.x, vz: rolls.z, v: state.speed }) : null);
     effects.update(t, dt);
     for (const g of gems) {
       const on = !have.has(g.e.id);
@@ -1858,6 +1875,10 @@ document.getElementById('keys').innerHTML = `<div><kbd>WASD</kbd> move <kbd>Shif
   <div><kbd>E</kbd> use, get in <kbd>G</kbd> camera to take photos <kbd>B</kbd> bring my ride <kbd>C</kbd> view <kbd>R</kbd> rewind (driving) <kbd>L</kbd> time <kbd>O</kbd> map <kbd>J</kbd> missions <kbd>P</kbd> about here <kbd>H</kbd> hire · or plug in a controller</div>`;
 
 C.onBank = (n) => game?.bank(n);
+C.smash.on.smash = (kind, pay) => {
+  if (pay && driver.S.on) driver.award('Smash', pay);
+  game?.smashed();
+};
 game = createGame({
   C, ui, map, world, camera, renderer, scene, fx, owner: OWNER, state, driver, player, projects: PROJECTS, career: CHAPTERS, places: PLACES, quest, getIn, getOut, leaveRoom, putAt, spotFor, travelTo, startPlay, sting, sfx: say,
   setTime(i) {

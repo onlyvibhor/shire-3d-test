@@ -135,7 +135,8 @@ export function createField(C, { r, who, car, level, driver, state, sfx, fx }) {
     for (const e of [1, -1]) {
       const px = R.x + s * (R.size.len + 0.3) * e;
       const pz = R.z + c * (R.size.len + 0.3) * e;
-      const o = collide(px, pz, R.size.r, R.y + 0.05, 1.3, UP);
+      let o = collide(px, pz, R.size.r, R.y + 0.05, 1.3, UP);
+      for (let k = 0; k < 4 && o.hit && o.wall.item && C.through(o.wall, R.D); k++) o = collide(px, pz, R.size.r, R.y + 0.05, 1.3, UP);
       if (!o.hit) continue;
       const cx = o.x - px;
       const cz = o.z - pz;
@@ -146,7 +147,7 @@ export function createField(C, { r, who, car, level, driver, state, sfx, fx }) {
       R.D.vel(vel);
       const k = (vel.x * cx + vel.z * cz) / l;
       if (k < 0) {
-        R.D.setVel(vel.x - (cx / l) * k * 1.05, vel.z - (cz / l) * k * 1.05);
+        R.D.setVel(vel.x - (cx / l) * k * 1.02, vel.z - (cz / l) * k * 1.02);
         if (k < -5) crash(R, -k, o.x, o.z);
       }
       R.D.heading += Math.max(-0.02, Math.min(0.02, ((cx * c - cz * s) * e * 0.6) / R.size.len));

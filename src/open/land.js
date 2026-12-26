@@ -719,7 +719,7 @@ export function plantLand(Ctx) {
   const bare = (x, z, m = 2) => roadGap(x, z, 12) > m && !Ctx.claims.some((c) => Math.hypot(c.x - x, c.z - z) < c.r + 1.5);
   const tree = (x, z, k = 0.8 + r() * 0.6) => {
     B.kit('tree', x, ground(x, z) - 0.05, z, r() * 6.3, k);
-    addPost(x, z, 0.3, ground(x, z) - 1, ground(x, z) + 4);
+    Object.assign(addPost(x, z, 0.3, ground(x, z) - 1, ground(x, z) + 4), { kind: 'tree', k });
   };
   for (const [x, z] of Ctx.trees) if (!Ctx.claims.some((c) => Math.hypot(c.x - x, c.z - z) < c.r + 1)) tree(x, z, 0.8 + r() * 0.35);
   // woods round the forest road and up the hill; loose trees over the open country
@@ -805,7 +805,7 @@ export function plantLand(Ctx) {
     const z = coastZ(px) - 13 - r() * 12;
     if (bare(px, z, 2) && r() < 0.62) {
       B.kit('palm', px, ground(px, z) - 0.1, z, r() * 6, 0.85 + r() * 0.4);
-      addPost(px, z, 0.24, -2, 6);
+      Object.assign(addPost(px, z, 0.24, -2, 6), { kind: 'palm', k: 1 });
     }
     if (r() < 0.2 && bare(px, z + 9, 2)) {
       const y = ground(px, z + 9);

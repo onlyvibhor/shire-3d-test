@@ -9,6 +9,19 @@ const floors = new Map();
 const walls = new Map();
 const pits = []; // places where the land is cut away: { x, z, hw, hd }
 export const STEP = 0.62;
+// (while something breakable is being put up, what it adds is noted down, so it can be taken away again)
+let grab = null;
+export const noting = (list) => {
+  const was = grab;
+  grab = list;
+  return was;
+};
+const note = (b, floor) => {
+  if (!grab) return b;
+  grab.push(b);
+  if (!floor) b.item = grab.item;
+  return b;
+};
 
 function spread(map, it, hx, hz) {
   for (let i = Math.floor((it.x - hx) / CELL); i <= Math.floor((it.x + hx) / CELL); i++)
@@ -25,19 +38,19 @@ export function addFloor(x, z, w, d, yaw, y) {
   const f = { x, z, hw: w / 2, hd: d / 2, c: Math.cos(yaw), s: Math.sin(yaw), y: typeof y === 'function' ? 0 : y, fn: typeof y === 'function' ? y : null, on: true };
   const r = Math.hypot(w, d) / 2;
   spread(floors, f, r, r);
-  return f;
+  return note(f, true);
 }
 // something solid between two heights
 export function addWall(x, z, w, d, yaw, y0, y1) {
   const b = { x, z, hw: w / 2, hd: d / 2, c: Math.cos(yaw), s: Math.sin(yaw), y0, y1, on: true };
   const r = Math.hypot(w, d) / 2 + 1.5;
   spread(walls, b, r, r);
-  return b;
+  return note(b);
 }
 export function addPost(x, z, r, y0, y1) {
   const b = { x, z, r, y0, y1, on: true };
   spread(walls, b, r + 1.5, r + 1.5);
-  return b;
+  return note(b);
 }
 // solid, with a top you can stand on
 export function addBlock(x, z, w, d, yaw, y0, y1) {
