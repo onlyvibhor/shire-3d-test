@@ -137,10 +137,12 @@ export function buildRoofs(C, nodes) {
     }
   }
   function sweep(n) {
+    // (people who are up there already stand in the way as much as their tables do)
+    const folk = C.npcs.filter((p) => Math.abs((p.y ?? 0) - n.y) < 1.5 && Math.hypot(p.x - n.x, p.z - n.z) < n.w + n.d).map((p) => n.to(p.x, p.z));
     for (let j = 0; j < n.nz; j++) for (let i = 0; i < n.nx; i++) {
       const [lx, lz] = n.of(i, j);
       const [x, z] = n.at(lx, lz);
-      n.free[j * n.nx + i] = Math.abs(lx) < n.w / 2 - 0.55 && Math.abs(lz) < n.d / 2 - 0.55 && !collide(x, z, 0.42, n.y, 1.8, 0.5).hit ? 1 : 0;
+      n.free[j * n.nx + i] = Math.abs(lx) < n.w / 2 - 0.55 && Math.abs(lz) < n.d / 2 - 0.55 && !collide(x, z, 0.42, n.y, 1.8, 0.5).hit && !folk.some(([a, b]) => (a - lx) ** 2 + (b - lz) ** 2 < 0.55) ? 1 : 0;
     }
   }
   function around(n, k) {
@@ -696,9 +698,15 @@ export function buildRoofs(C, nodes) {
         }
       }
     }
+    // (a walk is held free while the people settle in, then found again round where they and their things are)
+    const ways = new Set(n.swept);
     if (n.house) round(n);
-    pave(n);
     const busy = live(n);
+    if (busy) {
+      n.swept = ways;
+      round(n);
+    }
+    pave(n);
     furnish(n, busy ? 1 : 2);
   }
   // and a walk all the way round, just inside the wall
@@ -749,6 +757,14 @@ export function buildRoofs(C, nodes) {
       const [i, j] = [k % tx, Math.floor(k / tx)];
       const [lx, lz] = at(i, j);
       if (Math.abs(lx) > n.w / 2 - cw - 0.4 || Math.abs(lz) > n.d / 2 - cd - 0.4) continue;
+      // (a scene has its own floor)
+      const [wx, wz] = n.at(lx, lz);
+      if (C.roofScenes?.some((q) => {
+        if (q.n !== n) return false;
+        const [dx, dz] = [wx - q.x, wz - q.z];
+        const [c, s] = [Math.cos(q.yaw), Math.sin(q.yaw)];
+        return Math.abs(dx * c - dz * s) < q.w / 2 + cw * 0.9 && Math.abs(dx * s + dz * c) < q.d / 2 + cd * 0.9;
+      })) continue;
       const hs = [[0, 0], [-0.9, -0.9], [0.9, -0.9], [-0.9, 0.9], [0.9, 0.9]].map(([a, b]) => floorAt(...n.at(lx + a * cw, lz + b * cd), n.y + 0.7, 0));
       if (hs.every((h) => Math.abs(h - hs[0]) < 0.02) && Math.abs(hs[0] - n.y) < 0.5) flat.set(k, hs[0] - n.y);
     }
