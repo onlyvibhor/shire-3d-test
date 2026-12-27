@@ -677,35 +677,107 @@ const skyMesh = (on) => (skyObj.visible = on);
 const TIMES = [
   { id: 'day', label: 'Morning', icon: '☀️', hour: 10.5, top: '#4f9fdc', mid: '#a9d6ee', low: '#ffe0d2', fog: '#f7dcd6', sun: '#fff0d6', si: 2.7, hi: 0.85, sky: '#e8f2ff', gr: '#d59a86', el: 0.95, az: 0.7, ex: 0.86, night: 0, env: 0.55, disc: '#fff3cf' },
   { id: 'sunset', label: 'Golden hour', icon: '🌅', hour: 18.1, top: '#5a5fb0', mid: '#f49a9c', low: '#ffc27a', fog: '#f7b093', sun: '#ffb878', si: 2.6, hi: 0.72, sky: '#ffd2d8', gr: '#b8776f', el: 0.3, az: -1.1, ex: 0.92, night: 0.45, env: 0.55, disc: '#ffd08a' },
-  { id: 'night', label: 'Neon night', icon: '🌙', hour: 22, top: '#0b0f2e', mid: '#2a2560', low: '#8a3f7e', fog: '#4a2f66', sun: '#a9b8ff', si: 0.75, hi: 0.72, sky: '#8f8fe0', gr: '#7a3f66', el: 0.8, az: -0.5, ex: 1.05, night: 1, env: 0.7, disc: '#cfd6ff' },
+  { id: 'night', label: 'After dark', icon: '🌙', hour: 22, top: '#0b0f2e', mid: '#2a2560', low: '#8a3f7e', fog: '#4a2f66', sun: '#a9b8ff', si: 0.75, hi: 0.72, sky: '#8f8fe0', gr: '#7a3f66', el: 0.8, az: -0.5, ex: 1.05, night: 1, env: 0.7, disc: '#cfd6ff' },
 ];
-let timeI = 0;
+// A day goes by on its own, in about a quarter of an hour: [hour, the sky then, seconds until the next one].
+// `hour` runs on past midnight to the next dawn.
+const DAWN = 6.2;
+const CLOCK = 'shire-city-clock';
+const ENVK = 0.92; // how bright the night's reflections are, next to the day's
+const day = { hour: 10.5, auto: localStorage.getItem(CLOCK) !== 'held', own: false, to: null, drawn: 0 };
+let timeI = 0; // the nearest of the three, for whoever asks
 const sunDir = new THREE.Vector3();
 let envNow = null;
 function applyTime() {
-  skyAs(TIMES[timeI]);
+  day.own = false;
+  day.drawn = 0;
+  skyAs(skyAt(day.hour));
 }
 // in between two of them, for a scene: numbers, or one of these two that only scenes have
 const MORE = {
   dusk: { ...TIMES[1], hour: 19.1, top: '#2f2f78', mid: '#d85f8e', low: '#ff8f4a', fog: '#d97a8a', sun: '#ff8a4a', si: 2.1, hi: 0.58, el: 0.075, ex: 0.94, night: 0.85, disc: '#ffb060' },
   dawn: { ...TIMES[0], hour: 6.1, top: '#6f8fd0', mid: '#f7b0b4', low: '#ffd9a0', fog: '#f9cdbd', sun: '#ffc890', si: 2.4, hi: 0.8, el: 0.22, az: 1.0, ex: 0.92, night: 0.1, disc: '#ffe0a8' },
 };
-const lerpC = (a, b, u) => `#${new THREE.Color(a).lerp(new THREE.Color(b), u).getHexString()}`;
+const cA = new THREE.Color();
+const cB = new THREE.Color();
+const lerpC = (a, b, u) => `#${cA.set(a).lerp(cB.set(b), u).getHexString()}`;
+const DAY = [
+  [DAWN, MORE.dawn, 40], [7.6, { ...TIMES[0], el: 0.55, az: 0.95, top: '#5f9fdc', low: '#ffe2c4', si: 2.6 }, 90], [10.5, TIMES[0], 110], [14, { ...TIMES[0], el: 1.0, az: -0.15 }, 100],
+  [16.6, { ...TIMES[0], el: 0.6, az: -0.85, sun: '#ffe2b4', low: '#ffdcb4', fog: '#f8d8c2' }, 60], [18.1, TIMES[1], 45], [19.1, MORE.dusk, 40], [20.2, TIMES[2], 90], [22, TIMES[2], 180], [28.8, TIMES[2], 45], [24 + DAWN, MORE.dawn, 0],
+];
+const clockIn = (h) => (h < DAWN ? h + 24 : h >= DAWN + 24 ? h - 24 : h);
+const legOf = (h) => Math.max(0, DAY.findIndex((q, i) => i && h < q[0]) - 1);
+function mixSky(A, B, u) {
+  const T = {};
+  for (const k of Object.keys(A)) T[k] = typeof A[k] === 'number' ? A[k] + (B[k] - A[k]) * u : A[k]?.[0] === '#' ? lerpC(A[k], B[k], u) : A[k];
+  // (the sun goes out before the moon comes up somewhere else: one light can't be in both places)
+  if ((A.el < 0.3) !== (B.el < 0.3) && Math.abs(A.night - B.night) > 0.1 && Math.max(A.night, B.night) === 1) {
+    const M = u < 0.5 ? A : B;
+    T.el = M.el;
+    T.az = M.az;
+    T.si *= Math.abs(u * 2 - 1);
+    T.disc = lerpC('#000000', M.disc, Math.abs(u * 2 - 1));
+  }
+  return T;
+}
+function skyAt(hour) {
+  const h = clockIn(hour);
+  const i = legOf(h);
+  const [h0, a] = DAY[i];
+  const [h1, b] = DAY[i + 1];
+  hour = h % 24;
+  if (a === b) return { ...a, hour };
+  const u = (h - h0) / (h1 - h0);
+  return u < 1e-6 ? { ...a, hour } : { ...mixSky(a, b, u), hour };
+}
+// what the clock does by itself: it stands still indoors, on the title screen, and while a scene has the sky
+function runClock(dt) {
+  if (day.own || state.indoor || (state.mode === 'intro' && day.to === null)) return;
+  if (day.to !== null) {
+    // sent on to another part of the day: the hours fly past
+    const left = day.to - day.hour;
+    day.hour += Math.min(left, dt * Math.max(0.5, Math.min(4.2, left * 1.6)));
+    if (day.to - day.hour < 0.01) (day.hour = clockIn(day.to)), (day.to = null);
+  } else if (day.auto && !game?.festival.on) {
+    const i = legOf(clockIn(day.hour));
+    day.hour = clockIn(clockIn(day.hour) + ((DAY[i + 1][0] - DAY[i][0]) / DAY[i][2]) * dt);
+  } else return;
+  const h = clockIn(day.hour);
+  timeI = h < 16.8 ? 0 : h < 19.4 ? 1 : 2;
+  if ((day.drawn -= dt) > 0) return;
+  day.drawn = day.to === null ? 0.12 : 0;
+  skyAs(skyAt(day.hour));
+}
+// i: one of the three, or an hour handed back by an earlier call
+function setTime(i) {
+  const was = { hour: day.hour };
+  day.hour = typeof i === 'object' ? i.hour : TIMES[i].hour;
+  day.to = null;
+  const h = clockIn(day.hour);
+  timeI = h < 16.8 ? 0 : h < 19.4 ? 1 : 2;
+  applyTime();
+  return was;
+}
+function holdClock(on) {
+  day.auto = !on;
+  localStorage.setItem(CLOCK, on ? 'held' : 'auto');
+}
 function setSky(a, b, u) {
   if (a === null) return applyTime();
   const A = MORE[a] || TIMES[a];
   const B = MORE[b] || TIMES[b];
-  const T = {};
-  for (const k of Object.keys(A)) T[k] = typeof A[k] === 'number' ? A[k] + (B[k] - A[k]) * u : A[k]?.[0] === '#' ? lerpC(A[k], B[k], u) : A[k];
-  if (!state.indoor) skyAs(T);
+  day.own = true;
+  day.to = null;
+  if (!state.indoor) skyAs(mixSky(A, B, u));
 }
 function skyAs(T) {
   state.night = T.night;
+  state.hour = T.hour;
   sky.top.value.set(T.top);
   sky.mid.value.set(T.mid);
   sky.low.value.set(T.low);
   sky.disc.value.set(T.disc);
-  sky.night.value = T.night > 0.9 ? 1 : 0;
+  sky.night.value = THREE.MathUtils.smoothstep(T.night, 0.72, 1);
   const ce = Math.cos(T.el);
   sunDir.set(Math.sin(T.az) * ce, Math.sin(T.el), Math.cos(T.az) * ce);
   sky.sun.value.copy(sunDir);
@@ -718,7 +790,9 @@ function skyAs(T) {
   renderer.toneMappingExposure = T.ex;
   envNow = env ? (T.night > 0.9 ? env.night : env.day) : null;
   scene.environment = envNow;
-  scene.environmentIntensity = T.env;
+  // (the day's reflections fade to the night's own brightness before they're swapped for them, so nothing jumps)
+  scene.environmentIntensity = T.night > 0.9 ? T.env : T.env * (1 - THREE.MathUtils.smoothstep(T.night, 0.5, 0.9) * (1 - ENVK));
+  M.neon.color.setScalar(0.6 + 0.4 * T.night);
   for (const m of NIGHT_GLOWS) if (m.userData?.base !== undefined || m.userData?.glowBase !== undefined) m.emissiveIntensity = (m.userData.glowBase ?? m.userData.base) * (0.25 + T.night * 0.75);
   land.water.envMapIntensity = 1.1 - T.night * 0.9;
   land.water.color.set('#2fa6bd').lerp(NIGHT_SEA, T.night);
@@ -730,16 +804,19 @@ function skyAs(T) {
   effects.night(T.night);
   const h = Math.floor(T.hour);
   ui.setClock(`${String(h).padStart(2, '0')}:${String(Math.round((T.hour - h) * 60)).padStart(2, '0')}`, T.hour);
-  shadowAt.x = 1e9;
+  // (shadows turn in small steps, like the hand of a clock)
+  if (sunDir.angleTo(sunAt) > 0.007) shadowAt.x = 1e9;
 }
 function cycleTime() {
-  if (state.indoor) return;
+  if (state.indoor || day.own || game?.festival.on) return;
   timeI = (timeI + 1) % TIMES.length;
-  applyTime();
+  const h = clockIn(day.hour);
+  day.to = TIMES[timeI].hour + (TIMES[timeI].hour <= h ? 24 : 0);
   ui.toast(`<b>${TIMES[timeI].icon} ${TIMES[timeI].label}</b> <kbd>L</kbd> to change it.`, 2200, { quiet: true });
   sfx('time');
 }
 const shadowAt = { x: 1e9, z: 0 };
+const sunAt = new THREE.Vector3();
 
 // ---------- hidden finds ----------
 const FOUND = 'shire-city-found';
@@ -1740,6 +1817,7 @@ function tick(dt) {
   modalWas = modal;
   readPad();
   shell?.update(dt);
+  runClock(dt);
   if (pad.on && state.mode === 'walk' && !modal) {
     if (pad.rx || pad.ry) turnEye(-pad.rx * dt * 2.9, pad.ry * dt * 1.7);
     if (game?.shoots?.run) {
@@ -1866,6 +1944,7 @@ function tick(dt) {
       const y = ground(sx, sz);
       sun.target.position.set(shadowAt.x, y, shadowAt.z);
       sun.position.copy(sun.target.position).addScaledVector(sunDir, 150);
+      sunAt.copy(sunDir);
       sun.target.updateMatrixWorld();
     }
   }
@@ -1903,7 +1982,7 @@ function nextStation() {
 const ROOM_SKIN = { home: 'plaza', brand: 'plaza', pmm: 'razorpay', lab: 'art', fun: 'films' };
 const band = { skin: 'plaza', for: 0, push: 0 };
 function mood(dt) {
-  const n = state.night > 0.55 ? 2 : timeI === 1 ? 1 : 0;
+  const n = state.night > 0.7 ? 2 : state.hour >= 16.8 || clockIn(state.hour) > 28 || state.night > 0.3 ? 1 : 0;
   const run = game?.races.run;
   const m = { id: null, energy: 0.4, indoor: false, quiet: 0 };
   // a film or a page of somebody's work playing its own sound comes first; behind a menu it only steps back
@@ -2014,12 +2093,7 @@ C.smash.on.smash = (kind, pay) => {
 };
 game = createGame({
   C, ui, map, world, camera, renderer, scene, fx, owner: OWNER, state, driver, player, projects: PROJECTS, career: CHAPTERS, places: PLACES, quest, getIn, getOut, leaveRoom, putAt, spotFor, travelTo, startPlay, sting, sfx: say,
-  setTime(i) {
-    const was = timeI;
-    timeI = i;
-    applyTime();
-    return was;
-  },
+  setTime,
   hidden: () => LISTED.map((e) => ({ found: have.has(e.id), title: e.title, hint: e.hint })),
   trophies: { get size() { return cups.filter((c) => c.taken).length; }, total: cups.length },
 });
@@ -2027,16 +2101,15 @@ game = createGame({
 shell = createShell({
   C, wardrobe, sets, putAt, sfx: say, sting, driver,
   pace, setPicture: (m) => (localStorage.setItem('shire-city-picture', m), sessionStorage.removeItem(PACE), pace.setMode(m)),
-  game, ui, map, state, camera, setMode, travelTo, pad, times: TIMES, cams: CAMS,
-  getTime: () => timeI, setTime: (i) => (i === timeI ? 0 : ((timeI = i), applyTime())),
+  game, ui, map, state, camera, setMode, travelTo, pad, times: TIMES, cams: CAMS, setTime,
+  // (the settings page: 0 lets it run, the others stop it there)
+  getClock: () => (day.auto ? 0 : timeI + 1), setClock: (v) => (holdClock(v > 0), v && !state.indoor && setTime(v - 1)),
   getCam: () => camI, setCam: (i) => ((camI = i), (state.dist = CAMS[i][1])),
 });
 game.onEnter = () => setMode('walk');
 game.onChapterPage = (i) => chapterPage(i);
 game.onLeaveTour = () => setMode('walk');
-timeI = 2; // the title screen, over the city by night
-
-applyTime();
+setTime(2); // the title screen, over the city by night
 await step('Hanging the pictures', 0.7);
 repairAllNormals(scene);
 await plainKits().catch((e) => console.warn(e)); // (without them everything is just drawn in full)
@@ -2050,7 +2123,7 @@ game.attach(createShoots({
   backdrop: (c) => state.indoor && (scene.background ||= new THREE.Color()).copy(c),
   openReal: (slug) => ui.openProject(slug),
 }));
-window.__city = { audio: audioDebug, nextStation, game, shell, player, moves, phys, dressed, streets, C, state, driver, map, scene, camera, renderer, ui, act, putAt, travelTo, tick, enterRoom, leaveRoom, getIn, getOut, floorAt, collide, ground, PLACES, STOPS, keys, setMode, cycleTime, time: (i) => ((timeI = i), applyTime()), get near() { return near; } };
+window.__city = { audio: audioDebug, nextStation, game, shell, player, moves, phys, dressed, streets, C, state, driver, map, scene, camera, renderer, ui, act, putAt, travelTo, tick, enterRoom, leaveRoom, getIn, getOut, floorAt, collide, ground, PLACES, STOPS, keys, setMode, cycleTime, time: (i) => ((day.auto = false), setTime(i)), day, runClock, skyAt, get near() { return near; } };
 renderer.setAnimationLoop(frame);
 hideLoader();
 ui.ready();

@@ -8,10 +8,10 @@ import { roseBlock, rosePart } from '../rose.js';
 import { matt, metal, stone, neon, glass, wallTile, tint, M, frameAt, text, sign } from './build.js';
 import { skywalks } from './skywalk.js';
 import { skin, worldFor, lineRoom } from './worlds.js';
-import { cyberStack } from './towers.js';
+import { cyberStack, blueStack } from './towers.js';
 import { roofWall, wallRun, cornerPier, gatePier, wallColours, duct, tank, dish, mast, COPPER, VERDI } from './roofkit.js';
 
-export const NEON = ['#ff4f9e', '#22e0ee', '#ffb02e', '#a56bff', '#4dffb0'];
+export const NEON = ['#ffb45e', '#8fd0cc', '#ffd08a', '#ff9a78', '#ffe0b0'];
 export { skin };
 const p = new THREE.Vector3();
 // ---------- the wiring: what turns a Jaipur house into a cyberpunk one ----------
@@ -25,7 +25,7 @@ export function wire(B, F, w, d, h, r, names, { roof = true, dense = 1, tiers = 
   const c = lights[Math.floor(r() * NEON.length)];
   const c2 = lights[Math.floor(r() * NEON.length)];
   const solar = Wd?.name === 'solar';
-  const line = (q) => (!Wd || !Wd.quiet ? neon(q) : metal(Wd.metal));
+  const line = () => metal(Wd?.metal || '#c9a26a');
   const at = (y) => tiers.find((t) => y < t.y - 0.05) || tiers.at(-1);
   const low = tiers[0].y; // the top of the wall that rises straight from the street
   const f = d / 2;
@@ -150,7 +150,7 @@ export function wire(B, F, w, d, h, r, names, { roof = true, dense = 1, tiers = 
     const g = new THREE.TorusGeometry(R, 0.085, 8, 56);
     g.rotateX(Math.PI / 2);
     g.translate(0, y, T.z);
-    B.put(neon(c), g, F);
+    B.put(metal(Wd?.metal || '#d8a54a'), g, F);
     for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
       const n = Math.hypot(T.w, T.d);
       B.bar(metal('#4b3a55'), [(sx * T.w) / 2, H + 1.3, T.z + (sz * T.d) / 2], [(sx * T.w * R) / n, y, T.z + (sz * T.d * R) / n], 0.05, F, 6);
@@ -166,19 +166,25 @@ const KIT = {
   pipe: (B, F, pts, r, green, back) => duct(B, F, pts, r, { mat: metal(green ? VERDI : COPPER), back, band: green ? '#22e0ee' : '#ffb45e' }),
 };
 const kitFor = (key) => ({ ...KIT, wall: (B, F, o) => roofWall(B, F, { ...o, tone: worldFor(key) }) });
-const lightsOf = (key) => worldFor(key).lights;
 
 // ---------- towers: a haveli at the foot, glass and stone fins above, chhatris at the top ----------
 export function tower(Ctx, x, z, yaw, w, d, H, r, key, names, { block = true, y = ground(x, z), flat = false } = {}) {
   const { B } = Ctx;
   const F = frameAt(x, y, z, yaw);
-  const lights = lightsOf(key);
-  const c = lights[Math.floor(r() * 5)];
-  const c2 = lights[Math.floor(r() * 5)];
+  r();
+  r();
   const W = worldFor(key);
   const base = 11.5;
   roseBlock(B, F, w, d, base, r, { near: 2, board: false, skin: skin(key), signs: false, kit: kitFor(key) });
-  if (W.name === 'cyber') {
+  // (three kinds stand side by side in the towers' own districts: mostly glass and rose stone, some glazed in blue
+  // pottery, a few dark ones between)
+  const tall = flat || W.name !== 'cyber' ? H : H * 1.75;
+  const kind = W.name !== 'cyber' || flat ? 'glass' : ['glass', 'blue', 'glass', 'dark', 'glass', 'blue'][Math.abs(Math.round(x * 3.1 + z * 1.7)) % 6];
+  const place = (l) => {
+    const [co, si] = [Math.cos(yaw), Math.sin(yaw)];
+    for (const s of l) (Ctx.screens ||= []).push({ x: x + co * s.x + si * s.z, y: y + s.y, z: z - si * s.x + co * s.z, yaw, w: s.w, h: s.h, y0: y, key });
+  };
+  if (kind !== 'glass') {
     // (the same throws of the dice as the glass kind below, so the streets round it stay as they were)
     const parts = H > 45 ? 3 : 2;
     let q = w * 0.86;
@@ -186,32 +192,38 @@ export function tower(Ctx, x, z, yaw, w, d, H, r, key, names, { block = true, y 
     for (let k = 0; k < parts; k++, q *= 0.76) for (let i = Math.max(2, Math.round(q / 4)) + 4; i > 0; i--) r();
     r();
     if (names?.length) r();
-    const tall = flat ? H : H * 1.75;
     const screens = [];
-    const top = cyberStack(B, F, w * 0.96, d * 0.96, base + 0.4, tall, rng(Math.round(x * 13 + z * 7)), key, names, flat ? null : screens, !flat);
-    const [co, si] = [Math.cos(yaw), Math.sin(yaw)];
-    for (const s of screens) (Ctx.screens ||= []).push({ x: x + co * s.x + si * s.z, y: y + s.y, z: z - si * s.x + co * s.z, yaw, w: s.w, h: s.h, y0: y, key });
+    const top = (kind === 'blue' ? blueStack : cyberStack)(B, F, w * 0.96, d * 0.96, base + 0.4, tall, rng(Math.round(x * 13 + z * 7)), key, names, flat ? null : screens, !flat);
+    place(screens);
     if (block) addBlock(x, z, w, d, yaw, y - 2, y + tall);
     return { F, H: top };
   }
+  const rose = W.name === 'cyber' ? skin('plaza') : skin(key); // (the ribs are carved from rose stone, wherever it stands)
+  const gold = metal('#d8a54a');
+  const was = B.hue;
+  if (W.name === 'cyber') B.hue = worldFor('plaza').hue;
   let cw = w * 0.86;
   let cd = d * 0.86;
   let y0 = base + 0.4;
   const parts = H > 45 ? [0.5, 0.32, 0.18] : [0.62, 0.38];
+  if (W.name === 'cyber' && !flat && cw > 9) {
+    const bw = Math.min(cw - 2.4, 13);
+    if ((tall - base) * parts[0] > (bw * 9) / 16 + 13) place([{ x: 0, y: y0 + 2.6 + (bw * 9) / 32, z: cd / 2 + 0.75, w: bw, h: (bw * 9) / 16 }]);
+  }
   const glassy = [tint(M.tower, '#ffffff', 1.2), tint(M.tower, '#ffd9ec', 1.25), tint(M.tower, '#d9f4ff', 1.25)][Math.floor(r() * 3)];
   parts.forEach((p, k) => {
-    const h = (H - base) * p;
+    const h = (tall - base) * p;
     B.box(glassy, cw, h, cd, 0, y0, 0, F);
     // stone ribs up the glass, and a band of jharokhas at each setback
     const n = Math.max(2, Math.round(cw / 4));
-    for (let i = 0; i <= n; i++) for (const s of [-1, 1]) B.box(skin(key).roses[k % 3], 0.7, h, 0.4, -cw / 2 + (cw * i) / n, y0, s * (cd / 2 + 0.1), F);
-    for (const s of [-1, 1]) B.box(skin(key).roses[0], 0.4, h, 1.2, s * (cw / 2 + 0.1), y0, 0, F);
-    B.box(stone(W.pale), cw + 1.8, 0.5, cd + 1.8, 0, y0 + h, 0, F);
-    B.box(neon(k % 2 ? c2 : c), cw + 1.9, 0.1, cd + 1.9, 0, y0 + h - 0.16, 0, F);
+    for (let i = 0; i <= n; i++) for (const s of [-1, 1]) B.box(rose.roses[k % 3], 0.7, h, 0.4, -cw / 2 + (cw * i) / n, y0, s * (cd / 2 + 0.1), F);
+    for (const s of [-1, 1]) B.box(rose.roses[0], 0.4, h, 1.2, s * (cw / 2 + 0.1), y0, 0, F);
+    B.box(rose.pale, cw + 1.8, 0.5, cd + 1.8, 0, y0 + h, 0, F);
+    B.box(gold, cw + 1.9, 0.1, cd + 1.9, 0, y0 + h - 0.16, 0, F);
     for (let i = 0; i < n; i++) if (r() < 0.75) rosePart(B, 'bay2', -cw / 2 + (cw * (i + 0.5)) / n, y0 + h - 7.2, cd / 2 + 0.05, 0, 0.92, F);
     for (const s of [-1, 1]) for (const t of [-1, 1]) if (r() < 0.7) rosePart(B, k === parts.length - 1 ? 'chhatri' : 'cupola', (s * cw) / 2, y0 + h + 0.5, (t * cd) / 2, 0, k === parts.length - 1 ? 0.7 : 1.3, F);
-    // light running up the corners
-    for (const s of [-1, 1]) B.box(neon(c), 0.12, h, 0.12, s * (cw / 2 + 0.16), y0, cd / 2 + 0.34, F);
+    // a brass line up the corners
+    for (const s of [-1, 1]) B.box(gold, 0.12, h, 0.12, s * (cw / 2 + 0.16), y0, cd / 2 + 0.34, F);
     y0 += h + 0.5;
     cw *= 0.76;
     cd *= 0.76;
@@ -221,19 +233,20 @@ export function tower(Ctx, x, z, yaw, w, d, H, r, key, names, { block = true, y 
     B.ball(metal('#d8a54a'), cw * 0.5, 0, y0, 0, F, true, 1.15);
     B.cyl(metal('#d8a54a'), 0.2, 0.03, 7, 0, y0 + cw * 0.5, 0, F, 8);
   } else B.cyl(metal('#8a7f96'), 0.55, 0.08, 15, 0, y0, 0, F, 8);
-  for (let i = 0; i < 3; i++) {
-    const g = new THREE.TorusGeometry(cw * 0.62 - i * 0.8, 0.1, 6, 44);
+  {
+    const g = new THREE.TorusGeometry(cw * 0.62, 0.12, 6, 44);
     g.rotateX(Math.PI / 2);
-    g.translate(0, y0 + 4.5 + i * 2.2, 0);
-    B.put(neon(i % 2 ? c2 : c), g, F);
+    g.translate(0, y0 + 0.9, 0);
+    B.put(gold, g, F);
   }
+  B.hue = was;
   // its name, reading down the front
   if (names?.length) {
     const t = text(names[Math.floor(r() * names.length)].toUpperCase(), { fg: '#ffffff' });
-    const h = Math.min(2.4, ((H - base) * 0.5) / t.aspect);
-    sign(B, t, h, 0, base + 1 + (h * t.aspect) / 2 + 1, d * 0.43 + 0.5, F, { up: true });
+    const h = Math.min(2.4, ((tall - base) * 0.5) / t.aspect);
+    if (W.name !== 'cyber' || flat) sign(B, t, h, 0, base + 1 + (h * t.aspect) / 2 + 1, d * 0.43 + 0.5, F, { up: true });
   }
-  if (block) addBlock(x, z, w, d, yaw, y - 2, y + H);
+  if (block) addBlock(x, z, w, d, yaw, y - 2, y + tall);
   return { F, H: y0 };
 }
 

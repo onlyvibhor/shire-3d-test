@@ -10,7 +10,7 @@ import { createRopeway } from './ropeway.js';
 import { roofLife } from './rooflife.js';
 import { openWalk } from './skywalk.js';
 
-const NEON = ['#ff4f9e', '#22e0ee', '#ffb02e', '#a56bff', '#4dffb0'];
+const NEON = ['#ffb45e', '#8fd0cc', '#ffd08a', '#ff9a78', '#ffe0b0'];
 const CLOTH = ['#ff7eb0', '#ffd34d', '#4fc4c0', '#ff8a4c', '#c98bff', '#ffffff'];
 const CELL = 0.5;
 const WIDE = 2.1; // a bridge

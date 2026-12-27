@@ -199,6 +199,53 @@ const PITCHED = {
     filt(s, 'lp', (t) => 480 + 340 * Math.sin(TAU * 0.8 * t), 1.6);
     return fade(level(shape(mix([s, 1.1], [partials(2.4, f, [[1, 0.8, 0]]), 1]), (x) => Math.tanh(x * 1.8))), 0.005, 0.12);
   }],
+  // ----- the orchestra -----
+  // low horns that swell until the ground hums
+  horn: [[26, 31, 36, 41, 46], (n) => {
+    const f = hz(n);
+    const bend = (t) => 1 - 0.02 * Math.exp(-t * 9);
+    const s = mix([saw(3.4, f, -9, bend), 0.5], [saw(3.4, f, 7, bend), 0.5], [saw(3.4, f * 2, 3, bend), 0.42], [saw(3.4, f * 3, -4, bend), 0.16]);
+    filt(s, 'lp', (t) => 170 + 1500 * Math.min(1, t * 2.6) ** 1.6 * Math.exp(-Math.max(0, t - 0.5) * 0.9), 1);
+    return fade(level(shape(body(s, [[240, 2, 0.5], [620, 2.4, 0.5]]), (x, t) => Math.tanh(x * 1.9) * Math.min(1, 0.35 + t * 2.4) * Math.exp(-t * 0.35)), 0.85), 0.03, 0.7);
+  }],
+  // the whole section, one short blow
+  brass: [[50, 55, 60, 65, 70, 75], (n) => {
+    const f = hz(n);
+    const bend = (t) => 1 - 0.03 * Math.exp(-t * 34);
+    const s = mix(...[-11, -3, 4, 12].map((d) => [saw(0.95, f, d, bend), 0.34]), [saw(0.95, f / 2, 2, bend), 0.3]);
+    filt(s, 'lp', (t) => 600 + 4600 * Math.min(1, t * 26) * Math.exp(-t * 5.5), 0.8);
+    return fade(level(shape(body(s, [[520, 2, 0.4], [1250, 2.2, 0.5]]), (x, t) => Math.tanh(x * 1.4) * Math.exp(-t * 2.3))), 0.01, 0.2);
+  }],
+  // violins and cellos on long bows
+  bow: [[50, 56, 62, 68, 74, 80], (n) => {
+    const f = hz(n);
+    const s = mix(...[-15, -7, 0, 6, 14].map((d, i) => [saw(3.2, f, d, vib(4.9 + i * 0.27, 0.005, 0.15)), 0.3]));
+    filt(s, 'lp', (t) => 1500 + 1900 * Math.min(1, t * 2.2), 0.7);
+    return fade(level(body(s, [[480, 2, 0.4], [1400, 2.4, 0.4], [2900, 2, 0.3]]), 0.78), 0.11, 0.45);
+  }],
+  // men and women holding one open vowel (both ears)
+  choir: [[50, 56, 62, 68], (n) => [0, 1].map((e) => {
+    const f = hz(n);
+    const s = mix(...[-13, -5, 4, 12].map((d, i) => [saw(4.4, f, e ? -d : d, vib(4.6 + i * 0.33, 0.006, 0.1)), 0.3]), [filt(noise(4.4), 'bp', 1900, 0.8), 0.05]);
+    const o = mix([filt(s.slice(), 'bp', 640, 5), 1], [filt(s.slice(), 'bp', 1090, 7), 0.62], [filt(s.slice(), 'bp', 2650, 8), 0.24], [filt(s, 'lp', 360, 0.7), 0.24]);
+    return fade(level(o, 0.75), 0.42, 1.1);
+  })],
+  // one voice, far off across the sand
+  voice: [[62, 67, 72, 77, 82], (n) => {
+    const f = hz(n);
+    const v = vib(5.7, 0.013, 0.4);
+    const bend = (t) => v(t) * (1 - 0.055 * Math.exp(-t * 11));
+    const s = mix([saw(3.2, f, 0, bend), 0.8], [saw(3.2, f, 5, bend), 0.25], [filt(noise(3.2), 'bp', 2400, 1), 0.09]);
+    const o = mix([filt(s.slice(), 'bp', (t) => 560 + 260 * Math.min(1, t * 2), 5), 1], [filt(s.slice(), 'bp', 1180, 7), 0.7], [filt(s.slice(), 'bp', 2850, 8), 0.3], [filt(s, 'lp', 700, 0.7), 0.4]);
+    return fade(level(o, 0.78), 0.07, 0.4);
+  }],
+  // a jaw harp from the desert: one note, a mouth that opens and shuts round it
+  morchang: [[38, 43, 50], (n) => {
+    const f = hz(n);
+    const s = partials(0.62, f, Array.from({ length: 30 }, (_, i) => [i + 1, 1 / (i + 1) ** 0.35, 3 + i * 0.09, rnd() * 3]));
+    const wah = filt(s.slice(), 'bp', (t) => 700 + 1900 * Math.sin(Math.min(1, t / 0.42) * Math.PI), 4.5);
+    return fade(level(mix([wah, 1], [s, 0.13])), 0.001, 0.1);
+  }],
   // the long low drop
   sub: [[24, 30, 36, 42], (n) => fade(level(shape(partials(1.9, hz(n), [[1, 1, 1.3], [2, 0.12, 2]], null, (t) => 1 + 0.9 * Math.exp(-t * 42)), (x) => Math.tanh(x * 1.9))), 0.002, 0.2)],
   // a cowbell with a tune in it
@@ -253,6 +300,10 @@ const DRUMS = {
   // dhol: a boom on one side, a cane on the other
   dhol: () => fade(level(mix([partials(0.5, 73.4, [[1, 1, 8.5], [1.5, 0.4, 12], [2.01, 0.28, 16]], null, (t) => 1 + 0.55 * Math.exp(-t * 28)), 1], [shape(filt(noise(0.05), 'bp', 900, 0.8), (x, t) => x * Math.exp(-t * 90)), 0.5]).map((x) => Math.tanh(x * 1.5))), 0.0008, 0.04),
   tili: () => skin(0.17, 440, [[1, 0.8, 24], [1.5, 0.6, 28], [2.32, 0.5, 34], [2.92, 0.35, 40]], null, 0.9, 4200),
+  // two slips of hard wood in each hand
+  khartal: () => fade(level(mix([partials(0.1, 1180, [[1, 1, 55], [1.83, 0.8, 62], [2.71, 0.5, 80]]), 1], [partials(0.1, 1390, [[1, 0.7, 60], [2.2, 0.4, 75]]), 0.8, 0.011], [filt(noise(0.03), 'bp', 3300, 1), 0.5])), 0.0005, 0.02),
+  // the biggest drum there is, heard from the next dune
+  war: () => fade(level(mix([partials(2, 43, [[1, 1, 2.5], [1.52, 0.5, 4], [2.13, 0.35, 6], [2.9, 0.2, 9]], null, (t) => 1 + 0.5 * Math.exp(-t * 19)), 1], [shape(filt(noise(0.5), 'lp', 900, 0.7), (x, t) => x * Math.exp(-t * 14)), 0.7]).map((x) => Math.tanh(x * 1.5))), 0.001, 0.4),
   taiko: () => fade(level(mix([partials(1.3, 58, [[1, 1, 3.6], [1.5, 0.4, 6], [2.1, 0.25, 9]], null, (t) => 1 + 0.35 * Math.exp(-t * 22)), 1], [shape(filt(noise(0.08), 'lp', 1400, 0.7), (x, t) => x * Math.exp(-t * 50)), 0.7]).map((x) => Math.tanh(x * 1.4))), 0.001, 0.1),
   // finger cymbals and ankle bells
   manjira: () => fade(level(partials(1.3, 2350, [[1, 1, 4], [1.007, 0.8, 4.4], [2.71, 0.5, 8], [4.2, 0.25, 14]])), 0.0008, 0.2),
@@ -273,7 +324,7 @@ const DRUMS = {
 };
 
 // every piece of work there is, the ones a listener needs first at the front: [name, note or null]
-const FIRST = ['tanpura', 'pad', 'sitar', 'bansuri', 'santoor', 'sub', 'bass'];
+const FIRST = ['tanpura', 'sub', 'pad', 'strings', 'horn', 'sitar', 'bansuri', 'choir', 'voice', 'brass', 'morchang', 'santoor', 'bass'];
 export const JOBS = [
   ...Object.keys(DRUMS).map((k) => [k, null]),
   ...[...FIRST, ...Object.keys(PITCHED).filter((k) => !FIRST.includes(k))].flatMap((k) => PITCHED[k][0].map((n) => [k, n])),

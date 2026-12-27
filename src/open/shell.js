@@ -18,7 +18,7 @@ const CONTROLS = [
 ];
 const LEVELS = [['master', 'Master'], ['music', 'Music'], ['ambience', 'Ambience'], ['sfx', 'Effects'], ['films', 'Film audio']];
 
-export function createShell({ C, wardrobe, sets, putAt, sfx, sting, driver, game, ui, map, state, camera, times, getTime, setTime, setMode, cams, getCam, setCam, travelTo, pad, pace, setPicture }) {
+export function createShell({ C, wardrobe, sets, putAt, sfx, sting, driver, game, ui, map, state, camera, times, getClock, setClock, setTime, setMode, cams, getCam, setCam, travelTo, pad, pace, setPicture }) {
   // ---------- pages of the pause menu ----------
   game.addTab('map', ['Map', () => '', () => '<div class="gm-map"></div>'], true);
   game.addTab('me', ['Vibhor', () => '', () => `<div class="gm-me">
@@ -34,7 +34,7 @@ export function createShell({ C, wardrobe, sets, putAt, sfx, sting, driver, game
     const a = audioSettings();
     const picture = `<h3>Picture</h3>${pick('picture', ['Automatic', 'Sharpest', 'Smoothest'], pace.mode)}<p style="margin-top:12px">${pace.fps ? `Running at about ${pace.fps} frame${pace.fps === 1 ? "" : "s"} a second.` : 'Automatic softens the picture a little when your computer falls behind.'}</p>`;
     return `<div class="gm-set"><section><div class="gm-you"><p>${esc(game.save.name || 'No name yet')}</p><button class="btn btn--ghost" data-shell="you">Change name or clothes</button></div><h3>Sound</h3>${LEVELS.map(([k, n]) => `<label>${n}<input type="range" min="0" max="1" step="0.01" value="${a[k]}" data-vol="${k}"></label>`).join('')}<button class="btn btn--ghost" data-shell="mute">${a.muted ? 'Unmute' : 'Mute'}</button>
-      <h3>Time of day</h3>${pick('time', times.map((q) => q.label), getTime())}<h3>Camera on foot</h3>${pick('cam', cams.map((q) => q[0]), getCam())}
+      <h3>Time of day</h3>${pick('time', ['Goes by', ...times.map((q) => q.label)], getClock())}<h3>Camera on foot</h3>${pick('cam', cams.map((q) => q[0]), getCam())}
       <h3>Guided tour</h3><p>Every place, one after another.</p><button class="btn btn--ghost" data-shell="tour">Start the tour</button></section>
       ${CONTROLS.map(([n, l], i) => `<section><h3>${n}</h3><dl>${l.map(([k, v]) => `<div><dt>${kb(k)}</dt><dd>${v}</dd></div>`).join('')}</dl>${i === CONTROLS.length - 1 ? picture : ''}</section>`).join('')}</div>`;
   }]);
@@ -49,7 +49,7 @@ export function createShell({ C, wardrobe, sets, putAt, sfx, sting, driver, game
     if (what === 'career') return game.tellCareer(0);
     if (what === 'hire') return ui.openAbout('contact');
     if (what === 'mute') (startAudio(), toggleMute());
-    if (what === 'time') setTime(+v);
+    if (what === 'time') setClock(+v);
     if (what === 'cam') setCam(+v);
     if (what === 'picture') setPicture(+v);
     if (what === 'you') {

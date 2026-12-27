@@ -14,9 +14,9 @@ const LOOK = {
   awards: { walls: [['amer', '#fff2d6', 1.12], ['amer', '#ffffff', 1.12], ['wall', '#ffe0a8', 1.32]] },
   grofers: { walls: [['nahar', '#ffffff', 1.12], ['nahar', '#ffe0c0', 1.1], ['wall', '#ffc08a', 1.3]] },
   art: { walls: [['nahar', '#ffd8d2', 1.12], ['wall', '#ffd0e0', 1.3], ['nahar', '#e8f0e4', 1.1]] },
-  razorpay: { walls: [['cyber', '#dfe6ff', 1.25], ['cyber', '#ffffff', 1.25], ['cyber', '#ccd8ff', 1.2]] },
-  ai: { walls: [['cyber', '#e6d4ff', 1.25], ['cyber', '#cfe6ff', 1.25], ['cyber', '#ffffff', 1.2]] },
-  social: { walls: [['cyber', '#ffd0ea', 1.35], ['wall', '#ff9fc4', 1.1], ['cyber', '#ffe0d8', 1.35]] },
+  razorpay: { walls: [['wall', '#ffe4d8', 1.32], ['blue', '#ffffff', 1.22], ['cyber', '#e6ecff', 1.25]] },
+  ai: { walls: [['cyber', '#eef0ff', 1.25], ['wall', '#ffdccf', 1.3], ['blue', '#f4fbff', 1.22]] },
+  social: { walls: [['wall', '#ffd2c4', 1.32], ['blue', '#fff6ee', 1.22], ['wall', '#ffc2b0', 1.3]] },
   mentorship: { walls: [['solar', '#ffffff', 1.1], ['solar', '#fff0dc', 1.1], ['solar', '#eef6e4', 1.08]] },
   films: { walls: [['solar', '#ffffff', 1.1], ['solar', '#e6f4f0', 1.1], ['wall', '#ffe0cc', 1.35]] },
 };
@@ -30,8 +30,8 @@ const BASE = {
     floor: '#d98a62', paving: '#e2b47c', walk: '#e0b07e', lights: ['#ff9a3c', '#ffc24d', '#ff7a4a', '#5fb8a0', '#ffb02e'], metal: '#b9824a', quiet: true,
   },
   cyber: {
-    kit: [0.27, 0.42, 1.25], verdi: ['cyber', '#bff0ff', 1.3], shops: ['cyshop', '#ffffff', 1.35], pale: '#6f6a9a', deep: '#2b2745', stone: '#4a4570', tone: '#46406c', foot: '#241f3a', panel: '#2c2a50',
-    floor: '#3a3658', paving: '#575278', walk: '#6a6488', lights: ['#ff2fa8', '#19e6ff', '#a06bff', '#ff2fa8', '#19e6ff'], metal: '#7f86a8', quiet: false,
+    kit: [0.98, 1.2, 1.26], verdi: ['verdi', '#e6f4ff', 1.35], shops: ['shops', '#ffe6da', 1.36], pale: '#e9ddd2', deep: '#6b5a5c', stone: '#c9a99c', tone: '#c4a79c', foot: '#2f4f8f', panel: '#2b3a58',
+    floor: '#8f8c98', paving: '#a7a4b2', walk: '#bdb4b4', lights: ['#ffb45e', '#8fd0cc', '#ffd08a', '#ff9a78', '#8fd0cc'], metal: '#c9a26a', quiet: false,
   },
   solar: {
     kit: [1.28, 1.75, 1.75], verdi: ['solar', '#e4f0dc', 1.1], shops: ['solar', '#ffffff', 1.1], pale: '#fff6e6', deep: '#c49a6c', stone: '#f0dcc0', tone: '#f4e8d2', foot: '#b98a5a', panel: '#7fae6a',

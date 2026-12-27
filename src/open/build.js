@@ -36,8 +36,9 @@ export function makeMats() {
   M.shops = (artReady() && art('bazaar', { vertexColors: true })) || M.matt;
   M.road = (artReady() && art('road', { vertexColors: true, envMapIntensity: 0.6 })) || M.matt;
   M.tower = (artReady() && art('glass', { vertexColors: true, envMapIntensity: 1.7 })) || M.metal;
+  if (M.tower.emissiveMap) M.tower.emissive.set('#ffd9a8'); // (lamplight in the windows, not daylight)
   // the four worlds (worlds.js)
-  for (const [n, k, plain] of [['amer', 1, M.wall], ['nahar', 0.8, M.wall], ['cyber', 1.5, M.wall], ['solar', 1, M.wall], ['cytower', 1.8, M.tower], ['soltower', 1.1, M.tower], ['cyshop', 1.3, M.shops], ['rampart', 0.6, M.stone], ['sheesh', 1.8, M.matt], ['fresco', 0.7, M.matt], ['slats', 0.7, M.matt]])
+  for (const [n, k, plain] of [['amer', 1, M.wall], ['nahar', 0.8, M.wall], ['cyber', 1.5, M.wall], ['solar', 1, M.wall], ['cytower', 1.8, M.tower], ['soltower', 1.1, M.tower], ['blue', 1.3, M.wall], ['blutower', 1.4, M.tower], ['cyshop', 1.3, M.shops], ['rampart', 0.6, M.stone], ['sheesh', 1.8, M.matt], ['fresco', 0.7, M.matt], ['slats', 0.7, M.matt]])
     M[n] = (hasArt(n) && art(n, { vertexColors: true, envMapIntensity: k })) || plain;
   return M;
 }
@@ -46,7 +47,10 @@ const of = (n, k = 1) => (c) => tint(M[n], c, k);
 export const matt = of('matt');
 export const metal = of('metal');
 export const glass = of('glass');
-export const neon = of('neon', 1.5);
+// (lamplight, mostly: the hard pinks, cyans and violets are kept for very little, and toned down where they stay)
+const CALM = { '#ff4f9e': '#ff9a78', '#ff5fa8': '#ff9a78', '#ff9ac4': '#ffc9a0', '#22e0ee': '#9ad2cc', '#22d3e0': '#9ad2cc', '#a56bff': '#ffc58a', '#4dffb0': '#ffe0b0', '#ff2fa8': '#ff9a78', '#19e6ff': '#9ad2cc', '#a06bff': '#ffc58a' };
+const glow = of('neon', 1.12);
+export const neon = (c) => glow(CALM[c] || c);
 export const stone = of('stone', 1.3);
 export const wallTile = of('wall', 1.35);
 

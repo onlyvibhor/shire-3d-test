@@ -52,7 +52,7 @@ function setVending(s, r, i) {
     B.box(matt('#120c20'), 0.72, 1.2, 0.04, x - 0.1, 0.72, 0.4, s.F);
     for (let k = 0; k < 9; k++) B.box(neon(NEON[(k + i) % 5]), 0.13, 0.22, 0.05, x - 0.32 + (k % 3) * 0.22, 0.8 + Math.floor(k / 3) * 0.38, 0.41, s.F);
     B.box(neon(c), 1.1, 0.14, 0.05, x, 1.94, 0.4, s.F);
-    B.box(neon(c), 0.05, 2, 0.05, x + 0.53, 0, 0.4, s.F);
+    B.box(metal('#8a8f9c'), 0.05, 2, 0.05, x + 0.53, 0, 0.4, s.F);
   }
   B.box(stone('#c67865'), 2.7, 0.14, 1.1, 0, -0.06, 0, s.F);
   s.block(2.4, 0.8, 0, 0, 2.1, 0);
@@ -61,7 +61,7 @@ function setVending(s, r, i) {
 // a tree in a carved planter you can sit on
 function planter(s, r, i) {
   s.box(stone(i % 2 ? '#e8a792' : '#f3c3ad'), 2.6, 0.55, 2.6, 0, 0, 0);
-  s.B.box(neon(NEON[i % 5]), 2.64, 0.05, 2.64, 0, 0.1, 0, s.F);
+  s.B.box(metal('#c9a26a'), 2.64, 0.05, 2.64, 0, 0.1, 0, s.F);
   s.kit('tree', 0, 0.5, 0, r() * 6, 0.75 + r() * 0.35);
   s.post(0.25, 0, 0, 3, 0);
   s.act(0, 0, 1.7, { kind: 'sit', verb: 'Sit', label: 'by the tree', r: 1.3, seat: { yaw: s.yaw, h: 0.5 } });
@@ -101,8 +101,6 @@ function holoPost(s, r, i, holos) {
 function gateway(C, F, half, y0, name, key) {
   const { B } = C;
   const W = worldFor(key);
-  const c = W.lights[1];
-  const sunny = W.quiet ? '#ffb02e' : W.lights[0];
   const wide = half * 2; // clear width, pavements and all
   const T = 2.4;
   const pier = 2.3;
@@ -128,23 +126,23 @@ function gateway(C, F, half, y0, name, key) {
   sh.lineTo(-half, -3);
   const g = new THREE.ExtrudeGeometry(sh, { depth: T, bevelEnabled: false });
   g.translate(0, 0, -T / 2);
-  B.put(W.name === 'cyber' ? metal('#2d2a4a') : skin(key).stone, g, F);
+  B.put(skin(key).stone, g, F);
   for (const e of [-1, 1]) {
-    for (let i = 0; i < pts.length - 1; i++) B.bar(neon(c), [pts[i][0] * 1.02, pts[i][1] + 0.12, e * (T / 2 + 0.05)], [pts[i + 1][0] * 1.02, pts[i + 1][1] + 0.12, e * (T / 2 + 0.05)], 0.075, F, 5);
+    for (let i = 0; i < pts.length - 1; i++) B.bar(metal('#d8a54a'), [pts[i][0] * 1.02, pts[i][1] + 0.12, e * (T / 2 + 0.05)], [pts[i + 1][0] * 1.02, pts[i + 1][1] + 0.12, e * (T / 2 + 0.05)], 0.075, F, 5);
     for (const s of [-1, 1]) {
-      B.box(neon(c), 0.1, spring, 0.1, s * (half + 0.12), 0.1, e * (T / 2 + 0.05), F);
+      B.box(metal('#d8a54a'), 0.1, spring, 0.1, s * (half + 0.12), 0.1, e * (T / 2 + 0.05), F);
       // sun wheels in the shoulders
       const w = new THREE.TorusGeometry(1, 0.07, 5, 28);
       w.translate(s * (half * 0.8), 9.05, e * (T / 2 + 0.06));
-      B.put(neon(sunny), w, F);
-      for (let q = 0; q < 6; q++) B.bar(neon(sunny), [s * half * 0.8, 9.05, e * (T / 2 + 0.06)], [s * half * 0.8 + Math.cos(q * 1.047) * 0.95, 9.05 + Math.sin(q * 1.047) * 0.95, e * (T / 2 + 0.06)], 0.03, F, 4);
+      B.put(metal('#d8a54a'), w, F);
+      for (let q = 0; q < 6; q++) B.bar(metal('#d8a54a'), [s * half * 0.8, 9.05, e * (T / 2 + 0.06)], [s * half * 0.8 + Math.cos(q * 1.047) * 0.95, 9.05 + Math.sin(q * 1.047) * 0.95, e * (T / 2 + 0.06)], 0.03, F, 4);
       B.box(metal('#c07a50'), 0.22, top - 0.6, 0.22, s * (half + pier - 0.4), 0.3, e * (T / 2 + 0.12), F);
     }
     B.box(matt('#1d1430'), Math.min(wide * 0.62, 11), 1.5, 0.2, 0, 9.35, e * (T / 2 + 0.05), F);
     sign(B, text(name, { fg: '#ffe9c4' }), 1.15, 0, 10.1, e * (T / 2 + 0.18), F, { yaw: e > 0 ? 0 : Math.PI, max: Math.min(wide * 0.58, 10.4) });
   }
   B.box(skin(key).pale, wide + pier * 2 + 1, 0.4, T + 1, 0, top, 0, F);
-  B.box(neon(c), wide + pier * 2 + 1.04, 0.08, T + 1.04, 0, top - 0.1, 0, F);
+  B.box(metal('#d8a54a'), wide + pier * 2 + 1.04, 0.08, T + 1.04, 0, top - 0.1, 0, F);
   for (const x of [-half - pier / 2, 0, half + pier / 2]) rosePart(B, 'chhatri', x, top + 0.4, 0, 0, x ? 0.75 : 1.05, F);
   const e = F.elements;
   const yaw = Math.atan2(e[8], e[0]);
@@ -338,7 +336,7 @@ export function dressCity(C) {
       const g = new THREE.RingGeometry(R - 0.35, R - 0.2, 8, 1);
       g.rotateX(-Math.PI / 2);
       g.translate(0, 0.05, 0);
-      B.put(neon(W.lights[made2 % 5]), g, s.F);
+      B.put(metal(W.metal), g, s.F);
       const kind = made2 % 2 ? (made2 + D.key.length) % 4 : 9;
       if (kind === 9) {
         // that world's own centrepiece

@@ -127,7 +127,7 @@ export function buildLand(scene) {
   mat.onBeforeCompile = (sh) => {
     sh.uniforms.detail = { value: detail };
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vLand;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvLand = position.xz;');
-    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vLand;\nuniform sampler2D detail;\nfloat wet = 0.0;\nfloat glowLine = 0.0;').replace('#include <color_fragment>', `#include <color_fragment>
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vLand;\nuniform sampler2D detail;\nfloat wet = 0.0;').replace('#include <color_fragment>', `#include <color_fragment>
       {
         vec3 base = diffuseColor.rgb;
         vec3 a = texture2D(detail, vLand / 3.1).rgb;
@@ -144,7 +144,7 @@ export function buildLand(scene) {
         vec3 grass = mix(vec3(0.115, 0.255, 0.05), vec3(0.36, 0.40, 0.09), smoothstep(0.38, 0.66, b.b * 0.5 + mid * 0.5));
         vec3 earth = mix(vec3(0.50, 0.30, 0.17), base, 0.55);
         vec3 ground = mix(mix(earth, base * vec3(1.1, 0.84, 0.66), green * 0.6), mix(grass, base, 0.2), lawn);
-        // violet ground is the cyberpunk districts' own: dark slabs, wet in patches, a line of light in some seams
+        // violet ground is the cyberpunk districts' own: cool slabs, wet in patches
         float paved = smoothstep(0.008, 0.03, base.b - base.g);
         vec2 slab = vLand / vec2(3.2, 1.6);
         slab.x += 0.5 * mod(floor(slab.y), 2.0);
@@ -156,15 +156,11 @@ export function buildLand(scene) {
         wet = paved * smoothstep(0.5, 0.62, mid * 0.6 + big * 0.4);
         ground = mix(ground, stoneC * (1.0 - wet * 0.3), paved);
         d *= 1.0 - paved * 0.7;
-        vec2 w = abs(fract(vLand / 12.8) - 0.5) * 12.8;
-        float run = step(0.62, fract(sin(dot(floor(vLand / 12.8 + 0.5), vec2(39.3, 11.1))) * 9137.1));
-        glowLine = paved * run * (1.0 - smoothstep(0.02, 0.06 + fw.x + fw.y, min(w.x, w.y))) * (1.0 - smoothstep(0.3, 1.4, fw.x + fw.y));
         float close = 1.0 - smoothstep(30.0, 160.0, length(vViewPosition));
         diffuseColor.rgb = ground * (1.0 + d * (1.3 + close * 0.9)) * (0.78 + big * 0.26 + mid * 0.18);
       }`);
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, 0.16, wet);')
-      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += vec3(0.05, 0.75, 0.95) * glowLine * 0.9;');
+      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, 0.16, wet);');
   };
   mat.customProgramCacheKey = () => 'land';
   const tc = new THREE.Color();
@@ -359,12 +355,13 @@ export function buildRoads(Ctx) {
   const walkAt = (x, z) => stone(walkOf(districtAt(x, z)?.key));
   const edgeAt = (x, z) => {
     const D = districtAt(x, z);
-    return D ? neon(worldFor(D.key).lights[worldFor(D.key).quiet ? 0 : 1]) : cyan;
+    return D ? metal(worldFor(D.key).metal) : brass;
   };
   const kerb = matt('#fff1e2');
   const line = matt('#fff8ea');
-  const cyan = neon('#22e0ee');
-  const pink = neon('#ff4f9e');
+  const brass = metal('#c9a26a');
+  const cyan = neon('#ffd9a8');
+  const pink = neon('#ff9a78');
   const deck = stone('#b5695b');
   const steel = metal('#6d5a66');
   const lamps = [];
@@ -555,7 +552,7 @@ export function buildRoads(Ctx) {
     disc.rotateX(-Math.PI / 2);
     disc.translate(0, 0.08, 0);
     B.put(road, disc, F);
-    for (const [r0, r1, m] of [[9.35, 9.5, cyan], [15.4, 15.56, line]]) {
+    for (const [r0, r1, m] of [[9.35, 9.5, brass], [15.4, 15.56, line]]) {
       const g = new THREE.RingGeometry(r0, r1, 56, 1);
       g.rotateX(-Math.PI / 2);
       g.translate(0, 0.11, 0);

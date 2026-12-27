@@ -10,13 +10,14 @@ const melody = (s) => {
   if (!parsed.has(s)) parsed.set(s, s ? s.split(' ').map((q) => q.split(/[:/]/).map(Number)) : []);
   return parsed.get(s);
 };
-const SUSTAIN = new Set(['bansuri', 'sarangi', 'shehnai', 'harmonium', 'lead', 'reese', 'pad']);
-const GLIDE = new Set(['bansuri', 'sarangi', 'lead']);
+const SUSTAIN = new Set(['bansuri', 'sarangi', 'shehnai', 'harmonium', 'lead', 'reese', 'pad', 'horn', 'bow', 'choir', 'voice']);
+const GLIDE = new Set(['bansuri', 'sarangi', 'lead', 'voice']);
 // the balance between them, set by measuring: less of what rumbles, more of what sparkles
 const MIX = {
   kick: 0.5, sub: 0.3, bass: 0.4, reese: 0.42, taiko: 0.42, dhol: 0.55, ge: 0.5, boom: 0.4, tanpura: 0.8, pad: 0.85, fall: 0.35, keys: 0.8,
   hat: 2.6, open: 2.3, shaker: 2.4, ghungroo: 1.7, manjira: 1.3, snare: 1, clap: 1.15, tili: 1.6, na: 1.5, te: 1.5, rim: 1.3,
   sitar: 1.5, santoor: 1.45, bansuri: 1.05, sarangi: 1.1, shehnai: 1.15, harmonium: 0.9, lead: 1.1, arp: 1.35, strings: 1.4, kalimba: 1.1, glass: 1.3, cow: 1.2,
+  horn: 0.5, brass: 1.1, bow: 1.1, choir: 1.2, voice: 1.1, morchang: 1.2, khartal: 1.5, war: 0.5,
 };
 const ROOT = 50; // everything is in D, so any two pieces can follow each other
 const URGENT = /^(grid|race|tops|festival)/;
@@ -146,6 +147,7 @@ export function createScore({ ctx, out, reverb = null, live = true }) {
   let old = [];
   let hold = 0; // until when the tune keeps out of a sting's way
   const degree = (T, d) => ROOT + T.scale[((d % 7) + 7) % 7] + 12 * Math.floor(d / 7);
+  const hours = (id) => (/^(walk|radio)/.test(id) ? id.split(':')[2] : null);
   function begin(id, t, quick) {
     const T = track(id);
     const D = deck(T);
@@ -156,7 +158,8 @@ export function createScore({ ctx, out, reverb = null, live = true }) {
     D.revIn?.gain.setValueAtTime(lift, t);
     if (cur) {
       const o = cur.D;
-      const f = quick ? 0.12 : 1.1;
+      // (day into night, or back: one lies down under the other)
+      const f = quick ? 0.12 : hours(id) !== hours(cur.id) ? 3.4 : 1.1;
       o.top.gain.cancelScheduledValues(t);
       o.top.gain.setValueAtTime(cur.T.gain ?? 1, t);
       o.top.gain.linearRampToValueAtTime(0, t + f);
@@ -220,7 +223,7 @@ export function createScore({ ctx, out, reverb = null, live = true }) {
           let n = degree(T, chord + q);
           while (n > 67) n -= 12;
           while (n < 55) n += 12;
-          sound(D, 'pad', n, t, { v: p.v, len: spb * 16 * (two ? 2 : 1) - 0.1, ...o });
+          sound(D, p.i, n, t, { v: p.v, len: spb * 16 * (two ? 2 : 1) - 0.1, ...o });
         }
       } else if (p.comp) {
         if (!p.comp.includes(String(six))) return;

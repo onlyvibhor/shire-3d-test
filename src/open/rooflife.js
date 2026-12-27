@@ -8,7 +8,7 @@ import { matt, metal, stone, neon } from './build.js';
 
 const TAU = Math.PI * 2;
 const CLOTH = ['#ff7eb0', '#ffd34d', '#4fc4c0', '#ff8a4c', '#c98bff', '#fff1dc'];
-const NEON = ['#ff4f9e', '#22e0ee', '#ffb02e', '#a56bff', '#4dffb0'];
+const NEON = ['#ffb45e', '#8fd0cc', '#ffd08a', '#ff9a78', '#ffe0b0'];
 
 // ---------- what they do up there ----------
 const seat = ({ hips, legL, legR }, open = 0.14) => {

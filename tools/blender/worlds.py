@@ -235,7 +235,7 @@ def rampart():
 
 
 # ---------- cyberpunk ----------
-NEONS = ['#ff2fa8', '#19e6ff', '#a06bff', '#ffb020']
+NEONS = ['#ffb060', '#4fd8e8', '#ffb060', '#e88fb8']  # (mostly lamplight, a little teal)
 
 
 def glyphs(rnd, m, x, y, z, w, h, up=False):
@@ -254,27 +254,28 @@ def cyber():
     rnd = random.Random(51)
     W, H, nb, nf = 10.0, 14.0, 4, 4
     bw, fh = W / nb, H / nf
-    skin = [mat(f'skin{i}', c, 0.46, 0.55, vary=0.2) for i, c in enumerate(('#2b2748', '#232c48', '#352446'))]
-    edge = mat('edge', '#5a5480', 0.35, 0.85, vary=0.12)
+    skin = [mat(f'skin{i}', c, 0.46, 0.55, vary=0.2) for i, c in enumerate(('#2c3244', '#27303c', '#343446'))]
+    edge = mat('edge', '#5f6678', 0.35, 0.85, vary=0.12)
     steel = mat('steel', '#7f86a8', 0.35, 0.9, vary=0.12)
     copper = mat('copper', '#c07a48', 0.35, 1.0, vary=0.16)
     dark = mat('dark', '#0d0b1a', 0.8)
-    N = [mat('n' + c, '#ffffff', 0.4, 0, c, 20) for c in NEONS]
-    soft = [mat('s' + c, c, 0.6, 0, c, 1.5) for c in NEONS]
-    rooms = [mat('w' + a, a, 0.7, 0, b, p) for a, b, p in (('#ffc27a', '#ff9a3c', 1.7), ('#9ff4ff', '#2fd8ff', 1.4), ('#ff9fd6', '#ff4fb8', 1.4), ('#1a1838', '#3a34a0', 0.3))]
+    N = [mat('n' + c, '#ffffff', 0.4, 0, c, 7) for c in NEONS]
+    soft = [mat('s' + c, c, 0.6, 0, c, 0.8) for c in NEONS]
+    rooms = [mat('w' + a, a, 0.7, 0, b, p) for a, b, p in (('#ffc27a', '#ff9a3c', 1.5), ('#ffd9a0', '#ffb765', 1.2), ('#9fd4d8', '#4fc8d8', 0.8), ('#1c2230', '#3a4a70', 0.3))]
     box(dark, W / 2, H / 2, -1.0, W, H, 0.05, 0)
     for f in range(nf):
         y = f * fh
         box(edge, W / 2, y + 0.13, -0.3, W, 0.26, 0.52, 0.02)
         box(dark, W / 2, y + 0.3, -0.3, W, 0.08, 0.4, 0)
-        box(N[f % 3], W / 2, y - 0.03, 0.1, W, 0.045, 0.05, 0)
+        if f == 1:
+            box(N[0], W / 2, y - 0.03, 0.1, W, 0.045, 0.05, 0)
         for i in range(20):
             box(steel, (i + 0.5) * W / 20, y + 0.13, 0.2, 0.2, 0.1, 0.04, 0.01, 1)
         y0, top = y + 0.34, fh - 0.4
         for b in range(nb):
             x = (b + 0.5) * bw
             sk = skin[int(rnd.random() * 3)]
-            k = ['asvd', 'dasp', 'vpas', 'savd'][f][b]
+            k = ['asva', 'dasa', 'vaas', 'savd'][f][b]
             r_ = rooms[int(rnd.random() * 3.4)]
             nn = int(rnd.random() * 3)
             if k == 'a':  # a cusped window with a rim of light
@@ -324,7 +325,6 @@ def cyber():
         for b in range(nb):
             for xx in ((0, W) if b == 0 else (b * bw,)):
                 box(edge, xx, y0 + top / 2, -0.1, 0.2, top, 0.28, 0.04)
-                box(N[(b + f) % 3], xx, y0 + top / 2, 0.18, 0.025, top * 0.7, 0.02, 0) if (b + f) % 2 else None
     for q in range(5):  # loose cable from floor to floor
         x = 0.4 + q * 2.05
         pts = [(x + math.sin(t * 0.9 + q) * 0.12, t * 0.5, 0.26) for t in range(29)]
@@ -338,17 +338,16 @@ def cytower():
     rnd = random.Random(53)
     W, H, nb, nf = 10.0, 9.0, 5, 3
     bw, fh = W / nb, H / nf
-    frame = mat('frame', '#2d2a4a', 0.4, 0.8, vary=0.1)
-    fin = mat('fin', '#6a6496', 0.3, 0.95)
-    panes = [mat(f'p{i}', c, 0.08, 0.75) for i, c in enumerate(('#16203c', '#1d1a40', '#122a44'))]
-    N = [mat('n' + c, '#ffffff', 0.4, 0, c, 16) for c in NEONS]
-    rooms = [mat('w' + a, a, 0.6, 0, b, p) for a, b, p in (('#8a6a5c', '#ff9f45', 2.1), ('#4f8294', '#35d9ff', 1.8), ('#86587c', '#ff56bd', 1.7))]
+    frame = mat('frame', '#2b3242', 0.4, 0.8, vary=0.1)
+    fin = mat('fin', '#6d7688', 0.3, 0.95)
+    panes = [mat(f'p{i}', c, 0.08, 0.75) for i, c in enumerate(('#1a2636', '#202a3c', '#163040'))]
+    N = [mat('n' + c, '#ffffff', 0.4, 0, c, 6) for c in NEONS]
+    rooms = [mat('w' + a, a, 0.6, 0, b, p) for a, b, p in (('#8a6a5c', '#ff9f45', 1.7), ('#94826a', '#ffc27a', 1.4), ('#4f7a84', '#5fd0e0', 1.0))]
     dark = mat('dark', '#0b0a18', 0.7)
     box(dark, W / 2, H / 2, -1, W, H, 0.05, 0)
     for f in range(nf):
         y = f * fh
         box(frame, W / 2, y + 0.16, -0.2, W, 0.32, 0.5, 0.02)
-        box(N[(1, 0, 2)[f]], W / 2, y + 0.16, 0.3, W, 0.035, 0.03, 0)
         for b in range(nb):
             for e in range(2):
                 x = (b + 0.25 + e * 0.5) * bw
@@ -366,8 +365,6 @@ def cytower():
                         glyphs(rnd, N[int(rnd.random() * 3)], x, yy, -0.1, 0.5, 0.9, True)
     for b in range(nb + 1):
         box(fin, b * bw, H / 2, -0.15, 0.13, H, 0.56, 0.02)
-        if b in (1, 3):
-            box(N[b % 3], b * bw, H / 2, 0.42, 0.03, H, 0.02, 0)
         if b < nb:
             box(frame, (b + 0.5) * bw, H / 2, -0.15, 0.07, H, 0.2, 0)
     bake_tile('cytower', W, H, PX, ao=0.5)
@@ -378,13 +375,13 @@ def cyshop():
     rnd = random.Random(57)
     W, H, nb = 10.0, 5.0, 4
     bw = W / nb
-    skin = mat('skin', '#292544', 0.45, 0.6, vary=0.18)
-    edge = mat('edge', '#5e5888', 0.35, 0.85, vary=0.12)
+    skin = mat('skin', '#2b3140', 0.45, 0.6, vary=0.18)
+    edge = mat('edge', '#5f6678', 0.35, 0.85, vary=0.12)
     steel = mat('steel', '#7f86a8', 0.35, 0.9, vary=0.12)
     dark = mat('dark', '#0d0b1a', 0.8)
     copper = mat('copper', '#c07a48', 0.35, 1.0, vary=0.16)
-    N = [mat('n' + c, '#ffffff', 0.4, 0, c, 18) for c in NEONS]
-    soft = [mat('s' + c, c, 0.6, 0, c, 1.6) for c in NEONS]
+    N = [mat('n' + c, '#ffffff', 0.4, 0, c, 6) for c in NEONS]
+    soft = [mat('s' + c, c, 0.6, 0, c, 0.8) for c in NEONS]
     warm = mat('warm', '#ffc27a', 0.7, 0, '#ff9a3c', 1.3)
     paper = [mat('p' + c, c, 0.8, 0, c, 2.2) for c in ('#ff5a3c', '#ffb23c')]
     box(dark, W / 2, H / 2, -1.6, W, H, 0.05, 0)
@@ -547,6 +544,116 @@ def soltower():
     bake_tile('soltower', W, H, PX, ao=0.7)
 
 
+# ---------- blue pottery: Jaipur's own glaze, on a building ----------
+def glazes():
+    return dict(
+        white=mat('white', '#f4f3ea', 0.16, 0.05, vary=0.05), cobalt=mat('cobalt', '#1d3f9a', 0.14, 0.1, vary=0.14), deep=mat('deep', '#142a66', 0.18, 0.1, vary=0.1),
+        turq=mat('turq', '#2fb3b8', 0.14, 0.08, vary=0.14), pale=mat('pale', '#a9dcd8', 0.16, 0.05, vary=0.08), yellow=mat('yellow', '#f0b93a', 0.2, 0.05, vary=0.1),
+        leaf=mat('leaf', '#3f8f63', 0.2, 0.05, vary=0.12), gold=mat('gold', '#e8b850', 0.24, 1.0), grout=mat('grout', '#d9d2c0', 0.9), dark=mat('dark', '#16233c', 0.6))
+
+
+def blue():
+    """10 x 14 m of glazed wall: painted tiles round cusped windows, a storey of lattice, sprays of flowers"""
+    rnd = random.Random(81)
+    W, H, nb, nf = 10.0, 14.0, 4, 4
+    bw, fh = W / nb, H / nf
+    G = glazes()
+    lit = [mat('l' + c, c, 0.7, 0, e, p) for c, e, p in (('#ffdca4', '#ffb050', 1.5), ('#ffe9c8', '#ffc77a', 1.1), ('#2a3f66', '#5a78b0', 0.2))]
+    box(G['dark'], W / 2, H / 2, -1.0, W, H, 0.05, 0)
+    for f in range(nf):
+        y = f * fh
+        # a border of leaves in blue between two gilt lines, and a scalloped lip
+        box(G['cobalt'], W / 2, y + 0.24, -0.3, W, 0.48, 0.36, 0.0)
+        for yy in (0.03, 0.46):
+            box(G['gold'], W / 2, y + yy, -0.28, W, 0.045, 0.38, 0.0)
+        for i in range(20):
+            x = (i + 0.5) * W / 20
+            bloom(x, y + 0.245, 0.06, 0.15, (G['white'], G['yellow'])[i % 2], (G['yellow'], G['white'])[i % 2], 6, 0.018)
+        for i in range(25):
+            x = (i + 0.5) * W / 25
+            plate((G['turq'], G['white'])[i % 2], [[(-0.2, 0.3), (-0.2, 0.1), (-0.12, -0.03), (0, -0.09), (0.12, -0.03), (0.2, 0.1), (0.2, 0.3)]], x, y + fh - 0.3, 0.02, 0.09, 0.02)
+        y0, top = y + 0.49, fh - 0.5
+        for b in range(nb):
+            x = (b + 0.5) * bw
+            kind = ['wfwj', 'jwfw', 'wjwf', 'fwjw'][f][b]
+            ground = (G['white'], G['white'], G['turq'], G['pale'])[(f + b) % 4]
+            if kind in 'wj':
+                hole = [(px, py + 0.3) for px, py in arch(1.24, 2.05, 1.15, 5)]
+                plate(G['cobalt'], [[(px, py + 0.2) for px, py in arch(1.56, 2.34, 1.25, 5)], hole], x, y0, 0.0, 0.07, 0.02)
+                plate(ground, [rect(bw, top), [(px, py + 0.22) for px, py in arch(1.5, 2.26, 1.22, 5)]], x, y0, -0.24, 0.24, 0.0)
+                box(lit[int(rnd.random() * 2.5)], x, y0 + 1.35, -0.6, 1.4, 2.3, 0.02, 0)
+                if kind == 'j':
+                    jaali(G['white'], 1.3, 2.2, x, y0 + 0.25, -0.2, 0.09, 0.26, 1)
+                else:
+                    for q in (-0.31, 0.31):
+                        box(G['gold'], x + q, y0 + 1.3, -0.3, 0.035, 2.1, 0.05, 0.005, 1)
+                    for q in (0.95, 1.55):
+                        box(G['gold'], x, y0 + q, -0.3, 1.26, 0.035, 0.05, 0.005, 1)
+                    lathe(G['turq'], [(0, 0), (0.16, 0.02), (0.2, 0.14), (0.12, 0.26), (0.15, 0.32), (0, 0.32)], x + 0.3 * (1 if b % 2 else -1), y0 + 0.3, -0.1, 14)
+                for sx in (-1, 1):  # flowers climbing beside the window
+                    for q in range(3):
+                        bloom(x + sx * 1.0, y0 + 0.55 + q * 0.78, 0.01, 0.17, (G['cobalt'], G['yellow'], G['cobalt'])[q] if ground is not G['cobalt'] else G['white'], G['yellow'] if q != 1 else G['cobalt'], 8, 0.02)
+                        if q < 2:
+                            tube(G['leaf'], [(x + sx * 1.0, y0 + 0.74 + q * 0.78, 0.015), (x + sx * 1.05, y0 + 0.94 + q * 0.78, 0.015), (x + sx * 1.0, y0 + 1.16 + q * 0.78, 0.015)], 0.016)
+                            for k in (-1, 1):
+                                plate(G['leaf'], [turn([(0, 0), (0.05, 0.08), (0, 0.18), (-0.05, 0.08)], k * 1.0)], x + sx * 1.03, y0 + 0.93 + q * 0.78, 0.005, 0.014, 0.003, 0)
+            else:  # a panel of tiles making one great flower
+                plate(G['deep'], [rect(bw, top)], x, y0, -0.24, 0.2, 0.0)
+                n = 4
+                s = (bw - 0.24) / n
+                for i in range(n):
+                    for j in range(5):
+                        tx, ty = x - bw / 2 + 0.12 + (i + 0.5) * s, y0 + 0.1 + (j + 0.5) * s
+                        if ty + s / 2 > y0 + top:
+                            continue
+                        box(G['white'], tx, ty, -0.03, s - 0.025, s - 0.025, 0.05, 0.012, 1)
+                        for k in range(4):
+                            a = k * math.pi / 2 + math.pi / 4
+                            plate((G['cobalt'], G['turq'])[(i + j) % 2], [turn([(0, 0.05), (0.08, 0.17), (0, 0.33), (-0.08, 0.17)], a)], tx, ty, 0.03, 0.014, 0.003, 0)
+                        lathe(G['yellow'], [(0, -0.07), (0.07, 0), (0, 0.07)], tx, ty, 0.04, 8)
+        for b in range(nb + 1):
+            tube(G['turq'], [(b * bw, y0, 0.0), (b * bw, y0 + top, 0.0)], 0.085)
+            for q in (0.3, 1.5, 2.7):
+                lathe(G['gold'], [(0.09, -0.05), (0.13, 0), (0.09, 0.05)], b * bw, y0 + q, 0.0, 12)
+    bake_tile('blue', W, H, PX, ao=0.55)
+
+
+def blutower():
+    """10 x 9 m of a glazed tower: rows of white petals with cobalt hearts, a window inside every one"""
+    rnd = random.Random(83)
+    W, H, nb, nf = 10.0, 9.0, 5, 3
+    bw, fh = W / nb, H / nf
+    G = glazes()
+    lit = [mat('l' + c, c, 0.6, 0, e, p) for c, e, p in (('#ffdca4', '#ffb050', 1.5), ('#35507c', '#5a78b0', 0.25), ('#6f98b4', '#88b8d8', 0.2))]
+    box(G['turq'], W / 2, H / 2, -0.9, W, H, 0.05, 0)
+    for f in range(nf):
+        y = f * fh
+        box(G['cobalt'], W / 2, y + 0.16, -0.25, W, 0.32, 0.4, 0)
+        box(G['gold'], W / 2, y + 0.34, -0.22, W, 0.045, 0.44, 0)
+        for i in range(30):
+            lathe((G['white'], G['turq'])[i % 2], [(0, -0.09), (0.1, 0), (0, 0.09)], (i + 0.5) * W / 30, y + 0.16, -0.04, 10)
+        for b in range(nb):
+            x = (b + 0.5) * bw
+            petal = [(-0.96, 0.38), (-0.98, 1.4), (-0.78, 2.1), (-0.36, 2.66), (0, 2.98), (0.36, 2.66), (0.78, 2.1), (0.98, 1.4), (0.96, 0.38)][::-1]
+            hole = [(-0.62, 0.55), (-0.63, 1.35), (-0.47, 1.9), (0, 2.4), (0.47, 1.9), (0.63, 1.35), (0.62, 0.55)][::-1]
+            rim = [(px * 1.16, (py - 1.4) * 1.1 + 1.42) for px, py in hole]
+            plate(G['white'], [petal, rim], x, y, -0.3, 0.36, 0.05)
+            plate(G['cobalt'], [rim, hole], x, y, -0.3, 0.3, 0.02)
+            box(lit[int(rnd.random() * 3)], x, y + 1.45, -0.42, 1.5, 2.1, 0.02, 0)
+            for q in (-0.21, 0.21):
+                box(G['gold'], x + q, y + 1.35, -0.3, 0.035, 1.7, 0.05, 0.004, 1)
+            box(G['gold'], x, y + 1.25, -0.3, 1.2, 0.035, 0.05, 0.004, 1)
+            box(G['turq'], x, y + 0.62, -0.1, 1.3, 0.34, 0.24, 0.04)
+            bloom(x, y + 0.62, 0.03, 0.14, G['white'], G['yellow'], 6, 0.02)
+            for sx in (-1, 1):
+                for k in range(3):
+                    lathe(G['yellow'], [(0, -0.05), (0.05, 0), (0, 0.05)], x + sx * (0.86 - k * k * 0.055), y + 1.1 + k * 0.42, 0.07, 8)
+                # in the gap between two petals, a bud
+            bloom(b * bw + (0 if b else 0.001), y + 2.62, -0.5, 0.26, G['yellow'], G['cobalt'], 8, 0.04)
+        bloom(W, y + 2.62, -0.5, 0.26, G['yellow'], G['cobalt'], 8, 0.04)
+    bake_tile('blutower', W, H, PX, ao=0.55)
+
+
 # ---------- indoors ----------
 def sheesh():
     """2 x 2 m of the mirror palace: convex glass set in gilded plaster, eight-pointed stars and flowers,
@@ -677,7 +784,7 @@ def slats():
     bake_tile('slats', W, H, 768, passes=('color', 'normal', 'light'), ao=0.2)
 
 
-ALL = dict(amer=amer, nahar=nahar, rampart=rampart, cyber=cyber, cytower=cytower, cyshop=cyshop, solar=solar, soltower=soltower, sheesh=sheesh, fresco=fresco, slats=slats)
+ALL = dict(blue=blue, blutower=blutower, amer=amer, nahar=nahar, rampart=rampart, cyber=cyber, cytower=cytower, cyshop=cyshop, solar=solar, soltower=soltower, sheesh=sheesh, fresco=fresco, slats=slats)
 if __name__ == '__main__':
     for n in (sys.argv[1:] or ALL):
         reset()

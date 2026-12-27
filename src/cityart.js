@@ -33,6 +33,8 @@ const WORLDS = {
   cyber: { w: 10, h: 14, bay: 2.5, floor: 3.5, light: 1.5 },
   solar: { w: 10, h: 14, bay: 2.5, floor: 3.5, light: 1.2, glow: '#ffe0a8' },
   cytower: { w: 10, h: 9, bay: 2, floor: 3, light: 1.4 },
+  blue: { w: 10, h: 14, bay: 2.5, floor: 3.5, light: 1.2, glow: '#ffd09a' },
+  blutower: { w: 10, h: 9, bay: 2, floor: 3, light: 1.2, glow: '#ffd09a', own: true },
   soltower: { w: 10, h: 9, bay: 2, floor: 3, light: 1.1, glow: '#ffe0a8' },
   cyshop: { w: 10, h: 5, bay: 2.5, floor: 5, light: 1.5 },
   rampart: { w: 4, h: 4, only: ['color', 'normal'] },

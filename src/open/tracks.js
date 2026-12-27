@@ -3,7 +3,8 @@
 // bright or dark with the scale it is put in.
 //
 // a melody bar: 'when:step/length …' in sixteenths; a drum bar: sixteen of X (hard) x o (soft) .
-const KHAMAJ = [0, 2, 4, 5, 7, 9, 10]; // daylight
+const KHAMAJ = [0, 2, 4, 5, 7, 9, 10]; // weddings, and a slow drive
+const CHARU = [0, 2, 4, 5, 7, 8, 10]; // daylight: bright below, a shadow above, like sand with the sun behind it
 const KAFI = [0, 2, 3, 5, 7, 9, 10]; // the golden hour
 const BASANT = [0, 1, 4, 5, 7, 8, 10]; // night, and anything with a chase in it
 
@@ -14,6 +15,12 @@ const REST = ['', '', '', ''];
 const TAIL = ['', '8:7/2 10:6/2 12:4/4', '', '4:2/2 6:1/2 8:0/8'];
 // the tune cut up into something to run to
 const RIFF = ['0:0/1 2:0/1 3:4/1 6:4/1 8:5/1 10:4/1 11:3/1 14:2/1', '0:1/1 2:1/1 3:3/1 6:3/1 8:4/1 10:3/1 11:2/1 14:1/1', '0:0/1 2:0/1 3:4/1 6:4/1 8:7/1 10:6/1 11:5/1 14:4/1', '0:1/1 2:2/1 3:3/1 6:2/1 8:1/1 10:0/1 11:-1/1 14:0/2'];
+
+// the desert's own tune, for the day score: a long call over two bars at a time, and its answer
+const CALL = ['0:4/6 6:5/1 7:4/1 8:2/8', '0:3/4 4:2/2 6:1/2 8:0/8', '0:4/4 4:7/6 10:6/2 12:5/4', '0:4/6 6:3/2 8:2/2 10:1/2 12:0/4'];
+const DUNES = ['0:7/8 8:8/2 10:7/6', '0:5/6 6:6/2 8:4/8', '0:7/4 4:9/4 8:8/4 12:7/4', '0:5/4 4:4/2 6:3/2 8:4/8'];
+// the brass, hitting where the drums leave room
+const MARCH = ['0:0/3 3:0/2 6:1/3 10:2/2 12:1/3', '0:0/3 3:0/2 6:4/5 12:3/2 14:2/2', '0:0/3 3:0/2 6:1/3 10:2/2 12:4/3', '0:5/5 6:4/3 10:2/2 12:0/4'];
 
 const drum = (d, v, p, o = {}) => ({ d, v, p: [].concat(p), ...o });
 const tune = (i, v, m, o = {}) => ({ i, v, m, ...o });
@@ -28,7 +35,47 @@ const CHAAL = { dhol: ['X..x..X...x.X...', 'X..x..X...x.X.x.'], tili: ['x.xxx.xx
 const tabla = (v, o = {}) => [drum('ge', v, KEHERWA.ge, { pan: -0.2, loose: 1, ...o }), drum('na', v * 0.8, KEHERWA.na, { pan: 0.2, loose: 1, ...o }), drum('te', v * 0.35, '.o.o...o.o.o..o.', { pan: 0.25, loose: 1, ...o })];
 const dhol = (v, o = {}) => [drum('dhol', v, CHAAL.dhol, { loose: 1, ...o }), drum('tili', v * 0.42, CHAAL.tili, { pan: 0.25, loose: 1, ...o })];
 
-// ---------- on foot: each part of town has its own players ----------
+// ---------- on foot by day: one big piece for the whole city ----------
+// Half-time hip-hop drums, an orchestra on top of them, and Rajasthan in front: war drums and khartal, a jaw harp
+// for a bassline's shadow, low horns, a choir. It breaks down to a voice in the dunes, then drops with the kick
+// on every beat. Each part of town puts its own players in front of it: [who has the tune, who answers]
+const FRONT = {
+  plaza: ['sitar', 'bansuri'], razorpay: ['lead', 'sitar'], awards: ['shehnai', 'bow'], social: ['sitar', 'kalimba'], grofers: ['harmonium', 'sarangi'],
+  mentorship: ['bansuri', 'santoor'], art: ['santoor', 'bansuri'], ai: ['lead', 'santoor'], films: ['sarangi', 'bow'], wild: ['bansuri', 'sarangi'],
+};
+const LOUD = { sitar: 0.52, bansuri: 0.42, lead: 0.24, shehnai: 0.3, bow: 0.36, kalimba: 0.5, harmonium: 0.36, sarangi: 0.42, santoor: 0.46 };
+const LOW = { sarangi: 1, bow: 1 }; // (these sing an octave down)
+const choir = (v, o = {}) => ({ i: 'choir', v, pad: true, ...o });
+const today = (place, gold, high) => {
+  const [a, b] = FRONT[place] || FRONT.wild;
+  const wild = place === 'wild';
+  const k = wild ? 0.75 : 1;
+  return {
+    bpm: 140, swing: 0, scale: gold ? KAFI : CHARU, chords: gold ? [0, 0, 6, 6, 3, 3, 0, 0] : [0, 0, 3, 3, 6, 6, 0, 0], form: gold ? 'ACBC' : wild ? 'CABACD' : 'ABCDAD', gain: gold ? 0.92 : 1,
+    parts: [
+      // the beat
+      drum('kick', 0.74 * k, ['x.....x...x.....', 'x..x......x...x.'], { on: 'AB', pump: 0.7 }), drum('kick', 0.78 * k, 'x...x...x...x...', { on: 'D', pump: 1 }),
+      drum('snare', 0.4 * k, ['........x.......', '........x.....o.'], { on: 'AB', rev: 0.3 }), drum('clap', 0.36 * k, '........x.......', { on: 'AB', rev: 0.3 }), drum('clap', 0.42 * k, '....x.......x...', { on: 'D', rev: 0.25 }),
+      drum('hat', 0.21 * k, ['x.x.x.x.x.xxx.x.', 'x.x.x.xxx.x.xxxx'], { on: 'ABD', pan: 0.22 }), drum('open', 0.13 * k, '..x...x...x...x.', { on: 'D', pan: -0.2 }),
+      // the desert's hands
+      drum('war', 0.62, ['x...............', 'x.........x.....'], { on: 'ACD', rev: 0.4 }), drum('taiko', 0.44, ['......x...x.....', '....x.....x.x.x.'], { on: 'BD', rev: 0.35 }),
+      drum('khartal', 0.24, ['..x.x.xx..x.x.xx', '..x.x.xx..xxx.xx'], { on: 'ABD', pan: -0.35, loose: 1 }), drum('dhol', 0.4, ['X..x..X...x.X...', 'X..x..X...x.X.x.'], { on: 'D', loose: 1 }), drum('ghungroo', 0.13, '....x.......x...', { on: 'C', pan: 0.3, rev: 0.4 }),
+      arp('morchang', 0.24, '0..0..0.0..0.0..', { on: 'AB', o: -1, pan: 0.18, echo: 0.12 }),
+      // the floor
+      low('sub', 0.72 * k, ['0:0/6 6:0/3 10:0/5', '0:0/3 3:0/3 10:4/2 12:0/4'], { on: 'AB' }), low('bass', 0.5 * k, '2:0/2 6:0/2 10:0/2 14:0/2', { on: 'D' }), low('sub', 0.6 * k, '0:0/15', { on: 'CD' }),
+      // the orchestra
+      low('horn', 0.55, ['0:0/15', ''], { on: 'ACD', rev: 0.35 }), arp('strings', 0.34, '0.02.024.0420.24', { on: 'ABD', o: 0, rev: 0.25, pan: -0.22 }), arp('strings', 0.22, '0.0.4.0.2.0.4.2.', { on: 'BD', o: 1, rev: 0.3, pan: 0.32 }),
+      choir(0.3, { on: 'CD', rev: 0.4 }), pad(0.14, { on: 'ABC' }), drone(0.16, { on: 'AC', pan: -0.1 }),
+      ...(gold ? [] : [tune('brass', 0.46, MARCH, { on: 'D', o: 0, rev: 0.3 }), tune('brass', 0.28, MARCH, { on: 'D', o: 1, rev: 0.3, pan: 0.2 })]),
+      // who's in front
+      tune(a, LOUD[a], CALL, { on: 'A', o: LOW[a] ? 0 : 1, half: true, rev: 0.35, echo: 0.15 }), tune(b, LOUD[b], DUNES, { on: 'B', o: LOW[b] ? 0 : 1, half: true, rev: 0.4, pan: 0.12 }),
+      tune('voice', 0.4, CALL, { on: 'C', o: 1, half: true, rev: 0.7, echo: 0.3 }), tune(a, LOUD[a] * 1.05, HOOK, { on: 'D', o: LOW[a] ? 0 : 1, rev: 0.25, pan: -0.12 }),
+      ...(high ? [arp('santoor', 0.2, '0.2.4.7.4.2.4.7.', { on: 'ABD', o: 1, echo: 0.25, pan: 0.38 }), tune('bow', 0.24, DUNES, { on: 'D', o: 1, half: true, rev: 0.45 })] : []),
+    ],
+  };
+};
+
+// ---------- and after dark: each part of town has its own players ----------
 const SKIN = {
   // home ground: sitar, tabla, a slow heavy beat under them
   plaza: (n) => [
@@ -92,7 +139,7 @@ const SKIN = {
   ],
 };
 const walk = (place, n, high) => ({
-  bpm: 92, swing: place === 'razorpay' || place === 'ai' ? 0 : 0.1, scale: [KHAMAJ, KAFI, BASANT][n], chords: [[0, 0, 6, 0, 3, 3, 6, 0], [0, 0, 3, 3, 6, 6, 0, 0], [0, 0, 1, 1, 6, 6, 1, 0]][n], form: 'ABCAD', gain: { wild: 1.1, razorpay: 1.35, films: 1.1 }[place] || 1,
+  bpm: 86, swing: place === 'razorpay' || place === 'ai' ? 0 : 0.1, scale: [KHAMAJ, KAFI, BASANT][n], chords: [[0, 0, 6, 0, 3, 3, 6, 0], [0, 0, 3, 3, 6, 6, 0, 0], [0, 0, 1, 1, 6, 6, 1, 0]][n], form: 'ABCAD', gain: { wild: 1.1, razorpay: 1.35, films: 1.1 }[place] || 1,
   parts: [
     drone(place === 'wild' ? 0.34 : 0.2, { pan: -0.1 }), pad(n === 2 ? 0.24 : 0.17), ...SKIN[place](n),
     // after dark the neon comes on
@@ -103,13 +150,24 @@ const walk = (place, n, high) => ({
 
 // ---------- in the car: three stations ----------
 export const STATIONS = [
-  { id: 'gulabi', name: 'Gulabi FM', say: 'neon drive' },
+  { id: 'gulabi', name: 'Gulabi FM', say: 'desert drive by day, slow neon by night' },
   { id: 'dhol', name: 'Dhol & Bass', say: 'loud and proud' },
   { id: 'chai', name: 'Chai FM', say: 'slow and warm' },
   { id: null, name: 'Radio off', say: 'just the engine and the city' },
 ];
 const RADIO = {
-  gulabi: (n) => ({
+  gulabi: (n) => (n === 2 ? RADIO.neon(n) : {
+    // by day: the same desert, at a hundred and twenty-eight, with the roof down
+    bpm: 128, swing: 0, scale: n ? KAFI : CHARU, chords: n ? [0, 0, 6, 6, 3, 3, 0, 0] : [0, 0, 3, 3, 6, 6, 0, 0], form: 'ADBCDD',
+    parts: [
+      drum('kick', 0.78, 'x...x...x...x...', { not: 'C', pump: 1 }), drum('clap', 0.42, '....x.......x...', { not: 'C', rev: 0.25 }), drum('open', 0.14, '..x...x...x...x.', { on: 'BD', pan: -0.15 }), drum('hat', 0.13, 'x.xxx.xxx.xxx.xx', { not: 'C', pan: 0.2 }),
+      drum('war', 0.6, ['x...............', 'x.........x.x...'], { on: 'CD', rev: 0.4 }), drum('khartal', 0.17, '..x.x.xx..x.x.xx', { pan: -0.35, loose: 1 }), ...dhol(0.36, { on: 'D' }),
+      low('bass', 0.56, '2:0/2 6:0/2 10:0/2 14:0/2', { not: 'C' }), low('sub', 0.55, '0:0/15', { on: 'CD' }), low('horn', 0.55, ['0:0/15', ''], { on: 'CD', rev: 0.35 }),
+      arp('strings', 0.34, '0.02.024.0420.24', { o: 0, rev: 0.2, pan: -0.2 }), arp('arp', 0.18, '0.4.7.4.2.4.9.4.', { on: 'BD', o: 1, echo: 0.35, pan: 0.25 }), choir(0.3, { on: 'CD', rev: 0.4 }),
+      tune('brass', 0.34, MARCH, { on: 'D', o: 0, rev: 0.25 }), tune('sitar', 0.5, HOOK, { on: 'AD', o: 1, rev: 0.25 }), tune('sarangi', 0.4, DUNES, { on: 'B', o: 0, half: true, rev: 0.35 }), tune('voice', 0.4, CALL, { on: 'C', o: 1, half: true, rev: 0.6, echo: 0.3 }),
+    ],
+  }),
+  neon: (n) => ({
     bpm: 112, swing: 0, scale: n === 2 ? BASANT : KAFI, chords: n === 2 ? [0, 0, 1, 1, 6, 6, 0, 0] : [0, 0, 5, 5, 3, 3, 6, 6], form: 'ABADCD',
     parts: [
       drum('kick', 0.74, 'x...x...x...x...', { not: 'C', pump: 1 }), drum('snare', 0.42, '....x.......x...', { min: 0.15, rev: 0.4 }), drum('hat', 0.13, 'x.xox.xox.xox.xo', { min: 0.3, pan: 0.2 }), drum('open', 0.13, '..x...x...x...x.', { min: 0.5, pan: -0.15 }), drum('na', 0.2, '...x..x..x..x.xx', { on: 'BD', pan: -0.3 }),
@@ -184,7 +242,7 @@ const made = {};
 export function track(id) {
   if (!made[id]) {
     const [k, a, b, c] = id.split(':');
-    made[id] = k === 'walk' ? walk(a, +b, c === 'h') : k === 'radio' ? RADIO[a](+b) : OTHER[k](+a || 0);
+    made[id] = k === 'walk' ? (+b < 2 ? today(a, +b === 1, c === 'h') : walk(a, +b, c === 'h')) : k === 'radio' ? RADIO[a](+b) : OTHER[k](+a || 0);
   }
   return made[id];
 }

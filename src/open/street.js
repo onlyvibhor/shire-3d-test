@@ -18,11 +18,11 @@ const torus = (B, m, R, t, x, y, z, F, seg = 28, flat = true) => {
 function totem(s, r, i) {
   const B = s.B;
   const c = worldFor('ai').lights;
-  B.box(metal('#2d2a4a'), 1.3, 0.3, 0.8, 0, 0, 0, s.F);
-  B.box(metal('#201d36'), 1, 4.4, 0.34, 0, 0.3, 0, s.F);
+  B.box(metal('#2f3543'), 1.3, 0.3, 0.8, 0, 0, 0, s.F);
+  B.box(metal('#232833'), 1, 4.4, 0.34, 0, 0.3, 0, s.F);
   for (const e of [-1, 1]) {
-    B.box(neon(c[i % 5]), 0.05, 4.4, 0.05, e * 0.52, 0.3, 0.17, s.F);
-    B.box(neon(c[(i + 1) % 5]), 0.05, 4.4, 0.05, e * 0.52, 0.3, -0.17, s.F);
+    B.box(metal('#c9a26a'), 0.05, 4.4, 0.05, e * 0.52, 0.3, 0.17, s.F);
+    B.box(metal('#c9a26a'), 0.05, 4.4, 0.05, e * 0.52, 0.3, -0.17, s.F);
     for (let k = 0; k < 9; k++) B.box(neon(c[(i + (k > 5 ? 1 : 0)) % 5]), 0.25 + ((k * 7 + i * 3) % 5) * 0.11, 0.16, 0.02, 0, 0.9 + k * 0.4, e * 0.18, s.F);
   }
   s.post(0.55, 0, 0, 4.7, 0);
@@ -32,18 +32,18 @@ function noodles(s, r, i) {
   s.breakable('stall', 7, 2, () => {
     const B = s.B;
     const c = worldFor('social').lights;
-    s.box(metal('#2d2a4a'), 3.2, 1.02, 0.7, 0, 0, 0.3);
+    s.box(metal('#2f3543'), 3.2, 1.02, 0.7, 0, 0, 0.3);
     B.box(metal('#c07a48'), 3.4, 0.07, 0.95, 0, 1.02, 0.34, s.F);
     B.box(neon(c[i % 5]), 3.2, 0.05, 0.03, 0, 0.8, 0.67, s.F);
-    for (const x of [-1.6, 1.6]) for (const z of [-1, 0.9]) B.box(metal('#5a5480'), 0.09, 2.8, 0.09, x, 0, z, s.F);
-    B.box(metal('#2d2a4a'), 3.7, 0.14, 2.6, 0, 2.8, 0, s.F);
-    for (const e of [-1, 1]) B.box(neon(c[(i + 1) % 5]), 3.72, 0.06, 0.05, 0, 2.84, e * 1.31, s.F);
+    for (const x of [-1.6, 1.6]) for (const z of [-1, 0.9]) B.box(metal('#7a7f8c'), 0.09, 2.8, 0.09, x, 0, z, s.F);
+    B.box(metal('#2f3543'), 3.7, 0.14, 2.6, 0, 2.8, 0, s.F);
+    for (const e of [-1, 1]) B.box(metal('#c9a26a'), 3.72, 0.06, 0.05, 0, 2.84, e * 1.31, s.F);
     for (let k = 0; k < 4; k++) {
       B.ball(neon(k % 2 ? '#ff5a3c' : '#ffb23c'), 0.2, -1.2 + k * 0.8, 2.42, 1.05, s.F, false, 1.2);
       B.cyl(metal('#7f86a8'), 0.12, 0.18, 0.14, -1.1 + k * 0.7, 1.09, 0.3, s.F, 10);
     }
-    for (let k = 0; k < 3; k++) B.cyl(metal('#5a5480'), 0.2, 0.2, 0.62, -1 + k, 0, 1.35, s.F, 8), B.cyl(neon(c[(i + k) % 5]), 0.22, 0.22, 0.04, -1 + k, 0.62, 1.35, s.F, 8);
-    B.box(metal('#201d36'), 3.2, 1.6, 0.3, 0, 1.1, -1, s.F);
+    for (let k = 0; k < 3; k++) B.cyl(metal('#7a7f8c'), 0.2, 0.2, 0.62, -1 + k, 0, 1.35, s.F, 8), B.cyl(matt('#b5502e'), 0.22, 0.22, 0.04, -1 + k, 0.62, 1.35, s.F, 8);
+    B.box(metal('#232833'), 3.2, 1.6, 0.3, 0, 1.1, -1, s.F);
     for (let k = 0; k < 8; k++) B.box(neon(c[k % 5]), 0.2, 0.18 + ((k * 3 + i) % 4) * 0.1, 0.02, -1.25 + k * 0.36, 1.8, -0.84, s.F);
     s.block(3.3, 2, 0, 0, 1.2, 0);
     s.npc(0, 0, -0.45, 0, i % 2 ? 'talk' : 'wave', { role: 'Noodle counter', lines: ['Hot, sour, and faster than your render.', 'Sit. The rain’s only light tonight.', 'Everyone from the towers eats here. Everyone.'] });
@@ -52,12 +52,11 @@ function noodles(s, r, i) {
 }
 // an arch of light across a road: `half` clear each way
 export function lightArch(B, F, half, i, key) {
-  const c = worldFor(key).lights;
   const H = 8;
   for (const e of [-1, 1]) {
-    B.box(metal('#2d2a4a'), 0.5, H, 0.7, e * (half + 0.35), 0, 0, F);
-    B.box(metal('#5a5480'), 0.8, 0.5, 1.1, e * (half + 0.35), 0, 0, F);
-    for (const z of [-0.37, 0.37]) B.box(neon(c[i % 5]), 0.07, H - 0.4, 0.05, e * (half + 0.08), 0.5, z, F);
+    B.box(stone('#c9a99c'), 0.5, H, 0.7, e * (half + 0.35), 0, 0, F);
+    B.box(metal('#7a7f8c'), 0.8, 0.5, 1.1, e * (half + 0.35), 0, 0, F);
+    for (const z of [-0.37, 0.37]) B.box(metal('#d8a54a'), 0.07, H - 0.4, 0.05, e * (half + 0.08), 0.5, z, F);
   }
   // cusped, as every arch in the city is
   let p = null;
@@ -67,21 +66,21 @@ export function lightArch(B, F, half, i, key) {
     const m = 1 - 0.05 * (1 - Math.abs(Math.sin(a * 4.5)));
     const q = [Math.cos(a) * (half + 0.3) * m, H - 2.6 + Math.sin(a) * 3.6 * m];
     if (p) {
-      for (const z of [-0.37, 0.37]) B.bar(neon(c[i % 5]), [...p, z], [...q, z], 0.05, F, 5);
-      if (k % 5 === 0) B.bar(metal('#5a5480'), [...q, -0.4], [...q, 0.4], 0.07, F, 5);
+      for (const z of [-0.37, 0.37]) B.bar(z > 0 ? neon('#ffd08a') : metal('#d8a54a'), [...p, z], [...q, z], 0.05, F, 5);
+      if (k % 5 === 0) B.bar(metal('#7a7f8c'), [...q, -0.4], [...q, 0.4], 0.07, F, 5);
     }
     p = q;
   }
-  B.box(metal('#2d2a4a'), half * 2 + 1.6, 0.4, 0.8, 0, H + 0.9, 0, F);
-  for (const z of [-0.42, 0.42]) B.box(neon(c[(i + 1) % 5]), half * 2 + 1.4, 0.06, 0.04, 0, H + 1.05, z, F);
+  B.box(stone('#c9a99c'), half * 2 + 1.6, 0.4, 0.8, 0, H + 0.9, 0, F);
+  for (const z of [-0.42, 0.42]) B.box(metal('#d8a54a'), half * 2 + 1.4, 0.06, 0.04, 0, H + 1.05, z, F);
 }
 // a ring of light over a pool of it
 function holoPit(s, r, i) {
   const B = s.B;
   const c = worldFor('ai').lights;
-  B.cyl(metal('#201d36'), 3, 2.8, 0.45, 0, 0, 0, s.F, 6);
-  B.cyl(neon(c[(i + 1) % 5]), 2.2, 2.2, 0.03, 0, 0.45, 0, s.F, 6);
-  B.cyl(metal('#3a3560'), 1.9, 1.9, 0.06, 0, 0.46, 0, s.F, 6);
+  B.cyl(metal('#232833'), 3, 2.8, 0.45, 0, 0, 0, s.F, 6);
+  B.cyl(metal('#3f7f8c'), 2.2, 2.2, 0.03, 0, 0.45, 0, s.F, 6);
+  B.cyl(metal('#3a4252'), 1.9, 1.9, 0.06, 0, 0.46, 0, s.F, 6);
   s.post(2.7, 0, 0, 0.5, 0);
   lineDome(B, s.F, 1.7, 0.4, c[i % 5], c[(i + 1) % 5], 0.7);
 }

@@ -121,7 +121,7 @@ export function createCore(scene, game) {
     const W = D && worldFor(D);
     C.B.put(stone(pavingOf(D)), g, frameAt(x, y, z));
     C.B.cyl(stone(W ? W.deep : '#c67865'), r + 0.06, r + 0.06, 0.9, x, y - 0.9, z, null, 48, true);
-    C.B.put(neon(W ? W.lights[1] : '#22e0ee'), new THREE.RingGeometry(r - 0.5, r - 0.36, 48).rotateX(-Math.PI / 2), frameAt(x, y + 0.03, z), false);
+    C.B.put(metal(W ? W.metal : '#c9a26a'), new THREE.RingGeometry(r - 0.5, r - 0.36, 48).rotateX(-Math.PI / 2), frameAt(x, y + 0.03, z), false);
     const s = new Site(C, x, z, yaw, y);
     s.r = r;
     C.drive(x, z, y, r, n);
