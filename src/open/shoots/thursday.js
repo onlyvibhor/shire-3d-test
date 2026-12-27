@@ -320,7 +320,7 @@ export const thursday = {
     });
     await m.fade(() => {
       m.sky(2, 2, 0);
-      m.pan({ pos: at(-13, 3.4, 18), look: at(0, 8, -4), fov: 58 }, { pos: at(9, 10, 24), look: at(0, 8.4, -4), fov: 58 }, 8);
+      m.pan({ pos: at(-13, 3.4, 18), look: at(0, 11.4, -4), fov: 60 }, { pos: at(9, 9, 24), look: at(0, 11.2, -4), fov: 60 }, 8);
     });
     for (let i = 0; i < 4; i++) C.fireworks(...at(-14 + i * 9, 18, -18));
     m.sfx('roar');
