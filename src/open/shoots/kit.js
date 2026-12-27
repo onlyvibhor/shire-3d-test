@@ -224,6 +224,7 @@ export function createKit(env) {
       hud(o) {
         hud.classList.toggle('is-on', !!o);
         if (!o) return void (R.hud = null);
+        name.className = ''; // (its title gets out of the way of anything you have to read, and stays out)
         const s = R.hud || {};
         const [a, b] = hud.querySelector('.ch__a').children;
         const clock = o.time === undefined ? o.big ?? '' : `${Math.floor(Math.max(0, o.time) / 60)}:${String(Math.floor(Math.max(0, o.time) % 60)).padStart(2, '0')}`;

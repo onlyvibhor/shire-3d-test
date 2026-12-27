@@ -125,5 +125,5 @@ body.is-shoot:has(.cgal) #ctalk { bottom: 13vh; }
 .cups { position: absolute; left: 50%; bottom: 4vh; transform: translateX(-50%); pointer-events: auto; border: 0; padding: 10px 20px; background: #1e0e26; color: #fff; font: 700 18px "Bricolage Grotesque", sans-serif; cursor: pointer; } .cups kbd { margin-right: 10px; padding: 2px 8px; background: #fff; color: #1d102a; font: 700 13px "Inter Tight", sans-serif; } .cups u { position: absolute; left: 0; right: 0; bottom: 0; height: 4px; background: #ffb46a; transform-origin: left; } .cups.is-now { background: #ff5f74; } .cups.is-on { background: #ffb46a; color: #1d102a; }
 body.is-shoot:has(.cpot) #cdo { bottom: 4vh; }
 /* the title gets out of the way of anything you have to read */
-body:has(#chud.is-on) #cname { visibility: hidden; animation: none; } #chud b { white-space: nowrap; } #chud .ch__m span { white-space: nowrap; }
+#chud b { white-space: nowrap; } #chud .ch__m span { white-space: nowrap; }
 @media (max-height: 520px) { body.is-shoot:has(.cpot) #cdo { bottom: 40vh; left: 86vw; white-space: nowrap; } }
