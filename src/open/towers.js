@@ -249,6 +249,12 @@ export function buildSpinners(C) {
 }
 
 // ---------- the tallest: each stands clear of its neighbours, on ground nobody was using ----------
+const offLine = (x, z, a, b) => {
+  const dx = b.x - a.x;
+  const dz = b.z - a.z;
+  const t = Math.min(1, Math.max(0, ((x - a.x) * dx + (z - a.z) * dz) / (dx * dx + dz * dz)));
+  return Math.hypot(x - a.x - dx * t, z - a.z - dz * t);
+};
 export function spires(C) {
   const { B } = C;
   const out = [];
@@ -267,6 +273,7 @@ export function spires(C) {
       const yaw = Math.atan2(cx - x, cz - z);
       if (roadGap(x, z, 40) < Math.max(w, d) * 0.72 + 3) continue;
       if (!C.clear(x, z, w + 7, d + 7, yaw, 5)) continue;
+      if (C.zipline && offLine(x, z, ...C.zipline) < Math.hypot(w, d) / 2 + 6) continue;
       const y = ground(x, z);
       let flat = true;
       for (let q = 0; q < 8; q++) if (Math.abs(ground(x + Math.cos(q * 0.785) * w * 0.6, z + Math.sin(q * 0.785) * w * 0.6) - y) > 1.6) flat = false;

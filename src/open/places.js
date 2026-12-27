@@ -393,6 +393,7 @@ export function buildPlaces(C) {
     B.bar(neon('#22e0ee'), [A.x, A.y + 0.12, A.z], [D.x, D.y + 0.12, D.z], 0.025, null, 4);
     B.bar(metal('#4b3a55'), [12.6, 0, -2.4], [12.6, 2.7, -2.4], 0.12, dk.F);
     const len = A.distanceTo(D);
+    C.zipline = [A, D]; // (nothing tall may stand in its way)
     dk.act(11.2, 0, -2.4, { kind: 'call', verb: 'Ride', label: 'the zip line', r: 2, fn: () => C.play({ dur: len / 21, pose: 'zip', path: (u, o) => {
       const e = u * u * (1.6 - 0.6 * u);
       o.lerpVectors(A, D, Math.min(1, e));

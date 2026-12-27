@@ -139,7 +139,7 @@ export function hillFort(C) {
     const s = new Site(C, cx + Math.cos(a) * 27.4, cz + Math.sin(a) * 27.4, Math.atan2(-Math.cos(a), -Math.sin(a)), y);
     for (let i = 0; i < 3; i++) s.box(stone(i % 2 ? W.floor : W.pale), 7 - i * 1.1, 0.24, 4.6 - i * 1, 0, i * 0.24, 0);
     B.box(neon('#3fc8c0'), 4, 0.03, 1.8, 0, 0.72, 0, s.F);
-    const b = at(8.2);
+    const b = at(4.9); // (clear of the stairs)
     const g = new Site(C, cx + Math.cos(b) * 27.4, cz + Math.sin(b) * 27.4, Math.atan2(Math.cos(b), Math.sin(b)), y);
     B.box(matt('#6b4428'), 1.1, 0.5, 2.2, 0, 0.45, 0, g.F);
     for (const e of [-1, 1]) for (const zz of [-0.6, 0.7]) {
