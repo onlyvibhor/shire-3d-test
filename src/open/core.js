@@ -1,11 +1,12 @@
 // What every builder of the open city shares: finding room for things, hooks into the game, the pool of
 // pictures for each district.
 import * as THREE from 'three';
-import { H, G, NODES, NODE_R, ROADS, DISTRICTS, ground, roadGap, riverDist, coastZ, nearRoad, smooth } from './plan.js';
+import { H, G, NODES, NODE_R, ROADS, DISTRICTS, ground, roadGap, riverDist, coastZ, nearRoad, districtAt, smooth } from './plan.js';
 import { addFloor, addPost } from './phys.js';
 import { Builder, stone, neon, frameAt, metal, matt } from './build.js';
 import { sweep } from './land.js';
 import { Site } from './site.js';
+import { pavingOf, worldFor } from './worlds.js';
 
 const POOL = {
   razorpay: ['ring', 'magic-checkout', 'ace', 'passport', 'whatsapp', 'money', 'conv', 'intl', 't20', 'btb', 'trial', 'upi', 'upi-autopay', 'digital-billing', 'agent-studio', 'launch-film-1', 'launch-film-2', 'launch-film-3', 'launch-post-1', 'launch-post-2', 'launch-post-3', 'launch-post-4'],
@@ -35,6 +36,10 @@ export function createCore(scene, game) {
   const C = {
     scene, B: new Builder(), roads: ROADS, ground, pool: Object.fromEntries(Object.entries(POOL).map(([k, v]) => [k, [...v]])), names: NAMES,
     claims: [], acts: [], npcs: [], trees: [], parked: [], parkedBikes: [], parkedDune: [], ramps: [], hooks: [], ...game,
+  };
+  C.B.hueAt = (x, z) => {
+    const D = districtAt(x, z);
+    return D ? worldFor(D.key).hue : null;
   };
   C.each = (fn) => C.hooks.push(fn);
   C.act = (a) => (C.acts.push(a), a);
@@ -112,9 +117,11 @@ export function createCore(scene, game) {
     C.claims.push({ x, z, r });
     addFloor(x, z, r * 2, r * 2, 0, (a, b) => (a * a + b * b < r * r ? y : null));
     const g = new THREE.CircleGeometry(r, 48).rotateX(-Math.PI / 2);
-    C.B.put(stone('#f0c3ad'), g, frameAt(x, y, z));
-    C.B.cyl(stone('#c67865'), r + 0.06, r + 0.06, 0.9, x, y - 0.9, z, null, 48, true);
-    C.B.put(neon('#22e0ee'), new THREE.RingGeometry(r - 0.5, r - 0.36, 48).rotateX(-Math.PI / 2), frameAt(x, y + 0.03, z), false);
+    const D = districtAt(x, z)?.key;
+    const W = D && worldFor(D);
+    C.B.put(stone(pavingOf(D)), g, frameAt(x, y, z));
+    C.B.cyl(stone(W ? W.deep : '#c67865'), r + 0.06, r + 0.06, 0.9, x, y - 0.9, z, null, 48, true);
+    C.B.put(neon(W ? W.lights[1] : '#22e0ee'), new THREE.RingGeometry(r - 0.5, r - 0.36, 48).rotateX(-Math.PI / 2), frameAt(x, y + 0.03, z), false);
     const s = new Site(C, x, z, yaw, y);
     s.r = r;
     C.drive(x, z, y, r, n);

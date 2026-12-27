@@ -3,12 +3,13 @@
 // street things only near you.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { tileUV, artGeo, artKitMat, art, artReady } from '../cityart.js';
+import { tileUV, artGeo, artKitMat, art, artReady, hasArt } from '../cityart.js';
 import { nightGlow, canvasTexture } from '../materials.js';
 
 const CELL = 88;
 const keep = (m) => ((m.userData.looked = true), m);
 const Y = new THREE.Vector3(0, 1, 0);
+const CARVED = /^(bay|balcony|pavilion|cupola|chhatri)/;
 
 // ---------- materials ----------
 // a colour laid over one of the shared materials, so a hundred colours stay one draw
@@ -35,6 +36,9 @@ export function makeMats() {
   M.shops = (artReady() && art('bazaar', { vertexColors: true })) || M.matt;
   M.road = (artReady() && art('road', { vertexColors: true, envMapIntensity: 0.6 })) || M.matt;
   M.tower = (artReady() && art('glass', { vertexColors: true, envMapIntensity: 1.7 })) || M.metal;
+  // the four worlds (worlds.js)
+  for (const [n, k, plain] of [['amer', 1, M.wall], ['nahar', 0.8, M.wall], ['cyber', 1.5, M.wall], ['solar', 1, M.wall], ['cytower', 1.8, M.tower], ['soltower', 1.1, M.tower], ['cyshop', 1.3, M.shops], ['rampart', 0.6, M.stone], ['sheesh', 1.8, M.matt], ['fresco', 0.7, M.matt], ['slats', 0.7, M.matt]])
+    M[n] = (hasArt(n) && art(n, { vertexColors: true, envMapIntensity: k })) || plain;
   return M;
 }
 // shorthands: matt('#fff'), stone('#e59'), …
@@ -151,7 +155,9 @@ export class Builder {
     if (!kitOf(name)) return;
     const c = this.cell(matrix.elements[12], matrix.elements[14]);
     if (!c.kits.has(name)) c.kits.set(name, []);
-    c.kits.get(name).push(matrix.clone());
+    const m = matrix.clone();
+    if (CARVED.test(name)) m.hue = this.hue || this.hueAt?.(m.elements[12], m.elements[14]); // (carved from that district's stone)
+    c.kits.get(name).push(m);
   }
   kit(name, x, y, z, yaw = 0, k = 1, ky = k) {
     this.model(name, mm.compose(v.set(x, y, z), q.setFromAxisAngle(Y, yaw), S.set(k, ky, k)));
@@ -278,6 +284,7 @@ export class Builder {
         const K = kitOf(name);
         const im = new THREE.InstancedMesh(K.geo, K.mat, ms.length);
         ms.forEach((m, i) => im.setMatrixAt(i, m));
+        if (CARVED.test(name)) ms.forEach((m, i) => im.setColorAt(i, m.hue || WHITE));
         if (/^(bay|balcony|chhatri|cupola|planter)/.test(name)) {
           if (!K.geo.boundingBox) K.geo.computeBoundingBox();
           for (const m of ms) this.solid(m.elements[12], m.elements[14], K.geo.boundingBox, m.clone().invert());

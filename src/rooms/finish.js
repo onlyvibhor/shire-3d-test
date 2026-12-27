@@ -2,7 +2,7 @@
 // art (src/cityart.js), carved dados, cornices, ceilings and calmer light. The rooms themselves are
 // built in their own files; walls are marked by the kit. Without the art, the plain rooms stay.
 import * as THREE from 'three';
-import { art, artReady, tileUV } from '../cityart.js';
+import { art, artReady, hasArt, tileUV } from '../cityart.js';
 import { mesh, solid, glow } from '../materials.js';
 
 // light for the pink look, whose brighter tone mapping burned pale floors out (see INDOOR in main.js)
@@ -20,12 +20,29 @@ const STYLE = {
   awards: { wall: ['buti', { color: '#5a3c58', emissiveIntensity: 0.55 }], part: ['buti', { color: '#6b4666', emissiveIntensity: 0.55 }], dado: [1.35, '#c9a6a8'], cornice: [6.55, 0.95], beams: ['#3a2a38', 3.4, 0.34, 0.42, true], floor: '#8b7770' },
 };
 
+// the open city's own (it alone loads these tiles): the lab wired like a tower, a frescoed home, films behind
+// timber and moss, and the awards in a hall of mirrors
+const CITY = {
+  ai: { ...STYLE.ai, wall: ['cyber', { color: '#c9d4ff', emissiveIntensity: 0.9 }], part: ['cyber', { color: '#e2d4ff', emissiveIntensity: 0.9 }] },
+  fun: { ...STYLE.fun, wall: ['slats', { color: '#ffffff', emissiveIntensity: 0.8 }], part: ['slats', { color: '#ffe9d8', emissiveIntensity: 0.8 }] },
+  home: { ...STYLE.home, wall: ['fresco', { color: '#fff6ea' }], part: ['fresco', { color: '#ffe2d8' }], dado: null, cornice: null, tall: true },
+  awards: { ...STYLE.awards, wall: ['sheesh', { color: '#c9b4ac', emissiveIntensity: 1.2 }], part: ['sheesh', { color: '#d8beb0', emissiveIntensity: 1.2 }] },
+};
+
 // lay a tile on a wall's geometry, in metres
-function lay(o, mat, slot = null) {
-  if (mat.userData.tile) {
+function lay(o, mat, slot = null, tall = 0) {
+  const size = mat.userData.tile || (mat.userData.size && { w: mat.userData.size[0], h: mat.userData.size[1] });
+  if (size) {
     const g = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone();
     if (o.geometry.index === null) for (const gr of o.geometry.groups) if (!g.groups.length) g.addGroup(gr.start, gr.count, gr.materialIndex);
-    tileUV(g, { type: 'any', parameters: {} }, { w: mat.userData.tile.w, h: mat.userData.tile.h });
+    tileUV(g, { type: 'any', parameters: {} }, { w: size.w, h: size.h });
+    // (a painted wall is one picture from the floor to the ceiling)
+    const w = o.userData.wall;
+    if (tall && w) {
+      const uv = g.attributes.uv;
+      const p = g.attributes.position;
+      for (let i = 0; i < p.count; i++) uv.setY(i, Math.min(0.999, Math.max(0.001, (p.getY(i) + (w.mid || 0)) / tall)));
+    }
     o.geometry = g;
   }
   if (slot === null) o.material = mat;
@@ -33,7 +50,7 @@ function lay(o, mat, slot = null) {
 }
 
 export function finishRoom(room) {
-  const S = STYLE[room.id];
+  const S = hasArt('sheesh') && hasArt('fresco') && hasArt('slats') && hasArt('cyber') ? CITY[room.id] : STYLE[room.id];
   if (!S || !artReady()) return;
   const g = room.group;
   const mk = ([tile, props]) => {
@@ -75,7 +92,7 @@ export function finishRoom(room) {
       lay(o, part, 0);
       continue;
     }
-    lay(o, w.shell ? wall : part);
+    lay(o, w.shell ? wall : part, null, S.tall ? room.h : 0);
     // dados along the foot of every wall that reaches the floor
     if (dado && w.y0 < 0.1 && w.len > 0.6 && w.top > S.dado[0]) {
       const [h] = S.dado;

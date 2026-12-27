@@ -16,6 +16,9 @@ import '../mobile.css';
 import { OWNER, PILLARS, PROJECTS, AWARDS, CONTACT, FAVOURITES, TOOLS, AWARD_LIST, CAREERS, NPC_TALK } from '../data.js';
 import { CHAPTERS } from '../chapters.js';
 import { PLACES as BASE } from '../mini/layout.js';
+import { hillFort, mirrorPalace } from './forts.js';
+import { spires, buildSpinners } from './towers.js';
+import { worldFor } from './worlds.js';
 import { loadCityArt, loadCityEnv } from '../cityart.js';
 import { loadPeople } from '../people.js';
 import { loadRides } from '../ridemodels.js';
@@ -83,7 +86,7 @@ sun.shadow.normalBias = 0.09;
 scene.add(hemi, sun, sun.target);
 
 await step('Laying the roads', 0.06);
-await Promise.all([loadFonts(), loadCityArt(renderer), loadPeople(), loadRides(renderer)]);
+await Promise.all([loadFonts(), loadCityArt(renderer, true), loadPeople(), loadRides(renderer)]);
 const env = await loadCityEnv(renderer);
 await step('Raising the city', 0.3);
 makeMats();
@@ -126,8 +129,12 @@ C.carparks();
 await step('Building the streets', 0.42);
 const gates = buildGates(C);
 const streets = fillStreets(C);
+hillFort(C);
+mirrorPalace(C, [-241, -182]);
+C.spires = spires(C);
 placePictures();
 const dressed = { ...dressCity(C), gates };
+buildSpinners(C);
 buildRoads(C);
 buildSigns(C);
 plantLand(C);
@@ -159,6 +166,8 @@ function placePictures() {
     n++;
     bd.hang({ x: q.x, y: q.y, z: q.z, yaw: q.yaw, w: q.w, h: q.h, ground: q.y0 }, n % 6 === 0 ? null : take(q.key, false), { color: cols[n % 5] });
   }
+  // the great screens on the towers: always a picture
+  for (const q of C.screens || []) bd.hang({ x: q.x, y: q.y, z: q.z, yaw: q.yaw, w: q.w, h: q.h, ground: q.y0 }, take(q.key, false), { color: worldFor(q.key).lights[n++ % 5] });
   // along every road, facing whoever is coming
   let k = 0;
   const spots = [];

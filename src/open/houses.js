@@ -7,28 +7,25 @@ import { roofNode, solidStuff, buildRoofs, onceJoined } from './roofs.js';
 import { roseBlock, rosePart } from '../rose.js';
 import { matt, metal, stone, neon, glass, wallTile, tint, M, frameAt, text, sign } from './build.js';
 import { skywalks } from './skywalk.js';
+import { skin, worldFor, lineRoom } from './worlds.js';
+import { cyberStack } from './towers.js';
 import { roofWall, wallRun, cornerPier, gatePier, wallColours, duct, tank, dish, mast, COPPER, VERDI } from './roofkit.js';
 
 export const NEON = ['#ff4f9e', '#22e0ee', '#ffb02e', '#a56bff', '#4dffb0'];
-// each district's own shade of the same stone and brick
-const SKIN = {
-  razorpay: ['#dfe3ff', '#ffdfe6', '#c9d6ff'], awards: ['#ffe9b8', '#ffd9a0', '#fff0d0'], social: ['#ffc6bd', '#ffb3c4', '#ffd8c2'],
-  grofers: ['#ffd2a0', '#ffc08a', '#ffe0b8'], mentorship: ['#e4f0c0', '#ffe2c4', '#d4e6b8'], art: ['#ffd0e0', '#ffe4b8', '#d2ecdf'],
-  ai: ['#dccfff', '#c8dcff', '#f0cfff'], plaza: ['#ffffff', '#ffe9dc', '#ffd9cf'], films: ['#c4ece0', '#ffe0cc', '#b8dce0'],
-};
-export const skin = (key) => {
-  const c = SKIN[key] || SKIN.plaza;
-  return { roses: c.map((k) => tint(M.wall, k, 1.32)), shops: tint(M.shops, c[0], 1.3), verdi: tint(M.verdi, c[2], 1.3) };
-};
-
+export { skin };
 const p = new THREE.Vector3();
 // ---------- the wiring: what turns a Jaipur house into a cyberpunk one ----------
 // w wide, d deep, h tall at the front face (+z); `names` go up in lights
 // `tiers`: the house's storeys, each set back from the one below, so everything is fixed to a wall that's there;
 // `stuff`: what already stands on its roof
-export function wire(B, F, w, d, h, r, names, { roof = true, dense = 1, tiers = [{ x: 0, z: 0, w, d, y: h }], stuff = [], turrets = [[]] } = {}) {
-  const c = NEON[Math.floor(r() * NEON.length)];
-  const c2 = NEON[Math.floor(r() * NEON.length)];
+export function wire(B, F, w, d, h, r, names, { roof = true, dense = 1, tiers = [{ x: 0, z: 0, w, d, y: h }], stuff = [], turrets = [[]], key = null } = {}) {
+  // (each world wires its houses its own way: cyberpunk in tubes of light, the others in gilt, paint and leaves)
+  const Wd = key && worldFor(key);
+  const lights = Wd?.lights || NEON;
+  const c = lights[Math.floor(r() * NEON.length)];
+  const c2 = lights[Math.floor(r() * NEON.length)];
+  const solar = Wd?.name === 'solar';
+  const line = (q) => (!Wd || !Wd.quiet ? neon(q) : metal(Wd.metal));
   const at = (y) => tiers.find((t) => y < t.y - 0.05) || tiers.at(-1);
   const low = tiers[0].y; // the top of the wall that rises straight from the street
   const f = d / 2;
@@ -36,12 +33,15 @@ export function wire(B, F, w, d, h, r, names, { roof = true, dense = 1, tiers = 
   for (const s of [-1, 1]) if (r() < 0.8 * dense) {
     const tall = Math.min(low - 5.6, h * (0.45 + r() * 0.5));
     const out = turrets[0]?.includes(s) ? 0.45 : 0;
-    B.box(neon(s > 0 ? c : c2), 0.1, tall, 0.1, s * (w / 2 + out + 0.06), 5.4, f + out + 0.06, F);
+    if (solar) for (let y = 5.8; y < 5.4 + tall; y += 1.15) rosePart(B, y % 2 < 1 ? 'bougain' : 'planter', s * (w / 2 + out - 0.4), y, f + out + 0.05, 0, 0.9, F);
+    else B.box(line(s > 0 ? c : c2), 0.1, tall, 0.1, s * (w / 2 + out + 0.06), 5.4, f + out + 0.06, F);
   }
   if (r() < 0.75) B.box(neon(c), w * 0.92, 0.09, 0.09, 0, 5.35, f + 0.95, F);
   for (let y = 9; y < h - 1; y += 7 + r() * 6) if (r() < 0.5) {
     const t = at(y);
-    B.box(neon(c2), t.w * (0.3 + r() * 0.6), 0.07, 0.07, 0, y, t.z + t.d / 2 + 0.05, F);
+    const long = t.w * (0.3 + r() * 0.6);
+    B.box(line(c2), long, 0.07, 0.07, 0, y, t.z + t.d / 2 + 0.05, F);
+    if (solar) for (let q = -long / 2; q < long / 2; q += 0.95) rosePart(B, (q * 7) % 2 > 0.6 ? 'bougain' : 'planter', q, y + 0.06, t.z + t.d / 2 + 0.05, 0, 0.8, F);
   }
   // a name down the corner, another over the door
   if (names?.length && h > 9) {
@@ -52,7 +52,7 @@ export function wire(B, F, w, d, h, r, names, { roof = true, dense = 1, tiers = 
     const len = sw * t.aspect;
     const y = Math.min(top - len / 2 - 0.5, 5.8 + len / 2 + r() * 3);
     const z = f + 1.3;
-    B.box(matt('#1d1430'), 0.16, len + 0.5, sw + 0.35, s * (w / 2 - 0.15), y - len / 2 - 0.25, z, F);
+    B.box(matt(solar ? '#2f5a3c' : Wd?.quiet ? '#5a2a22' : '#1d1430'), 0.16, len + 0.5, sw + 0.35, s * (w / 2 - 0.15), y - len / 2 - 0.25, z, F);
     for (const e of [-1, 1]) sign(B, t, sw, s * (w / 2 - 0.15) + e * 0.1, y, z, F, { up: true, yaw: (e * Math.PI) / 2 });
     B.box(neon(c), 0.2, 0.06, sw + 0.4, s * (w / 2 - 0.15), y + len / 2 + 0.25, z, F);
     for (const k of len > 1.4 ? [-0.32, 0.32] : [0]) B.bar(metal('#4b3a55'), [s * (w / 2 - 0.15), y + len * k, f - 0.05], [s * (w / 2 - 0.15), y + len * k, z - sw / 2], 0.055, F);
@@ -141,6 +141,12 @@ export function wire(B, F, w, d, h, r, names, { roof = true, dense = 1, tiers = 
     const R = Math.min(T.w, T.d) * 0.42;
     r();
     const y = H + 4.2 + r() * 1.6;
+    if (solar) {
+      // a turbine, and petals that follow the sun
+      const u = spot(0.7, [[-0.4, 0.1], [0.4, -0.1], [0.1, -0.4], [-0.1, 0.38], [0.42, 0.42]]);
+      if (u) (B.spinners ||= []).push({ m: F.clone().multiply(frameAt(u[0], H, u[1])), k: 1.15 }), solid(0.16, ...u, 0, 4);
+      return c;
+    }
     const g = new THREE.TorusGeometry(R, 0.085, 8, 56);
     g.rotateX(Math.PI / 2);
     g.translate(0, y, T.z);
@@ -159,17 +165,35 @@ const KIT = {
   wall: (B, F, o) => roofWall(B, F, o),
   pipe: (B, F, pts, r, green, back) => duct(B, F, pts, r, { mat: metal(green ? VERDI : COPPER), back, band: green ? '#22e0ee' : '#ffb45e' }),
 };
-const kitFor = (key) => ({ ...KIT, wall: (B, F, o) => roofWall(B, F, { ...o, tone: TONE[key] }) });
-const TONE = { razorpay: '#e2b4b6', awards: '#eab58c', social: '#e8a08f', grofers: '#e9a878', mentorship: '#e0b698', art: '#e7a3a4', ai: '#d3a3bd', plaza: '#e8a692', films: '#dba995' };
+const kitFor = (key) => ({ ...KIT, wall: (B, F, o) => roofWall(B, F, { ...o, tone: worldFor(key) }) });
+const lightsOf = (key) => worldFor(key).lights;
 
 // ---------- towers: a haveli at the foot, glass and stone fins above, chhatris at the top ----------
-export function tower(Ctx, x, z, yaw, w, d, H, r, key, names, { block = true, y = ground(x, z) } = {}) {
+export function tower(Ctx, x, z, yaw, w, d, H, r, key, names, { block = true, y = ground(x, z), flat = false } = {}) {
   const { B } = Ctx;
   const F = frameAt(x, y, z, yaw);
-  const c = NEON[Math.floor(r() * 5)];
-  const c2 = NEON[Math.floor(r() * 5)];
+  const lights = lightsOf(key);
+  const c = lights[Math.floor(r() * 5)];
+  const c2 = lights[Math.floor(r() * 5)];
+  const W = worldFor(key);
   const base = 11.5;
   roseBlock(B, F, w, d, base, r, { near: 2, board: false, skin: skin(key), signs: false, kit: kitFor(key) });
+  if (W.name === 'cyber') {
+    // (the same throws of the dice as the glass kind below, so the streets round it stay as they were)
+    const parts = H > 45 ? 3 : 2;
+    let q = w * 0.86;
+    r();
+    for (let k = 0; k < parts; k++, q *= 0.76) for (let i = Math.max(2, Math.round(q / 4)) + 4; i > 0; i--) r();
+    r();
+    if (names?.length) r();
+    const tall = flat ? H : H * 1.75;
+    const screens = [];
+    const top = cyberStack(B, F, w * 0.96, d * 0.96, base + 0.4, tall, rng(Math.round(x * 13 + z * 7)), key, names, flat ? null : screens, !flat);
+    const [co, si] = [Math.cos(yaw), Math.sin(yaw)];
+    for (const s of screens) (Ctx.screens ||= []).push({ x: x + co * s.x + si * s.z, y: y + s.y, z: z - si * s.x + co * s.z, yaw, w: s.w, h: s.h, y0: y, key });
+    if (block) addBlock(x, z, w, d, yaw, y - 2, y + tall);
+    return { F, H: top };
+  }
   let cw = w * 0.86;
   let cd = d * 0.86;
   let y0 = base + 0.4;
@@ -180,9 +204,9 @@ export function tower(Ctx, x, z, yaw, w, d, H, r, key, names, { block = true, y 
     B.box(glassy, cw, h, cd, 0, y0, 0, F);
     // stone ribs up the glass, and a band of jharokhas at each setback
     const n = Math.max(2, Math.round(cw / 4));
-    for (let i = 0; i <= n; i++) for (const s of [-1, 1]) B.box(wallTile(SKIN[key]?.[k] || '#fff'), 0.7, h, 0.4, -cw / 2 + (cw * i) / n, y0, s * (cd / 2 + 0.1), F);
-    for (const s of [-1, 1]) B.box(wallTile(SKIN[key]?.[0] || '#fff'), 0.4, h, 1.2, s * (cw / 2 + 0.1), y0, 0, F);
-    B.box(stone('#ffc9b4'), cw + 1.8, 0.5, cd + 1.8, 0, y0 + h, 0, F);
+    for (let i = 0; i <= n; i++) for (const s of [-1, 1]) B.box(skin(key).roses[k % 3], 0.7, h, 0.4, -cw / 2 + (cw * i) / n, y0, s * (cd / 2 + 0.1), F);
+    for (const s of [-1, 1]) B.box(skin(key).roses[0], 0.4, h, 1.2, s * (cw / 2 + 0.1), y0, 0, F);
+    B.box(stone(W.pale), cw + 1.8, 0.5, cd + 1.8, 0, y0 + h, 0, F);
     B.box(neon(k % 2 ? c2 : c), cw + 1.9, 0.1, cd + 1.9, 0, y0 + h - 0.16, 0, F);
     for (let i = 0; i < n; i++) if (r() < 0.75) rosePart(B, 'bay2', -cw / 2 + (cw * (i + 0.5)) / n, y0 + h - 7.2, cd / 2 + 0.05, 0, 0.92, F);
     for (const s of [-1, 1]) for (const t of [-1, 1]) if (r() < 0.7) rosePart(B, k === parts.length - 1 ? 'chhatri' : 'cupola', (s * cw) / 2, y0 + h + 0.5, (t * cd) / 2, 0, k === parts.length - 1 ? 0.7 : 1.3, F);
@@ -217,15 +241,17 @@ export function tower(Ctx, x, z, yaw, w, d, H, r, key, names, { block = true, y 
 // w across, d deep, n floors. `pics(floor)` hands out pictures for the walls; `roof(site)` furnishes the top.
 export function haveli(s, w, d, n, { key = 'plaza', pics = null, roof = null, name = '', room = null, light = '#ff5fa8', side = 1, airy = false, rise = 4.2, r = rng(Math.round(s.x * 7 + s.z * 3)) } = {}) {
   const B = s.B;
-  const K = SKIN[key] || SKIN.plaza;
-  const wm = wallTile(K[0]);
-  const pale = stone('#ffd9c8');
-  const floor = stone('#f0c3ad');
+  const Wd = worldFor(key);
+  const wm = skin(key).roses[0];
+  const pale = stone(Wd.pale);
+  const floor = stone(Wd.floor);
+  const was = B.hue;
+  B.hue = Wd.hue;
   const T = 0.4;
   // the stairs climb one side; that side's frame has its front along the wall
   const st = s.sub((side * w) / 2, 0, 0, (side * Math.PI) / 2);
   const run = Math.min(8, d - 5.2);
-  const top = st.climb(stone('#e6a594'), 0, 0, n, { rise, run, light });
+  const top = st.climb(stone(Wd.stone), 0, 0, n, { rise, run, light });
   const doors = [];
   let end = 1;
   for (let i = 1; i <= n; i++) {
@@ -267,6 +293,12 @@ export function haveli(s, w, d, n, { key = 'plaza', pics = null, roof = null, na
     // ceiling light and a cornice outside
     for (const e of [-1, 1]) B.box(neon(e > 0 ? '#ffe2b0' : light), w * 0.7, 0.05, 0.12, 0, (i + 1) * rise - 0.42, e * d * 0.22, s.F);
     B.box(pale, w + 1, 0.2, d + 1, 0, (i + 1) * rise - 0.3, 0, s.F);
+    // the room's own dress (worlds.js)
+    lineRoom(s, key, w, d, y, h, (k) => {
+      if (!k) return i ? [[-1.2, 1.2, 2.7]] : [[-1.9, 1.9, 3.1]];
+      if (k > 1 && i && (k === 2 ? 1 : -1) === side) return [[-side * doors[i - 1] - 0.9, -side * doors[i - 1] + 0.9, 2.7]];
+      return [];
+    }, i);
     if (pics) {
       // pictures round the room
       const at = [];
@@ -285,7 +317,7 @@ export function haveli(s, w, d, n, { key = 'plaza', pics = null, roof = null, na
   // the roof: rails, corner chhatris, a gap where the stairs arrive
   const H = n * rise;
   const e = 0.25;
-  const tone = wallColours(TONE[key]);
+  const tone = wallColours(worldFor(key));
   // (as solid as the rails were)
   const edge = (x0, z0, x1, z1, y) => {
     const L = Math.hypot(x1 - x0, z1 - z0);
@@ -319,9 +351,10 @@ export function haveli(s, w, d, n, { key = 'plaza', pics = null, roof = null, na
     rosePart(B, 'chhatri', x, H, z, 0, 0.62, s.F);
     s.post(0.5, x, H, H + 3, z);
   }
-  wire(B, s.F, w, d, H, r, name ? [name] : null, { roof: false, dense: 0.8 });
+  wire(B, s.F, w, d, H, r, name ? [name] : null, { roof: false, dense: 0.8, key });
   if (name) sign(B, text(name, { fg: '#ffe9c4', bg: '#2a1838' }), 1.05, 0, H + 1.55, d / 2 + 0.45, s.F, { max: w });
   roof?.(s.sub(0, H, 0), w, d);
+  B.hue = was;
   return H;
 }
 
@@ -368,6 +401,7 @@ export function fillStreets(Ctx) {
   const roofs = [...(Ctx.openRoofs || [])];
   const r = rng(2026);
   for (const D of DISTRICTS) {
+    B.hue = worldFor(D.key).hue;
     const names = Ctx.names[D.key];
     const sk = skin(D.key);
     const spots = [];
@@ -410,14 +444,15 @@ export function fillStreets(Ctx) {
         b.tiers.forEach((t, i) => addBlock(x + Math.sin(yaw) * t.z, z + Math.cos(yaw) * t.z, t.w, t.d, yaw, i ? y + b.tiers[i - 1].y - 0.1 : y - 2, y + t.y + 0.08));
         const t = b.tiers.at(-1);
         solidStuff(b, x, y, z, yaw);
-        wire(B, F, w, d, Math.min(H, b.top), r, names, { tiers: b.tiers, stuff: b.stuff, turrets: b.turrets });
+        wire(B, F, w, d, Math.min(H, b.top), r, names, { tiers: b.tiers, stuff: b.stuff, turrets: b.turrets, key: D.key });
         const q = { x, z, yaw, w, d, H: b.top, y, key: D.key, front: b.front, tiers: b.tiers };
         made.push(q);
         roofs.push(roofNode({ x: x + Math.sin(yaw) * t.z, z: z + Math.cos(yaw) * t.z, yaw, w: t.w, d: t.d, y: y + t.y + 0.08, key: D.key, rim: b.rim, house: q }));
       }
     }
   }
-  Ctx.roofTone = TONE;
+  B.hue = null;
+  Ctx.roofTone = Object.fromEntries(DISTRICTS.map((d) => [d.key, worldFor(d.key)]));
   const net = buildRoofs(Ctx, roofs);
   skywalks(Ctx, made, boards);
   // cables of light between neighbours

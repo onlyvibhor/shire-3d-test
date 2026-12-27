@@ -16,7 +16,8 @@ function face(B, mat, w, h, x, y, z, yaw, F) {
   B.put(mat, g, F);
 }
 
-export const wallColours = (tone = '#e8a692') => ({ body: matt(tone), foot: matt('#b9685a'), cap: matt('#ffe3d3'), panel: matt('#d98f7c') });
+// (tone: one colour, or { tone, foot, pale, panel })
+export const wallColours = (t = '#e8a692') => (typeof t === 'string' ? { body: matt(t), foot: matt('#b9685a'), cap: matt('#ffe3d3'), panel: matt('#d98f7c') } : { body: matt(t.tone), foot: matt(t.foot), cap: matt(t.pale), panel: matt(t.panel) });
 
 // one straight stretch of wall from (x0, z0) to (x1, z1), y its foot; ends: which have a pier of their own already
 export function wallRun(B, F, x0, z0, x1, z1, y, c, { light = null, ends = [true, true], step = 3.1 } = {}) {

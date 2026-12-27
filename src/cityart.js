@@ -26,6 +26,20 @@ const TILES = {
   panel: { w: 4, h: 4, light: 0.5 },
   buti: { w: 1.6, h: 1.6, light: 0.3 },
 };
+// the open city's four worlds (tools/blender/worlds.py, src/open/worlds.js), loaded for it alone
+const WORLDS = {
+  amer: { w: 10, h: 14, bay: 2.5, floor: 3.5, light: 1.35, glow: '#ffd09a' },
+  nahar: { w: 10, h: 14, bay: 2.5, floor: 3.5, light: 1.35, glow: '#ffbe85' },
+  cyber: { w: 10, h: 14, bay: 2.5, floor: 3.5, light: 1.5 },
+  solar: { w: 10, h: 14, bay: 2.5, floor: 3.5, light: 1.2, glow: '#ffe0a8' },
+  cytower: { w: 10, h: 9, bay: 2, floor: 3, light: 1.4 },
+  soltower: { w: 10, h: 9, bay: 2, floor: 3, light: 1.1, glow: '#ffe0a8' },
+  cyshop: { w: 10, h: 5, bay: 2.5, floor: 5, light: 1.5 },
+  rampart: { w: 4, h: 4, only: ['color', 'normal'] },
+  sheesh: { w: 2, h: 2, light: 0.9, own: true },
+  fresco: { w: 5, h: 4.2, only: ['color', 'normal'], own: true },
+  slats: { w: 4, h: 4, only: ['color', 'normal', 'light'], light: 0.9, own: true },
+};
 const KITS = {
   kit: ['chhatri', 'jharokha', 'crown'],
   'rose-kit': ['bay1', 'bay2', 'balcony', 'pavilion', 'cupola', 'sunwheel', 'dial', 'lamp', 'tree', 'planter', 'bougain', 'pot'],
@@ -33,7 +47,8 @@ const KITS = {
 let sets = null;
 let kit = null; // model name -> { geo, mat }
 
-export async function loadCityArt(renderer) {
+export async function loadCityArt(renderer, worlds = false) {
+  if (worlds) Object.assign(TILES, WORLDS);
   const tl = new THREE.TextureLoader();
   const aniso = Math.min(8, renderer.capabilities.getMaxAnisotropy());
   const tex = async (file, srgb, repeat = true) => {
@@ -47,7 +62,10 @@ export async function loadCityArt(renderer) {
     const out = {};
     const jobs = Object.entries(TILES).map(async ([n, d]) => {
       const want = d.only || ['color', 'normal', 'orm', 'light'];
-      const got = await Promise.all(want.map((p) => (p === 'light' && !d.light ? null : tex(`${n}-${p}.webp`, p === 'color' || p === 'light'))));
+      const all = Promise.all(want.map((p) => (p === 'light' && !d.light ? null : tex(`${n}-${p}.webp`, p === 'color' || p === 'light'))));
+      // (one of the open city's own walls may be missing: its houses fall back to rose stone)
+      const got = n in WORLDS ? await all.catch(() => null) : await all;
+      if (!got) return;
       out[n] = Object.fromEntries(want.map((p, i) => [p, got[i]]));
     });
     const models = {};
@@ -92,6 +110,7 @@ export async function loadCityEnv(renderer) {
 }
 
 export const artReady = () => !!sets;
+export const hasArt = (name) => !!sets?.[name];
 
 // a material made of one of the tiles, or null
 export function art(name, props = {}, Mat = THREE.MeshStandardMaterial) {
@@ -107,6 +126,7 @@ export function art(name, props = {}, Mat = THREE.MeshStandardMaterial) {
   }
   m.userData.looked = true;
   if (!d.own) m.userData.tile = d;
+  else m.userData.size = [d.w, d.h];
   return m;
 }
 

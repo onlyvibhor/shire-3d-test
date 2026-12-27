@@ -4,6 +4,7 @@ import { H, G, ROADS, NODES, NODE_R, NODE_Y, DISTRICTS, SEA, LAKE, RIVER, ISLE, 
 import { addWall, addPost, addFloor, allPits } from './phys.js';
 import { matt, metal, stone, neon, glass, tint, M, keep, frameAt, registerKit, text, sign } from './build.js';
 import { canvasTexture } from '../materials.js';
+import { walkOf, worldFor } from './worlds.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 // the flower fields: [x, z, half width, half depth, turn, colours]
@@ -126,7 +127,7 @@ export function buildLand(scene) {
   mat.onBeforeCompile = (sh) => {
     sh.uniforms.detail = { value: detail };
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vLand;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvLand = position.xz;');
-    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vLand;\nuniform sampler2D detail;').replace('#include <color_fragment>', `#include <color_fragment>
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vLand;\nuniform sampler2D detail;\nfloat wet = 0.0;\nfloat glowLine = 0.0;').replace('#include <color_fragment>', `#include <color_fragment>
       {
         vec3 base = diffuseColor.rgb;
         vec3 a = texture2D(detail, vLand / 3.1).rgb;
@@ -143,9 +144,27 @@ export function buildLand(scene) {
         vec3 grass = mix(vec3(0.115, 0.255, 0.05), vec3(0.36, 0.40, 0.09), smoothstep(0.38, 0.66, b.b * 0.5 + mid * 0.5));
         vec3 earth = mix(vec3(0.50, 0.30, 0.17), base, 0.55);
         vec3 ground = mix(mix(earth, base * vec3(1.1, 0.84, 0.66), green * 0.6), mix(grass, base, 0.2), lawn);
+        // violet ground is the cyberpunk districts' own: dark slabs, wet in patches, a line of light in some seams
+        float paved = smoothstep(0.008, 0.03, base.b - base.g);
+        vec2 slab = vLand / vec2(3.2, 1.6);
+        slab.x += 0.5 * mod(floor(slab.y), 2.0);
+        vec2 e = min(fract(slab), 1.0 - fract(slab)) * vec2(3.2, 1.6);
+        vec2 fw = max(fwidth(vLand), vec2(1e-4));
+        float seam = 1.0 - smoothstep(0.02, 0.05 + fw.x + fw.y, min(e.x, e.y));
+        float tone = fract(sin(dot(floor(slab), vec2(12.9898, 78.233))) * 43758.5453);
+        vec3 stoneC = base * (0.62 + tone * 0.2) * (1.0 - seam * 0.5 * (1.0 - smoothstep(0.2, 1.2, fw.x + fw.y)));
+        wet = paved * smoothstep(0.5, 0.62, mid * 0.6 + big * 0.4);
+        ground = mix(ground, stoneC * (1.0 - wet * 0.3), paved);
+        d *= 1.0 - paved * 0.7;
+        vec2 w = abs(fract(vLand / 12.8) - 0.5) * 12.8;
+        float run = step(0.62, fract(sin(dot(floor(vLand / 12.8 + 0.5), vec2(39.3, 11.1))) * 9137.1));
+        glowLine = paved * run * (1.0 - smoothstep(0.02, 0.06 + fw.x + fw.y, min(w.x, w.y))) * (1.0 - smoothstep(0.3, 1.4, fw.x + fw.y));
         float close = 1.0 - smoothstep(30.0, 160.0, length(vViewPosition));
         diffuseColor.rgb = ground * (1.0 + d * (1.3 + close * 0.9)) * (0.78 + big * 0.26 + mid * 0.18);
       }`);
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, 0.16, wet);')
+      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += vec3(0.05, 0.75, 0.95) * glowLine * 0.9;');
   };
   mat.customProgramCacheKey = () => 'land';
   const tc = new THREE.Color();
@@ -157,12 +176,13 @@ export function buildLand(scene) {
     out.lerp(C.forest, wood * 0.75);
     out.lerp(C.dune, smooth(155, 90, Math.hypot(x - 705, z + 260)));
     if (y > 9) out.lerp(C.hill, smooth(12, 26, y) * 0.8).lerp(C.hillTop, smooth(30, 46, y));
-    for (const [d, c] of shades) if (d === districtAt(x, z)) out.copy(c).multiplyScalar(0.94 + n * 0.08);
     const f = fieldAt(x, z);
     if (f) out.set('#6fae4c');
     out.lerp(C.sand, smooth(34, 22, coastZ(x) - z));
     if (Math.hypot(x - ISLE.x, z - ISLE.z) < ISLE.r + 14) out.copy(C.sand).lerp(C.grass2, smooth(52, 34, Math.hypot(x - ISLE.x, z - ISLE.z)));
     if (y < 0.3 && z < coastZ(x) - 40) out.lerp(C.bank, 0.7);
+    const D = districtAt(x, z);
+    if (D && y > -0.2) for (const [d, c] of shades) if (d === D) out.copy(c).multiplyScalar(0.94 + n * 0.08);
     if (y < SEA) out.lerp(C.bed, smooth(SEA, -3, y));
     out.lerp(C.hill, smooth(0.45, 0.9, slope) * 0.7);
   }
@@ -335,7 +355,12 @@ function shared(r, x, z, y) {
 export function buildRoads(Ctx) {
   const { B } = Ctx;
   const road = tint(M.road, '#8f8890');
-  const walk = stone('#eab59f');
+  // the pavements and the line of light along the kerb go with the district
+  const walkAt = (x, z) => stone(walkOf(districtAt(x, z)?.key));
+  const edgeAt = (x, z) => {
+    const D = districtAt(x, z);
+    return D ? neon(worldFor(D.key).lights[worldFor(D.key).quiet ? 0 : 1]) : cyan;
+  };
   const kerb = matt('#fff1e2');
   const line = matt('#fff8ea');
   const cyan = neon('#22e0ee');
@@ -369,10 +394,10 @@ export function buildRoads(Ctx) {
       for (const e of [-1, 1]) {
         const mid = [p.x - p.tz * e * (h + side / 2), p.z + p.tx * e * (h + side / 2)];
         const bare = shared(r, mid[0], mid[1], p.y);
-        if (!bare && !r.raised) sweep(B, i % 2 ? cyan : cyan, s, i, i + 1, e > 0 ? [[h - 0.32, 0], [h - 0.2, 0]] : [[-h + 0.2, 0], [-h + 0.32, 0]], 0.1, true);
+        if (!bare && !r.raised) sweep(B, edgeAt(...mid), s, i, i + 1, e > 0 ? [[h - 0.32, 0], [h - 0.2, 0]] : [[-h + 0.2, 0], [-h + 0.32, 0]], 0.1, true);
         if (side && !bare) {
           const a = e > 0 ? h : -h - side;
-          sweep(B, walk, s, i, i + 1, [[a, 0.2], [a + side, 0.2]], 0);
+          sweep(B, walkAt(...mid), s, i, i + 1, [[a, 0.2], [a + side, 0.2]], 0);
           sweep(B, kerb, s, i, i + 1, e > 0 ? [[h, 0.02], [h, 0.21], [h + 0.22, 0.21]] : [[-h - 0.22, 0.21], [-h, 0.21], [-h, 0.02]], 0, true);
           if (!up) sweep(B, kerb, s, i, i + 1, e > 0 ? [[h + side, 0.2], [h + side, -0.5]] : [[-h - side, -0.5], [-h - side, 0.2]], 0, true);
         }
@@ -554,7 +579,7 @@ export function buildRoads(Ctx) {
       const g = new THREE.RingGeometry(NODE_R - 0.05, NODE_R + 2.3, 2, 1, -t0 - Math.PI / 64, Math.PI / 32);
       g.rotateX(-Math.PI / 2);
       g.translate(0, 0.19, 0);
-      B.put(walk, g, F, false);
+      B.put(walkAt(mx, mz), g, F, false);
       const c = new THREE.CylinderGeometry(NODE_R, NODE_R, 0.24, 2, 1, true, Math.PI / 2 - t0 - Math.PI / 64, Math.PI / 32);
       c.scale(-1, 1, 1);
       c.rotateY(0);
@@ -788,7 +813,7 @@ export function plantLand(Ctx) {
       for (let u = -f[2]; u < f[2]; u += 1.9) {
         const x = f[0] + u * c + v * s + (r() - 0.5) * 0.7;
         const z = f[1] - u * s + v * c + (r() - 0.5) * 0.7;
-        if (roadGap(x, z, 6) < 0.8 || ground(x, z) < -0.3) continue;
+        if (roadGap(x, z, 6) < 0.8 || ground(x, z) < -0.3 || Ctx.lawns?.some((q) => Math.hypot(q.x - x, q.z - z) < q.r)) continue;
         B.kit(`flower${pet}`, x, ground(x, z), z, r() * 6, 1 + r() * 0.5);
       }
     }

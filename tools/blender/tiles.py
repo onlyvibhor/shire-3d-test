@@ -547,7 +547,8 @@ def bazaar():
 
 
 ALL = {'rose': lambda: rose_wall('rose', 5, ROSE), 'verdi': lambda: rose_wall('verdi', 8, VERDI), 'bazaar': bazaar, 'dado': dado, 'panel': panel, 'buti': buti, 'stone': stone, 'neon0': lambda: neon_tower(11, 0), 'neon1': lambda: neon_tower(29, 1), 'glass': glass, 'haveli': haveli, 'frieze': frieze}
-for n in (sys.argv[1:] or ALL):
-    reset()
-    ALL[n]()
-    print('BAKED', n, flush=True)
+if __name__ == '__main__':
+    for n in (sys.argv[1:] or ALL):
+        reset()
+        ALL[n]()
+        print('BAKED', n, flush=True)

@@ -4,6 +4,7 @@ import { H, G, roadGap, NODES, NODE_Y, ISLE, ground, coastZ, rng, SEA } from './
 import { addFloor, addWall, addPost, addPit } from './phys.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { Site } from './site.js';
+import { doorway } from './worlds.js';
 import { haveli, cafe, tower, NEON } from './houses.js';
 import { matt, metal, stone, neon, glass, wallTile, frameAt, text, sign, keep, tint, M } from './build.js';
 import { rosePart, roseGate } from '../rose.js';
@@ -210,8 +211,7 @@ export function buildPlaces(C) {
     }, room: (q, i, y) => {
       if (i) return;
       q.act(0, y, -3.2, { kind: 'enter', room: 'home', verb: 'Go into', label: 'Vibhor’s home', r: 2.4 });
-      q.B.box(metal('#d8a54a'), 2.4, 3, 0.2, 0, y, -5.7, q.F);
-      q.B.box(neon('#ffd27a'), 2, 2.7, 0.1, 0, y, -5.62, q.F);
+      doorway(q, 0, y, -5.76, 'plaza');
     } });
   }
   {
@@ -305,7 +305,7 @@ export function buildPlaces(C) {
       hologram(M3(new THREE.TorusKnotGeometry(1, 0.2, 90, 10), glowing('#ffd45e', 1.1)), q, 0, 3, -3);
     }, room: (q, i, y) => {
       q.act(0, y, -3.4, { kind: 'enter', room: 'awards', verb: 'Go into', label: 'the Hall of Fame', r: 2.6 });
-      q.B.box(neon('#ffd27a'), 2.4, 3, 0.1, 0, y, -6.1, q.F);
+      doorway(q, 0, y, -6.24, 'awards');
     } });
   }
 
@@ -320,10 +320,10 @@ export function buildPlaces(C) {
     s.act(0, 0, 5.4, { kind: 'career', id: 'razorpay', verb: 'Read', label: `Razorpay, ${CAREERS.razorpay.years}`, r: 3 });
     // the sky deck: a tower with a lift you ride, a deck with a glass floor, a bridge and a zip line
     const q = C.claim([150, -10], 17, 'razorpay', [272, 40]);
-    const H = 46;
+    const H = 118;
     const w = 15;
     const d = 13;
-    tower(C, q.x, q.z, q.yaw, w, d, H - 1, rng(5), 'razorpay', ['Razorpay'], { y: q.y });
+    tower(C, q.x, q.z, q.yaw, w, d, H - 1, rng(5), 'razorpay', ['Razorpay'], { y: q.y, flat: true });
     // (its top is cut flat by the deck)
     q.slab(stone('#ffd9c8'), 25, 21, 0, H, -1.6, 0.6);
     B.box(neon('#4d8bff'), 25.3, 0.14, 21.3, 0, H - 0.5, -1.6, q.F);
@@ -355,7 +355,7 @@ export function buildPlaces(C) {
     };
     C.each((t, dt) => {
       const D = lift.to - lift.y;
-      const v = Math.min(9, 1.2 + Math.abs(D) * 1.4, 1.2 + Math.abs(lift.y - (lift.to === upY ? down : upY)) * 2);
+      const v = Math.min(17, 1.2 + Math.abs(D) * 1.4, 1.2 + Math.abs(lift.y - (lift.to === upY ? down : upY)) * 2);
       lift.y += Math.sign(D) * Math.min(Math.abs(D), v * dt);
       fl.y = lift.y;
       L.position.y = lift.y;
@@ -757,7 +757,7 @@ export function buildPlaces(C) {
     const q = C.claim([470, 215], 11, 'films');
     haveli(q, 13, 11.5, 1, { key: 'films', name: 'The Playhouse', light: '#ff4f9e', rise: 4.6, room: (a, i, y) => {
       a.act(0, y, -3, { kind: 'enter', room: 'fun', verb: 'Go into', label: 'the Playhouse', r: 2.5 });
-      a.B.box(neon('#ff8ec4'), 2.2, 2.9, 0.1, 0, y, -5.4, a.F);
+      doorway(a, 0, y, -5.49, 'films');
     } });
   }
 

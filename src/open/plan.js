@@ -79,15 +79,15 @@ export function rawHeight(x, z) {
 
 // ---------- the districts ----------
 export const DISTRICTS = [
-  { id: 'pmm', key: 'razorpay', name: 'Razorpay years', at: [215, -40], poly: [[112, -150], [215, -190], [318, -140], [338, -20], [300, 80], [200, 108], [104, 55], [86, -60]], ground: '#c9b9ad', rot: 0.21, cell: [36, 34], build: [20, 15], tall: [28, 74] },
-  { id: 'awards', key: 'awards', name: 'Awards', at: [-125, -90], poly: [[-222, -168], [-120, -200], [-42, -152], [-38, -40], [-62, 12], [-190, 12], [-236, -80]], ground: '#ead7a4', rot: 0, cell: [38, 40], build: [18, 14], tall: [15, 26] },
-  { id: 'social', key: 'social', name: 'Social', at: [220, 270], poly: [[100, 205], [205, 170], [330, 190], [368, 255], [290, 318], [190, 322], [100, 296]], ground: '#f2cdbb', fan: true, build: [12, 10], tall: [8, 16] },
-  { id: 'grofers', key: 'grofers', name: 'Grofers years', at: [-345, 30], poly: [[-452, -50], [-330, -84], [-262, -40], [-256, 80], [-310, 132], [-430, 120], [-482, 40]], ground: '#e6c090', rot: 0.6, cell: [23, 23], build: [13, 11], tall: [8, 16] },
-  { id: 'mentorship', key: 'mentorship', name: 'Mentorship', at: [-575, -50], poly: [[-690, -130], [-580, -160], [-500, -110], [-488, 0], [-560, 60], [-680, 40], [-720, -50]], ground: '#b9cf95', rot: -0.26, cell: [50, 46], build: [18, 12], tall: [8, 12] },
-  { id: 'lab', key: 'art', name: 'Art', at: [-75, -340], poly: [[-165, -440], [-60, -452], [26, -396], [22, -300], [-50, -238], [-150, -245], [-198, -330]], ground: '#e9d8c6', fan: true, build: [11, 10], tall: [8, 16] },
-  { id: 'ai', key: 'ai', name: 'AI', at: [350, -320], poly: [[238, -400], [350, -430], [470, -390], [482, -290], [390, -228], [270, -245], [218, -320]], ground: '#cfd3e2', rot: 0.78, cell: [46, 46], build: [16, 14], tall: [14, 32] },
+  { id: 'pmm', key: 'razorpay', name: 'Razorpay years', at: [215, -40], poly: [[112, -150], [215, -190], [318, -140], [338, -20], [300, 80], [200, 108], [104, 55], [86, -60]], ground: '#8d86ae', rot: 0.21, cell: [36, 34], build: [20, 15], tall: [28, 74] },
+  { id: 'awards', key: 'awards', name: 'Awards', at: [-125, -90], poly: [[-222, -168], [-120, -200], [-42, -152], [-38, -40], [-62, 12], [-190, 12], [-236, -80]], ground: '#f0dcae', rot: 0, cell: [38, 40], build: [18, 14], tall: [15, 26] },
+  { id: 'social', key: 'social', name: 'Social', at: [220, 270], poly: [[100, 205], [205, 170], [330, 190], [368, 255], [290, 318], [190, 322], [100, 296]], ground: '#a78db4', fan: true, build: [12, 10], tall: [8, 16] },
+  { id: 'grofers', key: 'grofers', name: 'Grofers years', at: [-345, 30], poly: [[-452, -50], [-330, -84], [-262, -40], [-256, 80], [-310, 132], [-430, 120], [-482, 40]], ground: '#e0b06a', rot: 0.6, cell: [23, 23], build: [13, 11], tall: [8, 16] },
+  { id: 'mentorship', key: 'mentorship', name: 'Mentorship', at: [-575, -50], poly: [[-690, -130], [-580, -160], [-500, -110], [-488, 0], [-560, 60], [-680, 40], [-720, -50]], ground: '#93c96c', rot: -0.26, cell: [50, 46], build: [18, 12], tall: [8, 12] },
+  { id: 'lab', key: 'art', name: 'Art', at: [-75, -340], poly: [[-165, -440], [-60, -452], [26, -396], [22, -300], [-50, -238], [-150, -245], [-198, -330]], ground: '#ecca98', fan: true, build: [11, 10], tall: [8, 16] },
+  { id: 'ai', key: 'ai', name: 'AI', at: [350, -320], poly: [[238, -400], [350, -430], [470, -390], [482, -290], [390, -228], [270, -245], [218, -320]], ground: '#8882b4', rot: 0.78, cell: [46, 46], build: [16, 14], tall: [14, 32] },
   { id: 'home', key: 'plaza', name: 'Vibhor Mathur Plaza', at: [-110, 155], poly: [[-205, 80], [-120, 62], [-40, 96], [-34, 190], [-84, 226], [-196, 228], [-238, 165]], ground: '#f1d6bd', fan: true, build: [15, 11], tall: [12, 22] },
-  { id: 'fun', key: 'films', name: 'Films', at: [450, 130], poly: [[392, 72], [505, 68], [548, 110], [545, 205], [500, 238], [400, 232], [366, 165]], ground: '#cbd9d2', rot: -0.35, cell: [40, 40], build: [22, 16], tall: [10, 18] },
+  { id: 'fun', key: 'films', name: 'Films', at: [450, 130], poly: [[392, 72], [505, 68], [548, 110], [545, 205], [500, 238], [400, 232], [366, 165]], ground: '#a4d084', rot: -0.35, cell: [40, 40], build: [22, 16], tall: [10, 18] },
 ];
 export function inPoly(poly, x, z) {
   let inside = false;
