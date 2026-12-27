@@ -262,7 +262,7 @@ export const always = {
       env.arrow(null);
       if (!go) {
         m.word('Too late!', false);
-        m.sfx('time');
+        m.sfx('wrong');
         continue;
       }
       m.hold(true);
@@ -292,7 +292,7 @@ export const always = {
           kind = true;
           q.T.up = true;
           env.pose('box');
-          m.sfx('timber');
+          m.sfx('fruit');
           await m.wait(1.4);
           c.act = 'cheer';
           m.sfx('cheer');
@@ -310,6 +310,7 @@ export const always = {
       env.pose('phone');
       env.hide(true);
       m.sfx('camera');
+      if (q.id === 'cow') m.sfx('moo');
       const eye = q.T.g.localToWorld(new THREE.Vector3(0.6, q.T.high > 2 ? 1.35 : 1.6, q.id === 'dadi' ? 7.6 : 6.6));
       eye.y = Math.max(eye.y, floorAt(eye.x, eye.z, eye.y + 1, 1) + 1.2);
       let yaw = 0.32 * (i % 2 ? 1 : -1);
@@ -385,18 +386,18 @@ export const always = {
       m.cut({ pos: at(2.6, 2.2, 6.4), look: at(-0.2, 3.2, -4), fov: 50 });
     });
     creator.act = 'idle';
-    m.sfx('bell');
+    m.sfx('ping');
     await m.say(manager, `${count(fans)} people. They’re here. They’re in the comments. They have… thoughts.`);
     m.music('grid', 0.4);
     let love = 0;
     for (const [i, c] of COMMENTS.entries()) {
       const u = { name: c.who, color: ['#ff8d97', '#9fdcff', '#c9b6ff'][i], voice: [0.7, 1.3, 1.6][i], rough: i ? 0 : 0.4, talk() {} };
       m.pan({ pos: at(3.4 - i * 3, 1.7, 5.4), look: at(0, 5.0, -6.4), fov: 56 }, { pos: at(2.4 - i * 2.4, 2.4, 2.8), look: at(0, 5.2, -6.4), fov: 50 }, 5);
-      m.sfx('pop');
+      m.sfx('ping');
       const a = await m.pick({ who: u, q: c.q, secs: 11, late: 0, tall: true, options: c.a.map((name, k) => ({ name, color: ['#ffcf4a', '#ff9fd0', '#7fe0d0'][k] })) });
       const p = m.timedOut ? 0 : c.pts[a];
       love += p;
-      m.sfx(p > 0.8 ? 'cheer' : p > 0.25 ? 'collect' : 'bump');
+      m.sfx(p > 0.8 ? 'crowd' : p > 0.25 ? 'right' : 'aww', { k: 0.6 });
       fans = Math.round(fans * (p > 0.8 ? 1.35 : p > 0.25 ? 1.02 : 0.86));
       m.cut({ pos: at(-1.4, 1.95, 0.9), look: at(0, 1.62, -1.6), fov: 38 });
       await m.say(manager, m.timedOut ? 'You said nothing. They’ve decided what that means.' : c.re[a]);
@@ -453,7 +454,7 @@ export const always = {
     await m.until((dt) => {
       clock += dt;
       const b = Math.floor(clock / beat);
-      if (b !== last) (last = b), m.sfx(b % 2 ? 'clap' : 'thump', { gap: 0.05 });
+      if (b !== last) (last = b), m.sfx('beat', { low: !(b % 2), gap: 0.05 }), m.bed('crowd', 0.55, { rate: Math.min(1, crowd.list.length / 60) });
       track.style.transform = `translateX(${(-(clock / beat) * 92 - 40).toFixed(1)}px)`;
       const due = k * beat;
       const off = clock - due;
@@ -468,7 +469,7 @@ export const always = {
           if (streak % 5 === 0) m.word(['Lovely!', 'The whole street!', 'They know it!'][(streak / 5) % 3]), C.confetti(P.x, P.z, ['#ff4f9e', '#ffcf4a', '#35c7d6'][k % 3], 40, P.y + 3);
         } else {
           streak = 0;
-          m.sfx('bump');
+          m.sfx('wrong');
           const gone = crowd.list.at(-1);
           if (gone && crowd.list.length > 6) gone.mood = 0;
         }
@@ -483,7 +484,8 @@ export const always = {
     m.view(null);
     fans = Math.round(fans * (1 + (hits / N) * 2.4));
     env.pose('cheer');
-    m.sfx('roar');
+    m.sfx('crowd');
+    m.sfx('boom');
     C.fireworks(s.x, s.y + 10, s.z);
     m.pan({ pos: at(0.4, 2.2, 14), look: at(0.4, 1.8, 6), fov: 50 }, { pos: at(0.4, 13, 24), look: at(0.4, 2.4, 2), fov: 50 }, 4.2);
     await m.wait(1.0);

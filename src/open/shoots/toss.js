@@ -115,6 +115,7 @@ export const toss = {
       m.cut({ pos: at(0.8, 2.3, 10.6), look: at(0, 1.2, -4), fov: 44 });
     });
     m.each(batAt);
+    m.bed('crowd', 0.6, { rate: 0.35 });
     m.after(() => bowler.at(...at(0.8, 0, -8.2), s.yaw));
     m.line(director, 'I need three big ones. Over the rope, past the fan. Camera’s rolling. Swing as it gets to you!');
     m.keys([['e', 'Swing as it reaches you'], ['lr', 'Choose a side']]);
@@ -161,7 +162,7 @@ export const toss = {
             const c = Math.cos(s.yaw);
             const q = Math.sin(s.yaw);
             vel.set((ax * c + az * q) * pw, 3 + p * 10, (-ax * q + az * c) * pw);
-            m.sfx('stamp');
+            m.sfx('bat', { k: p });
             m.rumble(0.9, 140);
             if (p > 0.6) m.slow(0.25, 0.5);
           }
@@ -186,7 +187,7 @@ export const toss = {
       if (got >= 4) big++;
       m.word(got === 6 ? 'SIX!' : got === 4 ? 'Four!' : got ? 'A nudge' : hit ? 'Swing and a miss' : 'Leave it. Bold', got >= 4);
       for (const c of crowd.list) c.mood = got >= 4 ? 1 : 0;
-      m.sfx(got >= 4 ? 'roar' : got ? 'clap' : 'bump');
+      m.sfx(got >= 4 ? 'crowd' : got ? 'clap' : 'aww', { k: got === 6 ? 1 : 0.7 });
       if (got === 6) C.confetti(...((q) => [q[0], q[2]])(at(0, 0, -11)), '#ffcf4a', 40, s.y + 5);
       if (!got && i % 2) m.line(bowler, ['It’s the red one. You hit the red one.', 'I can bowl underarm. If that’s better. Emotionally.', 'My nephew hit that. He’s four.'][(i >> 1) % 3]);
       m.action(null);
@@ -264,7 +265,7 @@ export const toss = {
         g.visible = false;
         const h = env.heading();
         C.smash.planks(20, g.position, Math.sin(h) * 11, Math.cos(h) * 11, undefined, 0.8, { up: 5, spread: 4, wide: 1.8, h: 1.8 });
-        m.sfx('timber');
+        m.sfx('wood');
         m.rumble(1, 200);
         m.line(caller('Somebody on the pavement', '#c9ccd6', 0.8, 0.3), ['My boxes!', 'I’d just stacked those!', 'There’s a ROAD! Oh, you’re on it.'][heaps.indexOf(g) % 3]);
       }
@@ -378,7 +379,8 @@ export const toss = {
       ball.visible = id === 'ball';
       captain.act = id === 'coin' ? 'point' : id === 'angry' ? 'angry' : 'idle';
       for (const c of crowd.list) c.mood = id === 'roar' ? 1 : 0;
-      if (id === 'roar') m.sfx('roar');
+      const [say, o] = { roar: ['crowd'], cow: ['moo'], coin: ['coin'], dance: ['dhol'], angry: ['mumble', { n: 9, pitch: 0.75, rough: 0.8 }], ball: ['bat', { k: 0.2 }] }[id] || [];
+      if (say) m.sfx(say, o);
     };
     captain.at(...at(-1.2, 0.1, -1), s.yaw + 1.2);
     bowler.at(...at(1.3, 0.1, -1), s.yaw - 1.2);
@@ -422,6 +424,8 @@ export const toss = {
       m.rig((_, t) => ({ pos: [s.x + Math.sin(t * 0.4) * 0.07, s.y + Y + 0.1, s.z + 4.2], look: [s.x, s.y + Y + 0.3, s.z - 4], fov: innerWidth < innerHeight ? 78 : 50 }));
       m.screen({ cams, to, n: 0 });
       m.music('grid', 0.8);
+      m.bed('machines', 0.7);
+      m.bed('crowd', 0.35, { rate: 0.3 });
       env.hide(true);
     });
     m.after(() => env.hide(false));
@@ -460,11 +464,12 @@ export const toss = {
       const ok = pressed === good;
       if (ok) cuts++, (quick += 1 - t / lim);
       m.word(ok ? ['Yes!', 'That’s it!', 'Beautiful cut!', 'You’re good at this!'][i % 4] : pressed < 0 ? 'We missed it' : ['Why is that on TV?', 'Not that!', 'My mother’s watching!'][i % 3], ok);
-      m.sfx(ok ? 'goal' : 'bump');
+      m.sfx(ok ? 'right' : 'wrong');
       await m.wait(ok ? 0.9 : 0.7);
     }
     for (let i = 0; i < 4; i++) m.key(String(i + 1), null);
     act('coin');
+    m.bed('crowd', 0.25, { rate: 0.1 });
     show(tiles.findIndex((q) => q.c === 1));
     m.hud(null);
     m.view(null);
@@ -483,6 +488,8 @@ export const toss = {
 
     // ---------- on air ----------
     m.screen(null);
+    m.bed('machines', 0);
+    m.bed('crowd', 0.6, { rate: 0.5 });
     room.visible = false;
     act('');
     env.hide(false);
@@ -502,14 +509,14 @@ export const toss = {
       if (idea.id === 'ball' && bt > 1.9) ball.position.set(...at(7.2 - 0.9, 7.6 + Math.sin(bt * 3) * 0.3, -7.6));
       else ball.position.set(...at(mix(0, 6.3, u), 1 + Math.sin(u * 1.9) * 7.4, mix(4.6, -7.6, u)));
     });
-    m.sfx('stamp');
+    m.sfx('bat');
     m.cut((_, t) => ({ pos: at(2.2, 1.0, 7.6 - t * 0.3), look: at(-0.2, 1.7 + t * 0.7, 3), fov: 50 }));
     await m.wait(1.9);
     m.cut((_, t) => ({ pos: at(3.4 - t * 0.3, 1.0, -3.4), look: at(6.8, 5.0, -8.6), fov: 56 }));
     blow = 34;
     m.sfx('whoosh');
     await m.wait(1.7);
-    m.sfx('roar');
+    m.sfx('crowd');
     if (idea.id === 'blow') {
       let bb = 0;
       m.each((dt) => {

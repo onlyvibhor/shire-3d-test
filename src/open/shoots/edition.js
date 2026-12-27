@@ -246,6 +246,8 @@ export const edition = {
     const at = (x, y, z) => spot(s, x, y, z);
     m.after(() => (Object.values(who).forEach((a) => a.home()), (E.speed = 0.4)));
     onPress(page({}));
+    let press = true;
+    m.each(() => m.bed('press', press && E.speed > 0 ? 0.3 + E.speed * 0.05 : 0, { rate: E.speed }));
 
     // ---------- eleven minutes to midnight ----------
     await m.fade(() => {
@@ -256,17 +258,20 @@ export const edition = {
       m.cut({ pos: at(-2, 1.1, 9), look: at(0, 4, 0), fov: 50 });
     });
     m.pan({ pos: at(-11, 5.5, 17), look: at(0, 3.4, 0), fov: 46 }, { pos: at(2, 3, 9), look: at(0.5, 2.2, -3), fov: 50 }, 7);
-    m.sfx('bell');
+    m.sfx('temple');
+    m.bed('crowd', 0.7, { rate: 0.9 });
     await m.wait(1);
     await m.say({ name: 'The whole city', color: '#ffcf4a', voice: 1.4, talk() {} }, 'We won! We won! We WON!');
-    m.sfx('cheer');
+    m.sfx('crowd');
     await m.say(editor, 'The match is over, the city is singing, and my front page is a question mark.');
     m.pan({ pos: at(-6.6, 1.6, -1), look: at(0, 2.2, -4.3), fov: 44 }, { pos: at(-3.4, 1.9, 0.2), look: at(2, 2.2, -4.3), fov: 44 }, 5);
+    m.bed('crowd', 0.2, { rate: 0.4 });
     await m.say(printer, 'Press rolls at two. With a page or without one.');
     m.cut({ pos: at(4.5, 1.6, 5.5), look: at(5.2, 1.4, 2.5), fov: 36 });
     await m.say(editor, 'By sunrise, everyone has to know one name: Chhota Dabba. She makes lunch. Nobody has heard of her. You have one page. Go.');
 
     // ---------- the page ----------
+    m.bed('crowd', 0);
     const o = {};
     const board = m.view('<div class="cpage"><canvas width="420" height="560"></canvas></div>');
     const show = () => board.querySelector('canvas').getContext('2d').drawImage(page(o), 0, 0);
@@ -283,8 +288,8 @@ export const edition = {
     let right = 0;
     for (const q of QUIZ) {
       const a = await m.pick({ who: editor, q: q.q, secs: 7, late: -1, tall: true, options: q.a.map((name, i) => ({ name, color: ['#ffcf4a', '#7fe0d0', '#ff7ec0'][i] })) });
-      if (a === q.ok) right++, m.sfx('goal');
-      else m.sfx('bump');
+      if (a === q.ok) right++, m.sfx('right');
+      else m.sfx('wrong');
       m.word(a === q.ok ? 'Yes!' : m.timedOut ? 'Too slow!' : 'No!', a === q.ok);
       await m.say(editor, a === q.ok ? q.yes : q.no);
     }
@@ -321,8 +326,7 @@ export const edition = {
       off[i] = e < 5 ? [0, 0] : [hit[0] * 0.45, hit[1] * 0.45];
       errs.push(e);
       printed(cv, P, off, i < 3 ? whole : null);
-      m.sfx('stamp');
-      m.sfx('thump');
+      m.sfx('clunk');
       m.word(e < 5 ? 'Spot on!' : e < 16 ? 'Close enough' : 'Blurry!', e < 16);
       E.speed = 1 + i;
       await m.wait(0.55);
@@ -336,7 +340,7 @@ export const edition = {
     await m.wait(0.7);
     m.view(null);
     E.speed = 6;
-    m.sfx('launch');
+    m.sfx('whoosh');
     m.pan({ pos: at(5.4, 2.6, -1.6), look: at(-1, 2.3, -4.4), fov: 46 }, { pos: at(1, 3.2, -1.2), look: at(-3, 2.4, -4.4), fov: 46 }, 5);
     await m.say(printer, sharp > 0.8 ? 'Look at that. All four, in one place. I might frame it.' : sharp > 0.5 ? 'Bit of a wobble. Looks like the page is dancing. Ship it.' : 'You’ll want to read it from far away. Very far away. Ship it!');
     m.cut({ pos: at(-1.4, 1.5, 6.4), look: at(-3.7, 1.35, 4.2), fov: 40 });
@@ -359,6 +363,7 @@ export const edition = {
     let bike = null;
     await m.fade(() => {
       const from = road(24);
+      press = false;
       bike = env.mount('moto', { ...from, y: from.y });
       env.shut(L);
       const N = 20;
@@ -527,14 +532,15 @@ export const edition = {
             left += d.state === 3 ? 1.5 : 0.5;
             if (d.state === 3) bull++;
             m.word(d.state === 3 ? (run > 3 ? `${run} in a row!` : ['Bullseye!', 'Special delivery!', 'Perfect!'][bull % 3]) : 'Delivered');
-            m.sfx(d.state === 3 ? 'goal' : 'collect');
+            m.sfx('paper');
+            m.sfx(d.state === 3 ? 'right' : 'collect');
             if (d.state === 3) C.confetti(d.x, d.z, '#ffcf4a', 12, d.y + 2);
             const a = folk.find((q) => q.d === d);
             if (a) a.act = 'cheer';
           } else {
             run = 0;
             m.word(['The flowerpots got it', 'That’s a window', 'The dog has it now'][hit % 3], false);
-            m.sfx('pots');
+            m.sfx(['pots', 'glass', 'bark'][hit % 3]);
           }
         }
       }
@@ -546,7 +552,7 @@ export const edition = {
         const d = Math.hypot(dx, dz);
         if (d < 1.75) {
           env.bounce(dx / d, dz / d, 1.8 - d);
-          if (!moo) (moo = 2.5), bumped++, (run = 0), (left -= 3), m.word('Moo.', false), m.sfx('horn'), m.rumble(0.9, 300);
+          if (!moo) (moo = 2.5), bumped++, (run = 0), (left -= 3), m.word('Moo.', false), m.sfx('moo'), m.rumble(0.9, 300);
         }
       }
       for (const d of dogs) {
@@ -556,6 +562,7 @@ export const edition = {
         if (!d.on && far < 24) (d.on = 9), barked++ || m.line(rider, 'That dog has never liked the news. Go, go, go!');
         d.on = Math.max(0, d.on - dt);
         d.bark = d.on > 0;
+        if (d.bark && Math.random() < dt * 1.6) m.sfx('bark', { pos: d, range: 40, gap: 0.16, pitch: 1.1 });
         const want = d.on > 0 && far > 2.6 ? Math.min(15, 5 + far) : 0;
         d.v = mix(d.v, want, Math.min(1, dt * 3));
         if (d.v > 0.1) (d.h = Math.atan2(dx, dz)), (d.x += Math.sin(d.h) * d.v * dt), (d.z += Math.cos(d.h) * d.v * dt), (d.y = floorAt(d.x, d.z, d.y + 1, 0.8));

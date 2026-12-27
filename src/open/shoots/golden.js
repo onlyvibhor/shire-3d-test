@@ -117,7 +117,7 @@ export const golden = {
     const client = { name: 'Toofan Chai, on the phone', color: '#e8a06a', voice: 0.78, talk() {} };
     m.cut((u, t) => ({ pos: at(-1.0 - t * 0.04, 1.55, 8.6), look: at(-2.6, 1.3, 6.0), fov: 38 }));
     env.pose('phone');
-    m.sfx('bell');
+    m.sfx('ring');
     await m.say(client, 'Hello! Love it. One small thing. Can the logo be bigger?');
     const said = await m.pick({
       who: client, q: '…Hello? Are you there? The logo?', secs: 9, late: 2, tall: true,
@@ -172,12 +172,13 @@ export const golden = {
     };
     // (the film may well be playing a long way from where you're standing)
     m.each(() => car.on && show && (car.obj.visible = true));
+    m.each(() => m.bed('motor', show && H.v > 0.5 ? 0.75 : 0, { rate: H.v / 30, pos: H, range: 60 }));
     let hits = 0;
     car.struck = () => {
       if (H.bump <= 0) {
         hits++;
         H.bump = 0.8;
-        m.sfx('horn', { pos: car.obj.position });
+        m.sfx('honk', { pos: car.obj.position });
         m.line(director, ['That is the hero! Do not hit the hero!', 'Insurance! That’s the insurance gone!', 'Film it. With the camera. Not the bumper.'][hits % 3]);
       }
     };
@@ -213,7 +214,7 @@ export const golden = {
           const vz = Math.cos(p.h) * v;
           C.smash.planks(26, o, vx, vz, undefined, 0.9, { up: 6, spread: 5, wide: 2.2, h: 2.4 });
           C.smash.shower(34, o, vx, vz, () => ['ball', 0.27, 0.27, 0.27, Math.random() < 0.5 ? '#ffb02e' : '#ff8a1e', 12], { up: 7, spread: 5, wide: 2, h: 2.2 });
-          m.sfx('timber', { pos: g.position, range: 90 });
+          m.sfx('wood', { pos: g.position, range: 90 });
           m.sfx('wreck', { pos: g.position, range: 90 });
         };
         e.undo = () => (g.visible = true);
@@ -225,7 +226,7 @@ export const golden = {
           m.add(d.root);
           dogs.push(Object.assign(d, { from: e, back: 4.5 + (k0 + k) * 1.35, side: Math.sin((k0 + k) * 2.3) * 2.1, wait: road(p.s + 3 + k), e: k % 2 ? 1 : -1, bark: true }));
         }
-        e.go = () => m.sfx('pots', { pos: car.obj.position, range: 80 });
+        e.go = () => m.sfx('bark', { pos: car.obj.position, range: 80 });
         e.undo = () => {};
       } else {
         e.go = () => {
@@ -245,6 +246,7 @@ export const golden = {
       }
       for (const d of dogs) {
         const on = d.from.done;
+        if (on && Math.random() < dt * 0.8) m.sfx('bark', { pos: d.root.position, range: 70, gap: 0.14, pitch: 0.75 + Math.abs(d.side) * 0.3 });
         const p = on ? road(H.s - d.back + Math.sin(t * 1.3 + d.back) * 0.7) : d.wait;
         const off = on ? d.side : d.e * 6.6;
         d.k = mix(d.k ?? off, off, Math.min(1, dt * 2));
@@ -297,7 +299,7 @@ export const golden = {
       m.word(c);
       m.sfx('beep', { hi: c === 'Action!' });
     }
-    m.sfx('clap');
+    m.sfx('slate');
     m.hold(false);
     m.keys([['move', 'Drive'], ['space', 'Handbrake'], ['shift', 'Boost']]);
     m.music('race', 0.7);
@@ -354,7 +356,7 @@ export const golden = {
       if (inFor > need) {
         got++;
         m.word(['Lovely!', 'Got it!', 'Beautiful!', 'Print that!', 'Oh, yes!'][got % 5]);
-        m.sfx('goal');
+        m.sfx('right');
         m.rumble(0.4, 120);
         next();
       } else if (callT > 14) next();
@@ -362,7 +364,7 @@ export const golden = {
         e.seen = true;
         const d = Math.hypot(dx, dz);
         if (d < 34 && f < 30) caught++, m.word('Caught on camera!'), m.slow(0.35, 1.1);
-        else m.word('You missed it', false);
+        else m.word('You missed it', false), m.sfx('wrong');
       }
       // the monitor's frame lines sit round the hero
       v3.set(H.x, H.y + 0.9, H.z).project(env.camera);
@@ -413,7 +415,7 @@ export const golden = {
     recEl.lastChild.textContent = 'Cut';
     m.hold(true);
     m.word('Cut!');
-    m.sfx('clap');
+    m.sfx('slate');
     m.hud(null);
     const taken = Math.min(1, got / 9);
     await m.wait(1.1);
@@ -497,7 +499,7 @@ export const golden = {
     };
     const lastTime = end.id === 'stop' ? 3.6 : 3.1;
     await finale(lastTime);
-    m.sfx('cheer');
+    m.sfx('crowd', { k: 0.7 });
     await m.fade(() => {
       m.sky(2, 2, 0);
       hand?.();

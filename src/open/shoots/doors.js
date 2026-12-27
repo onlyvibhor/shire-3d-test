@@ -124,7 +124,7 @@ export const doors = {
     m.cut({ pos: at(-0.4, 1.75, 5.0), look: at(1.9, 1.55, 6.6), fov: 36 });
     await m.say(producer, 'Right now it’s one crane, one goat, and you. So. What do they see?');
     m.pan({ pos: at(4.2, 0.9, 6.4), look: at(5.4, 0.65, 3.4), fov: 32 }, { pos: at(4.4, 0.85, 5.9), look: at(5.4, 0.68, 3.4), fov: 28 }, 2);
-    m.sfx('mumble', { n: 2, pitch: 1.9, rough: 0.8 });
+    m.sfx('bleat');
     await m.wait(1.7);
     m.pan({ pos: at(-4, 2.2, 10.6), look: at(1.4, 0.7, 5), fov: 48 }, { pos: at(6, 2.2, 10.6), look: at(1.2, 0.7, 5), fov: 48 }, 40);
     const idea = IDEAS[await m.pick({ who: producer, q: 'One idea. What do they tell people about tomorrow?', options: IDEAS })];
@@ -245,7 +245,9 @@ export const doors = {
         ghostMat.color.set(d < 0.8 ? '#58f0a0' : d < 1.9 ? '#ffcf4a' : '#ff8d97');
         ghostMat.opacity = 0.28 + Math.sin(m.t * 5) * 0.08;
         m.hud({ time: craneT, goal: drop ? 'Down she goes' : d < 0.8 ? 'Over it. Lower it!' : 'Swing it over the ghost', meters: [{ name: 'Swing', v: Math.hypot(ox, oz) / 3, color: Math.hypot(ox, oz) > 1.2 ? '#ff8d97' : '#58f0a0' }] });
-        if (Math.round(m.t * 2) !== Math.round((m.t - dt) * 2) && Math.abs(vth) + Math.abs(vr) > 0.1) m.sfx('tick', { gap: 0.3 });
+        const go = clamp(Math.abs(vth) * 2.4 + Math.abs(vr) * 0.2 + (drop ? 0.7 : 0));
+        m.bed('crane', 0.25 + go * 0.6, { rate: go });
+        if (Math.hypot(ox, oz) > 0.9 && Math.random() < dt * 0.7) m.sfx('creak', { gap: 1.2 });
         if (craneT < 0 && !drop) drop = true;
         if (obj.position.y <= T.y) score = clamp(1.25 - d / 2.2);
         return score !== null;
@@ -255,6 +257,8 @@ export const doors = {
       ghost.visible = false;
       env.fx.puff(obj.position.x, obj.position.y + 0.2, obj.position.z, '#e8d8c0', 12, 1.2);
       m.sfx('thump');
+      m.sfx('clunk');
+      m.bed('crane', 0.2, { rate: 0 });
       m.rumble(0.8, 200);
       m.word(score > 0.85 ? 'Like a feather!' : score > 0.45 ? 'Close enough' : 'Crooked', score > 0.45);
       if (score <= 0.45) obj.rotation.z = 0.12;
@@ -265,6 +269,7 @@ export const doors = {
       await m.wait(0.7);
     }
     line.visible = false;
+    m.bed('crane', 0);
     light.at(null);
 
     // ---------- doors ----------
@@ -288,10 +293,11 @@ export const doors = {
       m.cut({ pos: at(3.6, 2.4, 5.4), look: at(0, 2, 13), fov: 48 });
     });
     producer.face(at(0, 0, 13)[0], at(0, 0, 13)[2]);
-    m.sfx('bell');
+    m.sfx('temple');
     await m.say(producer, 'Seven o’clock. It’s standing. It’s actually standing. OPEN THE DOORS!');
     arrive(16);
-    m.sfx('roar');
+    m.sfx('crowd');
+    m.bed('crowd', 0.6, { rate: 0.4 });
     m.free();
     m.hold(false);
     m.keys([['move', 'Walk'], ['shift', 'Run'], ['e', 'Sort it out']]);
@@ -336,7 +342,7 @@ export const doors = {
       open.splice(open.indexOf(j), 1);
       mood = Math.min(1, mood + 0.12);
       m.word(j.ok);
-      m.sfx('goal');
+      m.sfx(j.id.startsWith('gen') ? 'cough' : 'right');
       C.confetti(env.pos.x, env.pos.z, '#ffcf4a', 20, env.pos.y + 2.4);
       arrive(j.id === 'gate' ? 30 : 9);
       if (j.id.startsWith('gen')) (dark = false), m.sky(1, 'dusk', 0.7);
@@ -345,6 +351,7 @@ export const doors = {
       env.pose(null);
       load2.visible = false;
     };
+    const gen = W(11, 1, -5.6);
     const work = async (j) => {
       if (busy) return;
       if (j.ask) {
@@ -366,7 +373,7 @@ export const doors = {
       if (j.next && !j.half) {
         j.half = true;
         [j.at, j.need] = [j.next.at, j.next.need];
-        m.sfx('collect');
+        m.sfx(j.id === 'mic' ? 'feedback' : 'collect');
         if (j.id === 'kid') (follow = true), (kid.act = 'walk'), m.line(kid, 'I was looking at the moon. Are you a moon person?');
         else (carry = j), env.pose('carry'), (load2.visible = true);
         return;
@@ -378,6 +385,8 @@ export const doors = {
       if (busy) return false;
       T -= dt;
       wait -= dt;
+      m.bed('generator', dark ? 0 : 0.7, { pos: gen, range: 26 });
+      m.bed('crowd', 0.6, { rate: mood * 0.8 });
       if (wait <= 0 && open.length < 2 && k < jobs.length && T > 8) {
         const j = jobs[k++];
         open.push(j);
@@ -492,18 +501,20 @@ export const doors = {
     goat.root.position.y = floorAt(goat.root.position.x, goat.root.position.z, s.y + 3, 1);
     goat.root.rotation.y = s.yaw - 0.3;
     const cues = [
-      [0, 'Lights, go', '#ffcf4a', () => (glow = 0.55)], [2, 'Sound, go', '#35c7d6', () => m.music('festival', 0.85)], [0, 'Lights, sweep', '#ffcf4a', () => (glow = 1)],
-      [3, 'Host on', '#ff9fd0', () => ((host.act = 'cheer'), crowd.list.forEach((p) => (p.mood = 1)))], [1, 'Kites, go', '#ff4f9e', () => (kites.count = KN)],
-      [2, 'Drums', '#35c7d6', () => m.sfx('timber')], [0, 'Every light we have', '#ffcf4a', () => ((glow = 1.6), C.confetti(...[at(0, 0, -4)].map((p) => [p[0], p[2]])[0], '#ffcf4a', 90, s.y + 7))],
+      [0, 'Lights, go', '#ffcf4a', () => ((glow = 0.55), m.sfx('lights'))], [2, 'Sound, go', '#35c7d6', () => m.music('festival', 0.85)], [0, 'Lights, sweep', '#ffcf4a', () => ((glow = 1), m.sfx('lights'))],
+      [3, 'Host on', '#ff9fd0', () => ((host.act = 'cheer'), m.sfx('crowd', { k: 0.6 }), crowd.list.forEach((p) => (p.mood = 1)))], [1, 'Kites, go', '#ff4f9e', () => ((kites.count = KN), m.sfx('flap'), m.sfx('whoosh'))],
+      [2, 'Drums', '#35c7d6', () => m.sfx('dhol')], [0, 'Every light we have', '#ffcf4a', () => ((glow = 1.6), m.sfx('lights'), C.confetti(...[at(0, 0, -4)].map((p) => [p[0], p[2]])[0], '#ffcf4a', 90, s.y + 7))],
       [1, 'And… everything', '#ff4f9e', () => {
         for (let i = 0; i < 3; i++) C.fireworks(...at(-8 + i * 8, 16, -16));
-        m.sfx('roar');
+        m.sfx('crowd');
+        m.sfx('boom');
       }],
     ];
     let show = 0;
     for (const [i, [a, label, color, go]] of cues.entries()) {
       const h = await cue(m, { key: ARROWS[a], label, color, secs: i ? 1.35 - (i > 3 ? 0.2 : 0) : 1.9 });
       show += h / cues.length;
+      if (!h) m.sfx('aww');
       if (!h && i !== 4) m.line(producer, ['That was early. Or late. One of those.', 'Go! GO! I said go! You say go!', 'They think it’s on purpose. Keep going.'][i % 3]);
       go();
       if (h > 0.8) m.word('Perfect!');

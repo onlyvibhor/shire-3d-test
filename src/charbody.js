@@ -798,7 +798,7 @@ export function makePerson(opts = {}) {
 
   const scale = opts.scale ?? (fem ? 0.94 : 0.98) + ((seed * 17) % 1) * 0.08;
   root.scale.setScalar(scale);
-  return { root, parts: { tilt, hips, spine, chest, neck, head, armL, armR, legL, legR, skirtF, skirtB }, skirtK: style === 'kurta' || style === 'dress' ? 0.92 : 0.8, skirtMax: style === 'kurta' || style === 'dress' ? 1.4 : 0.45, phase: seed * 10, props: {}, look: 0, lookW: 0, react: null };
+  return { root, parts: { tilt, hips, spine, chest, neck, head, armL, armR, legL, legR, skirtF, skirtB }, skirtK: style === 'kurta' || style === 'dress' ? 0.92 : 0.8, skirtMax: style === 'kurta' || style === 'dress' ? 1.4 : 0.45, phase: seed * 10, fem, props: {}, look: 0, lookW: 0, react: null };
 }
 
 export { CHEST_Y, SHOULDER_Y };

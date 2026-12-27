@@ -159,6 +159,7 @@ export function createShoots(D) {
 
   return {
     start, near, kit, SHOOTS, env, trade, favour: (id) => trade.favour(id),
+    beds: kit.beds,
     get run() { return kit.run; },
     get hold() { return kit.hold; },
     get film() { return kit.film; },
@@ -195,6 +196,7 @@ export function createShoots(D) {
         cone.rotation.y = way.h;
       }
       if (!busy) kit.update(dt);
+      else kit.beds.update(true);
       if (!busy) trade.update(dt);
       if (hidden) player.root.visible = false;
       void camera;

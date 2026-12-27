@@ -3,9 +3,9 @@
 // saving power, not the graphics card) it puts the sharpness back and leaves it alone.
 const STEPS = [
   { sharp: 1, shade: 2, reach: 1 },
-  { sharp: 0.85, shade: 2, reach: 1 },
-  { sharp: 0.72, shade: 3, reach: 0.9 },
-  { sharp: 0.6, shade: 4, reach: 0.8 },
+  { sharp: 0.9, shade: 3, reach: 0.9 },
+  { sharp: 0.8, shade: 4, reach: 0.8 },
+  { sharp: 0.66, shade: 5, reach: 0.7 },
 ];
 const SLOW = 1 / 48; // a frame longer than this is slow
 const WINDOW = 90; // frames in one look

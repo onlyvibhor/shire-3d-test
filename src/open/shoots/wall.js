@@ -160,7 +160,7 @@ export const wall = {
     const pic = PICS[await m.pick({ who: art, q: 'One picture. It has to work at sixty.', options: PICS })];
     const line = LINES[await m.pick({ who: art, q: 'And how many words can you read in three seconds?', options: LINES })];
     env.pose('phone');
-    m.sfx('bell');
+    m.sfx('ring');
     const client = caller('Baarish Umbrellas, on the phone', '#8fd0ff', 0.8);
     m.cut({ pos: at(2.1, 1.7, 7.7), look: at(3.4, 1.55, 6.1), fov: 40 });
     const extra = (await m.pick({
@@ -272,7 +272,7 @@ export const wall = {
     let last = 0;
     const fly = [];
     const lob = () => {
-      if (!buckets) return m.sfx('bump');
+      if (!buckets) return m.sfx('wrong');
       buckets--;
       m.sfx('whoosh');
       const near = Math.hypot(him.x - you.x, him.Y - you.Y) < 7.5;
@@ -289,9 +289,12 @@ export const wall = {
       left -= dt;
       const a = m.axis();
       // the wind has a go
-      if ((gustT -= dt) < 0 && !gust) (gust = 2.2), (gustW = Math.random() < 0.5 ? -1 : 1), (gustT = 12), m.line(painter, gustW > 0 ? 'WIND! From the left! Lean!' : 'WIND! From the right! Lean!', 1.6), m.sfx('flap');
+      if ((gustT -= dt) < 0 && !gust) (gust = 2.2), (gustW = Math.random() < 0.5 ? -1 : 1), (gustT = 12), m.sfx('gust'), m.sfx('creak'), m.line(painter, gustW > 0 ? 'WIND! From the left! Lean!' : 'WIND! From the right! Lean!', 1.6), m.sfx('flap');
       const wind = gust > 0 ? gustW * Math.min(1, (2.2 - gust) * 2) * 5.5 : 0;
       gust = Math.max(0, gust - dt);
+      m.bed('wind', 0.22 + (gust > 0 ? 0.5 : 0), { rate: gust > 0 ? 1 : 0.2 });
+      const roll = clamp(Math.hypot(you.vx, you.vy) / 5);
+      m.bed('roller', roll > 0.05 ? 0.3 + roll * 0.5 : 0, { rate: roll });
       you.vx += (a.x * 5.4 + wind - you.vx) * Math.min(1, dt * 3.4);
       you.vy += (a.y * 4.6 - you.vy) * Math.min(1, dt * 4.2);
       you.x = clamp(you.x + you.vx * dt, -w / 2 + 0.7, w / 2 - 0.7);
@@ -335,7 +338,7 @@ export const wall = {
         fly.splice(fly.indexOf(f), 1);
         f.o.visible = false;
         dab(final, f.tx, f.tY, 2.5, 1, 11);
-        m.sfx('splash');
+        m.sfx('splat');
         m.rumble(1, 160);
         C.confetti(...((q) => [q[0], q[2]])(at(f.tx, 0, z + 1)), pic.color, 26, s.y + f.tY);
         if (Math.hypot(him.x - f.tx, him.Y - f.tY) < 2.2) (him.stun = 5), m.word('Direct hit!'), m.line(rival, ['MY OVERALLS! These were GREY!', 'I’m… I’m colourful. I hate it.', 'Forty years! Never been PINK!'][buckets % 3]);
@@ -356,6 +359,8 @@ export const wall = {
     fly.forEach((f) => (f.o.visible = false));
 
     // ---------- three seconds ----------
+    m.bed('roller', 0);
+    m.bed('wind', 0);
     m.music('hush', 0);
     await m.fade(() => {
       m.hud(null);

@@ -213,6 +213,7 @@ export const prompt = {
       env.stand(s, 0.2, 3.1, [0, -2.4]);
       m.sky(2, 2, 0);
       m.music('story:2', 0.3);
+      m.bed('machines', 0.6);
       m.cut({ pos: at(0, 1.4, 11), look: at(0, 3, -2), fov: 46 });
     });
     m.pan({ pos: at(-7, 5.4, 12), look: at(0, 2.6, -2), fov: 46 }, { pos: at(-1, 1.9, 8), look: at(0, 2.9, -2.4), fov: 44 }, 6.5);
@@ -319,7 +320,8 @@ export const prompt = {
       beasts.push(b);
       const [a, c, d] = W(x, y + 1, z);
       gather(a, c, d, 1.1, 90);
-      m.sfx('launch');
+      m.bed('machines', 0);
+      m.sfx('build');
       return b;
     };
 
@@ -404,7 +406,7 @@ export const prompt = {
     grid.material.uniforms.bg.value.set(L.bg);
     grid.material.uniforms.k.value = 0;
     m.music('walk:awards:2', 0.5);
-    m.sfx('timber');
+    m.sfx('build', { k: 1.3 });
     for (const p of H.parts) (p.u = -p.when * 3.2), (p.on = true);
     for (let i = 0; i < 9; i++) {
       gather(...W(rnd(9), 0.5, -4 + rnd(8)), 2.4, 34);
@@ -548,7 +550,7 @@ export const prompt = {
       for (const f of wrong) if (f.live && !f.done) f.tick?.(f, m.t);
     });
     m.pan({ pos: W(-7, 3.2, 9), look: W(2, 2.0, -4), fov: 54 }, { pos: W(7, 3.0, 8), look: W(-2, 2.2, -4), fov: 54 }, 6);
-    m.sfx('snore');
+    m.sfx('glitch');
     await m.say(artist2(artist), 'Hang on. Does that judge have… Is that bird…');
     await m.say(lead2(lead), 'It’s going to get ten things wrong. Fix them before it renders, or that’s the film!');
     m.free();
@@ -585,13 +587,13 @@ export const prompt = {
         idle = 0;
         hint = null;
         gather(...W(f.x, 0.8, f.z), 1.3, 50);
-        m.sfx('goal');
-        m.sfx('stamp');
+        m.sfx('right');
+        m.sfx('build', { k: 0.7 });
         m.word(f.name);
         m.rumble(0.3, 100);
         if (fixed === 4 || fixed === 7) {
           wave(fixed === 4 ? 1 : 2);
-          m.sfx('snore');
+          m.sfx('glitch');
           m.line(lead2(lead), fixed === 4 ? 'Behind you! It’s making new ones!' : 'It’s doing it AGAIN. Last three, go, go!');
         }
       });
@@ -648,7 +650,7 @@ export const prompt = {
     m.cut({ pos: W(CAMS[1].x + 1.4, 1.9, CAMS[1].z), look: W(4.9, 2, -3.7), fov: 40 });
     await m.say(lead2(lead), 'Rolling. You’re the HR manager now. Whatever they ask, answer.');
     for (const b of H.birds) b.mad = !b.big;
-    m.sfx('cheer');
+    m.sfx('squawk', { n: 12 });
     let right = 0;
     const flock = { name: 'The employees', color: '#ff7ec0', voice: 2, talk() {} };
     for (const [i, q] of ASK.entries()) {
@@ -663,7 +665,8 @@ export const prompt = {
       law.mad = 0;
       if (ok) right++;
       m.word(ok ? 'Sustained!' : m.timedOut ? 'Speechless!' : 'Overruled!', ok);
-      m.sfx(ok ? 'goal' : 'stomp');
+      m.sfx(ok ? 'right' : 'wrong');
+      m.sfx(ok ? 'gavel' : 'squawk', { n: ok ? 1 : 9 });
       if (ok) scatter(...W(i % 2 ? 5 : -5, 1.6, 6), 24, 3);
       else if (!last) {
         // each one lands, as they do
@@ -678,7 +681,7 @@ export const prompt = {
       hr.mad = 0;
     }
     m.pan({ pos: W(1.4, 2.3, -3.4), look: W(0, 3.3, -9.5), fov: 42 }, { pos: W(0.4, 2.8, -4.6), look: W(0, 3.5, -9.5), fov: 32 }, 6);
-    m.sfx('stomp');
+    m.sfx('gavel', { n: 3 });
     await m.say(judge, right > 2 ? 'Then this court finds HR… not guilty. The payslip, on the other hand, is in a great deal of trouble.' : 'This court has understood nothing. Which is exactly the problem. Case against the payslip!');
 
     // ---------- the film ----------
@@ -698,7 +701,7 @@ export const prompt = {
     ];
     for (const [i, f] of REEL.entries()) {
       f();
-      m.sfx(i === 4 ? 'stomp' : 'shutter');
+      m.sfx(['shutter', 'shutter', 'shutter', 'squawk', 'gavel'][i]);
       const v = [null, law, hr, flock, judge][i];
       if (v) m.sfx('mumble', { n: 8, pitch: v.voice, rough: v.rough || 0 });
       await m.wait(beat * [4, 3, 3, 2, 3][i]);

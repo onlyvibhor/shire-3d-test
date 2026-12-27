@@ -476,6 +476,34 @@ export function sfx(name, opts = {}) {
   SFX[name](sp.input, opts);
 }
 
+// What a page needs to add sounds of its own (the open city's missions do: open/shoots/sounds.js).
+export const kit = {
+  SFX, tone, burst, midi, loopNoise,
+  now: () => ctx.currentTime,
+  live: () => !!ctx && ctx.state === 'running',
+  get ctx() { return ctx; },
+  bus: (name) => bus[name],
+  // how much of something over there you'd hear, and on which side
+  near(pos, range) {
+    const dx = pos.x - listener.x;
+    const dz = pos.z - listener.z;
+    const d = Math.hypot(dx, dz, (pos.y ?? listener.y) - listener.y);
+    return { level: Math.max(0, 1 - d / range) ** 1.6, side: d > 0.5 ? Math.max(-0.85, Math.min(0.85, (dx * Math.cos(listener.yaw) - dz * Math.sin(listener.yaw)) / d)) : 0 };
+  },
+  // the same sounds written into a buffer instead of played, to look at and measure
+  async render(play, secs) {
+    const real = ctx;
+    const off = new OfflineAudioContext(2, Math.ceil(secs * real.sampleRate), real.sampleRate);
+    ctx = off;
+    try {
+      play(off.destination);
+    } finally {
+      ctx = real;
+    }
+    return off.startRendering();
+  },
+};
+
 // ---------- Ambience ----------
 
 const amb = {};

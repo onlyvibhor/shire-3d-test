@@ -92,7 +92,7 @@ export const thursday = {
       m.cut({ pos: at(-1.0, 1.9, -1.4), look: at(1.6, 1.8, 1.7), fov: 42 });
     });
     m.after(() => pr.at(...at(3.6, 0.4, -6.8), s.yaw - 0.5));
-    m.sfx('horn');
+    m.sfx('ring');
     pr.act = 'angry';
     await m.say(pr, 'LEAK! There’s a LEAK! Somebody’s been at the cloth! A man on a scooter with a PHOTOGRAPH! He’s LEAVING!');
     const L = env.line(['razorpay', 'social', 'plaza', 'awards']);
@@ -113,7 +113,7 @@ export const thursday = {
     m.after(() => Object.assign(run, { on: false, y: -99, struck: was, tilt: 0, lean: 0, spinA: 0, loose: false }));
     let hits = 0;
     let hitT = 0;
-    run.struck = () => hitT <= 0 && (hits++, (hitT = 1.4), m.sfx('horn'));
+    run.struck = () => hitT <= 0 && (hits++, (hitT = 1.4), m.sfx('honk'), m.sfx('tin'));
     let car = null;
     m.after(() => env.mounted() === car && env.off());
     const T = { s: 62, v: 0, off: 0 };
@@ -149,7 +149,6 @@ export const thursday = {
     });
     const thief = caller('The man on the scooter', '#58f0a0', 1.15);
     m.line(pr, 'That’s him! Green one! Stay on him! Get close and STAY close!');
-    m.sfx('launch');
     await m.wait(0.7);
     m.hold(false);
     m.keys([['move', 'Drive'], ['shift', 'Boost'], ['space', 'Handbrake']]);
@@ -170,6 +169,7 @@ export const thursday = {
       T.v += clamp(want * (1 - Math.min(0.4, bend * 0.55)) - T.v, -10 * dt, 9 * dt);
       T.s += T.v * dt;
       const p = place(dt);
+      m.bed('scooter', 0.9, { rate: T.v / 24, pos: run, range: 75 });
       if (d < 17) (grip += dt / 6.5), m.rumble(0.2, 60);
       else grip = Math.max(0, grip - dt * 0.03);
       if (hitT > 1.35 && !run.told) (run.told = 1), (grip += 0.14), m.line(thief, 'Hey! This is a RENTAL!');
@@ -193,7 +193,7 @@ export const thursday = {
         g.visible = false;
         const h = env.heading();
         C.smash.planks(18, g.position, Math.sin(h) * 12, Math.cos(h) * 12, undefined, 0.8, { up: 5, spread: 4, wide: 1.8, h: 1.5 });
-        m.sfx('timber');
+        m.sfx('wood');
         m.rumble(1, 200);
       }
       if (grip > 0.35 && !said) (said = 1), m.line(thief, 'It’s only ONE photo! It’s BLURRY!');
@@ -206,7 +206,8 @@ export const thursday = {
     env.arrow(null);
     m.hold(true);
     m.word(got ? 'Got him!' : 'He’s run out of petrol', got);
-    m.sfx(got ? 'goal' : 'tin');
+    m.bed('scooter', 0);
+    m.sfx(got ? 'right' : 'cough');
     m.slow(0.35, 0.8);
     await m.wait(0.7);
     const end = road(Math.min(long - 20, T.s + 4), 0);
@@ -280,7 +281,7 @@ export const thursday = {
     S.left = 12;
     m.each((dt) => (S.left = Math.max(0, S.left - dt)));
     await m.say(lead, 'Eight o’clock. It goes hoarding to hoarding, right across the city. Hit it as the light gets there. Miss one and it’s a dark patch.');
-    m.sfx('beep', { hi: true });
+    m.sfx('lights');
     m.line(mercy === 1 ? guy : maker, mercy === 1 ? 'I’m pressing it! I’m PRESSING it! Mum, look!' : 'Eleven years. …Go on, then.');
     m.music('festival', 0.95);
     await m.wait(1.6);
@@ -307,9 +308,9 @@ export const thursday = {
         lit++;
         panels[i].visible = true;
         C.confetti(b.x + Math.sin(b.yaw), b.z + Math.cos(b.yaw), ['#e2407a', '#ffcf4a', '#35c7d6'][i % 3], 34, b.y + b.h / 2);
-        m.sfx('collect', { n: i });
+        m.sfx('neon', { n: i });
         if (h > 0.8) m.word(['On it!', 'Beautiful!', 'Next!'][i % 3]);
-      } else m.word('Dark patch', false);
+      } else m.word('Dark patch', false), m.sfx('wrong');
       await m.wait(h ? 0.5 : 0.35);
     }
     m.view(null);
@@ -332,12 +333,16 @@ export const thursday = {
       m.pan({ pos: at(-13, 3.4, 18), look: at(0, 11.4, -4), fov: 60 }, { pos: at(9, 9, 24), look: at(0, 11.2, -4), fov: 60 }, 8);
     });
     for (let i = 0; i < 4; i++) C.fireworks(...at(-14 + i * 9, 18, -18));
-    m.sfx('roar');
+    m.sfx('crowd');
+    m.sfx('boom');
     await m.wait(1.7);
+    m.sfx('steam');
     m.view('<div class="ctitle"><h2>Gungun</h2><p>it hums</p></div>');
     m.sting('badge');
     await m.wait(3.2);
     m.view(null);
+    m.music('hush', 0);
+    m.bed('hum', 0.8, { rate: lit > 6 ? 1 : 0.3 });
     maker.act = 'cheer';
     m.cut({ pos: at(1.6, 2.0, 1.9), look: at(4.0, 1.85, -0.4), fov: 36 });
     maker.root.rotation.y = s.yaw - 0.8;

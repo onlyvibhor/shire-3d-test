@@ -296,7 +296,8 @@ export function buildWheels(scene) {
 // In its own frame: x along the street, +z towards it, y up from the ground; w by d on the ground, about H
 // tall. `near` counts how much carving to give it (2 on the street, 0 deep in the skyline). Returns the
 // places on it a hoarding can go.
-export function roseBlock(B, frame, w, d, H, rand, { near = 2, skirt = 1.6, landmark = false, back = false, board = true, verdi = null, skin = null, signs = true, late = false } = {}) {
+export function roseBlock(B, frame, w, d, H, rand, { near = 2, skirt = 1.6, landmark = false, back = false, board = true, verdi = null, skin = null, signs = true, late = false, kit = null } = {}) {
+  // (kit: the open city's own stonework and plumbing: { wall(B, frame, o), pipe(B, frame, pts, r, back) })
   const m = skin ? { ...roseMats(), ...skin } : roseMats();
   const boards = [];
   const metal = verdi ?? rand() < 0.2;
@@ -342,7 +343,9 @@ export function roseBlock(B, frame, w, d, H, rand, { near = 2, skirt = 1.6, land
   const tiers = [];
   const stuff = []; // what stands on the roof: { x, z, w, d, h, r }
   let rim = null;
+  const turrets = []; // which front corners have one, tier by tier
   for (let t = 0; t < nt; t++) {
+    turrets.push([]);
     const nf = t === nt - 1 ? Math.max(1, floors - done) : Math.max(1, Math.round(floors * share[t]));
     done += nf;
     const h = nf * FH;
@@ -357,6 +360,7 @@ export function roseBlock(B, frame, w, d, H, rand, { near = 2, skirt = 1.6, land
       const th = h + (t === nt - 1 ? 1.6 : 1.1);
       for (const sx of [-1, 1]) {
         if (rand() < (t === 0 ? 0.42 : 0.5)) continue;
+        turrets[t].push(sx);
         box(B, wall, 2.5, th, 2.5, sx * (cw / 2 - 0.8), y, cz + cd / 2 - 0.8, frame);
         box(B, m.pale, 3.1, 0.16, 3.1, sx * (cw / 2 - 0.8), y + th, cz + cd / 2 - 0.8, frame);
         part(B, 'cupola', sx * (cw / 2 - 0.8), y + th + 0.16, cz + cd / 2 - 0.8, 0, 1.2, frame);
@@ -414,7 +418,8 @@ export function roseBlock(B, frame, w, d, H, rand, { near = 2, skirt = 1.6, land
     const [W, D, Z, Y] = [cw, cd, cz, y + 0.08];
     const edge = (gaps = [[], [], [], []], bare = null) => {
       for (const [k, u, a] of bays) if (k !== bare && !gaps[k].some(([p, q]) => u > p - 1.25 && u < q + 1.25)) part(B, ...a, frame);
-      gaps.forEach((list, k) => {
+      if (kit) kit.wall(B, frame, { W, D, Z, Y, gaps, towers: turrets[t] });
+      else gaps.forEach((list, k) => {
         const along = k < 2;
         const L = along ? W + 0.2 : D;
         const s = k % 2 ? -1 : 1;
@@ -426,7 +431,7 @@ export function roseBlock(B, frame, w, d, H, rand, { near = 2, skirt = 1.6, land
           at = b;
         }
       });
-      for (const [name, x, k] of plants) if (!gaps[0].some(([a, b]) => x > a - 0.8 && x < b + 0.8)) part(B, name, x, Y + 0.9, Z + D / 2 + 0.05, 0, k, frame);
+      for (const [name, x, k] of plants) if (!gaps[0].some(([a, b]) => x > a - 0.8 && x < b + 0.8)) part(B, name, x, Y + (kit ? 1.08 : 0.9), Z + D / 2 + 0.05, 0, k, frame);
     };
     if (late && t === nt - 1) rim = edge;
     else edge();
@@ -460,7 +465,7 @@ export function roseBlock(B, frame, w, d, H, rand, { near = 2, skirt = 1.6, land
     const mh = 2.6 + 3 * k;
     lattice(B, m, 1.1 + k * 0.3, mh - 1, 0, y, cz, frame);
     stuff.push({ x: 0, z: cz, w: 1.3 + k * 0.3, d: 1.3 + k * 0.3, h: mh });
-    box(B, m.copper, 1.3, 1.1, 1.3, 0, y + mh - 1, cz, frame);
+    box(B, kit ? kit.copper() : m.copper, 1.3, 1.1, 1.3, 0, y + mh - 1, cz, frame);
     wheel(landmark || rand() < 0.62 ? 'sunwheel' : 'dial', 0, y + mh, cz + 1, 0, k, frame, rand() < 0.4 && !landmark ? -0.5 : -0.12);
   } else if (roof < 0.62 && cw > 6.4 && cd > 5) {
     const k = Math.min(1.25, (cw - 0.6) / 7.4, (cd - 0.4) / 5.2);
@@ -499,6 +504,27 @@ export function roseBlock(B, frame, w, d, H, rand, { near = 2, skirt = 1.6, land
     const y1 = SHOP + 1.4 + rand() * Math.max(0.5, h1 - 4);
     const top = SHOP + 0.36 + h1;
     const over = nt === 1 && i < 9;
+    if (kit) {
+      // out of the pavement, up the front (round a turret, if there's one on that corner), over the wall and
+      // down into the terrace; or straight up the side
+      const flat = tiers[0].y + 0.08;
+      if (rand() < 0.6) {
+        const tur = turrets[0].includes(s);
+        const xe = i > 1 ? x0 - s * 1.2 : tur ? s * (w / 2 - 2.2 - r) : x0 - s * 0.9;
+        const zf = d / 2 + (tur ? 0.45 : 0) + r + 0.14;
+        const zi = d / 2 - 0.55 - r;
+        if (over) stuff.push({ x: xe, z: d / 2 - 0.3, w: r * 2.6 + 0.2, d: 1.7, h: 1.9 });
+        kit.pipe(B, frame, [[x0, 0.02, zo], [x0, SHOP + 1, zo], [x0, SHOP + 1, zf], [x0, y1 + 1.2, zf], [xe, y1 + 1.2, zf], [xe, flat + 1.75, zf], [xe, flat + 1.75, zi], [xe, flat, zi]], r, mat === m.patina, { dir: [0, 0, -1], gap: zf - d / 2 });
+      } else {
+        const gap = r + 0.14;
+        const sx = s * (w / 2 + gap);
+        const zp = -d * 0.3 - (i > 1 ? 0.9 : 0);
+        const xi = s * (w / 2 - 0.55 - r);
+        if (over) stuff.push({ x: s * (w / 2 - 0.3), z: zp, w: 1.7, d: r * 2.6 + 0.2, h: 1.9 });
+        kit.pipe(B, frame, [[sx, 0.02, zp], [sx, flat + 1.75, zp], [xi, flat + 1.75, zp], [xi, flat, zp]], r, mat === m.patina, { dir: [-s, 0, 0], gap });
+      }
+      continue;
+    }
     if (rand() < 0.6) over && stuff.push({ x: x1, z: d / 2 - 0.8, w: r * 2 + 0.3, d: 1.9, h: 1.9 }), pipe(B, m, mat, [[x0, 0.3, zo], [x0, SHOP + 1.1, zo], [x0, SHOP + 1.1 + 0.01, z], [x0, y1 + 1.2, z], [x1, y1 + 1.2, z], [x1, top + 1.7, z], [x1, top + 1.7, d / 2 - 1.6]].filter((p, k) => k !== 2), r, frame);
     else {
       // along the side wall
@@ -507,7 +533,7 @@ export function roseBlock(B, frame, w, d, H, rand, { near = 2, skirt = 1.6, land
       pipe(B, m, mat, [[sx, 0.3, d * 0.2], [sx, y1, d * 0.2], [sx, y1, -d * 0.2], [sx, top + 1.6, -d * 0.2], [s * (w / 2 - 1.6), top + 1.6, -d * 0.2]], r, frame);
     }
   }
-  return { top: y, tiers, stuff, rim, front: boards.some((b) => b.kind === 'wall'), boards: boards.map((b) => world(b, frame)) };
+  return { top: y, tiers, stuff, rim, turrets, front: boards.some((b) => b.kind === 'wall'), boards: boards.map((b) => world(b, frame)) };
 }
 function world(b, frame) {
   const p = new THREE.Vector3(b.x, b.y, b.z).applyMatrix4(frame);

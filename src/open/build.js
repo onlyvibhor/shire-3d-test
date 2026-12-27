@@ -54,7 +54,7 @@ export function registerKit(name, geo, mat, { far = 190, shadow = true } = {}) {
 
 // The carved pieces keep every petal close by; further off the same points make a plainer shape, with about
 // a third of the triangles. Only the list of triangles is new, so it costs next to no memory.
-const PLAIN = { bay1: 0.3, bay2: 0.3, cupola: 0.3, chhatri: 0.3, pavilion: 0.3, balcony: 0.3, lamp: 0.35, tree: 0.5 };
+const PLAIN = { bay1: 0.3, bay2: 0.3, cupola: 0.42, chhatri: 0.42, pavilion: 0.3, balcony: 0.3, lamp: 0.35, tree: 0.5 };
 export async function plainKits() {
   const { MeshoptSimplifier: S } = await import('three/addons/libs/meshopt_simplifier.module.js');
   if (!S.supported) return;
@@ -113,15 +113,18 @@ export class Builder {
   }
   put(mat, geo, matrix, small) {
     const base = mat.userData.base || mat;
-    const g = geo.index ? geo.toNonIndexed() : geo.clone();
+    // (plain colours keep their shared corners and carry no picture coordinates: a third of the memory)
+    const plain = base === M.matt || base === M.metal || base === M.neon;
+    const g = geo.index && !plain ? geo.toNonIndexed() : geo.clone();
+    if (plain && !g.index) g.setIndex(Array.from({ length: g.attributes.position.count }, (_, i) => i));
     if (mat.userData.tile) {
       if (!g.attributes.normal) g.computeVertexNormals();
       tileUV(g, geo, mat.userData.tile);
     }
     if (matrix) g.applyMatrix4(matrix);
-    for (const k of Object.keys(g.attributes)) if (!['position', 'normal', 'uv'].includes(k)) g.deleteAttribute(k);
+    for (const k of Object.keys(g.attributes)) if (!['position', 'normal', 'uv'].includes(k) || (plain && k === 'uv')) g.deleteAttribute(k);
     const n = g.attributes.position.count;
-    if (!g.attributes.uv) g.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(n * 2), 2));
+    if (!plain && !g.attributes.uv) g.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(n * 2), 2));
     if (!g.attributes.normal) g.computeVertexNormals();
     if (base.vertexColors) {
       const c = mat.userData.c || WHITE;
@@ -171,6 +174,12 @@ export class Builder {
     g.translate(x, y, z);
     this.put(mat, g, frame);
   }
+  // a small round thing: a bead, a berry, a lamp
+  bead(mat, r, x, y, z, frame) {
+    const g = new THREE.SphereGeometry(r, 8, 6);
+    g.translate(x, y, z);
+    this.put(mat, g, frame);
+  }
   // a bar between two points
   bar(mat, a, b, r, frame, seg = 6) {
     const A = new THREE.Vector3(...a);
@@ -202,7 +211,7 @@ export class Builder {
       const cuts = [];
       let at = 0;
       for (const q of geos) {
-        const n = q.attributes.position.count;
+        const n = (q.index || q.attributes.position).count;
         if (q.userData.tag) cuts.push([q.userData.tag, at, n]);
         at += n;
       }
@@ -228,6 +237,12 @@ export class Builder {
       for (const k in g.attributes) {
         this.bytes += g.attributes[k].array.byteLength;
         g.attributes[k].onUpload(function () {
+          this.array = null;
+        });
+      }
+      if (g.index) {
+        this.bytes += g.index.array.byteLength;
+        g.index.onUpload(function () {
           this.array = null;
         });
       }
@@ -300,7 +315,7 @@ export class Builder {
         if (g.from > at) m.geometry.addGroup(at, g.from - at, 0);
         at = Math.max(at, g.from + g.n);
       }
-      const all = m.geometry.attributes.position.count;
+      const all = (m.geometry.index || m.geometry.attributes.position).count;
       if (at < all) m.geometry.addGroup(at, all - at, 0);
     }
   }
@@ -312,7 +327,7 @@ export class Builder {
       c.near.visible = d < (120 + slack) * reach;
       for (const k of c.kits) {
         k.im.visible = d < (k.far - 60 + slack) * reach;
-        if (k.K.plain) k.im.geometry = d > (k.im.geometry === k.K.geo ? 48 : 42) * reach ? k.K.plain : k.K.geo;
+        if (k.K.plain) k.im.geometry = d > (k.im.geometry === k.K.geo ? 62 : 55) * reach ? k.K.plain : k.K.geo;
       }
     }
   }

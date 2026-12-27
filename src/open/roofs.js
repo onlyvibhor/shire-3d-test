@@ -7,6 +7,7 @@ import { addFloor, addWall, addPost, addBlock, floorAt, collide } from './phys.j
 import { Site } from './site.js';
 import { matt, metal, stone, neon, text, sign } from './build.js';
 import { createRopeway } from './ropeway.js';
+import { roofLife } from './rooflife.js';
 
 const NEON = ['#ff4f9e', '#22e0ee', '#ffb02e', '#a56bff', '#4dffb0'];
 const CLOTH = ['#ff7eb0', '#ffd34d', '#4fc4c0', '#ff8a4c', '#c98bff', '#ffffff'];
@@ -51,7 +52,8 @@ export function buildRoofs(C, nodes) {
   const rope = matt('#e9c48f');
   const iron = metal('#4b3a55');
   const pale = stone('#ffd9c8');
-  const tile = [stone('#f7d9c4'), stone('#e39b84')];
+  const brass = metal('#d8a54a');
+  const tile = [matt('#ffe6d6'), matt('#eeb19c')];
   const net = { nodes, links: [], bounces: [], stairs: [], routes: {} };
 
   // ---------- each roof as squares you can stand on ----------
@@ -449,14 +451,6 @@ export function buildRoofs(C, nodes) {
         }
         at = Math.max(at, b);
       }
-      // (posts with a light either side of each way through)
-      for (const g of n.gaps[k]) for (const u of g) {
-        const x = k < 2 ? u : N[k][0] * (n.w / 2 + 0.05);
-        const z = k < 2 ? N[k][1] * (n.d / 2 + 0.05) : u;
-        const F = frame(n);
-        B.box(pale, 0.36, 1.35, 0.36, x, 0, z, F);
-        B.box(neon('#ffb45e'), 0.22, 0.2, 0.22, x, 1.35, z, F);
-      }
     }
   }
   function frame(n) {
@@ -707,26 +701,92 @@ export function buildRoofs(C, nodes) {
         }
       }
     }
-    for (const pts of n.pave) for (let i = 1; i < pts.length; i++) {
-      const [ax, az] = pts[i - 1];
-      const [bx, bz] = pts[i];
-      const L = Math.hypot(bx - ax, bz - az);
-      const m = Math.max(1, Math.round(L / 1.02));
-      const F = new THREE.Matrix4().makeRotationY(Math.atan2(bx - ax, bz - az));
-      for (let k = 0; k < m; k++) {
-        const t = (k + 0.5) / m;
-        const x = ax + (bx - ax) * t;
-        const z = az + (bz - az) * t;
-        F.setPosition(x, floorAt(x, z, n.y + 0.7, 0), z);
-        B.box(tile[k % 2], 1.25, 0.035 + (i % 3) * 0.004, L / m - 0.08, 0, 0, 0, F);
-        if (k % 2 === 0) for (const e of [-1, 1]) B.box(neon(n.links[0].color), 0.07, 0.06, 0.34, e * 0.7, 0, 0, F);
+    pave(n);
+    const busy = live(n);
+    furnish(n, busy ? 1 : 2);
+  }
+  // squares laid to the roof's own grid wherever the ways go, with a strip of brass or light down both sides
+  function pave(n) {
+    const [cw, cd] = [n.w / n.nx, n.d / n.nz];
+    const [tx, tz] = [Math.floor(n.nx / 2), Math.floor(n.nz / 2)];
+    const on = new Set();
+    for (const k of [...n.paved, ...n.swept]) {
+      const i = Math.floor((k % n.nx) / 2);
+      const j = Math.floor(Math.floor(k / n.nx) / 2);
+      if (i < tx && j < tz) on.add(j * tx + i);
+    }
+    // (wide enough to walk two abreast where a way runs dead straight)
+    const F = frame(n);
+    const at = (i, j) => [-n.w / 2 + (i * 2 + 1) * cw, -n.d / 2 + (j * 2 + 1) * cd];
+    const flat = new Map();
+    for (const k of on) {
+      const [i, j] = [k % tx, Math.floor(k / tx)];
+      const [lx, lz] = at(i, j);
+      if (Math.abs(lx) > n.w / 2 - cw - 0.4 || Math.abs(lz) > n.d / 2 - cd - 0.4) continue;
+      const hs = [[0, 0], [-0.9, -0.9], [0.9, -0.9], [-0.9, 0.9], [0.9, 0.9]].map(([a, b]) => floorAt(...n.at(lx + a * cw, lz + b * cd), n.y + 0.7, 0));
+      if (hs.every((h) => Math.abs(h - hs[0]) < 0.02) && Math.abs(hs[0] - n.y) < 0.5) flat.set(k, hs[0] - n.y);
+    }
+    const c = n.links[0].color;
+    for (const [k, y] of flat) {
+      const [i, j] = [k % tx, Math.floor(k / tx)];
+      const [lx, lz] = at(i, j);
+      B.box(tile[(i + j) % 2], cw * 2 - 0.05, 0.045, cd * 2 - 0.05, lx, y, lz, F);
+      for (const [a, b] of N) {
+        const [p, q] = [i + a, j + b];
+        if (p >= 0 && q >= 0 && p < tx && q < tz && flat.has(q * tx + p)) continue;
+        const lit = (i + j) % 3 === 0;
+        B.box(lit ? neon(c) : brass, a ? 0.07 : cw * 2 - 0.05, 0.06, a ? cd * 2 - 0.05 : 0.07, lx + a * (cw + 0.01), y, lz + b * (cd + 0.01), F);
       }
     }
-    furnish(n);
   }
-  function furnish(n) {
+  // people with something to do, on the floor that's left
+  function live(n) {
+    if (!n.house) return false;
+    const clearOf = [...new Set([...n.paved, ...n.swept])].map((k) => [k % n.nx, Math.floor(k / n.nx)]);
+    const doors = n.links.map((l) => (l.p.n === n ? l.p : l.q)).map((P) => [P.ix, P.iz]);
+    for (const s of net.ropeway?.stops || []) if (s.n === n) doors.push([s.px, s.pz]);
+    const ok = (k) => {
+      if (!n.free[k] || !n.main[k]) return false;
+      const i = k % n.nx;
+      const j = Math.floor(k / n.nx);
+      if (clearOf.some(([a, b]) => Math.max(Math.abs(a - i), Math.abs(b - j)) < 2)) return false;
+      const [x, z] = spot(n, k);
+      return !doors.some(([a, b]) => Math.hypot(a - x, b - z) < 1.7) && Math.abs(floorAt(x, z, n.y + 0.6, 0) - n.y) < 0.3;
+    };
+    n.life = roofLife(C, n, ok, (x, z) => floorAt(x, z, n.y + 0.6, 0), r);
+    if (n.life.length) sweep(n);
+    return n.life.length > 0;
+  }
+  const dist2 = (n, a, b) => ((a % n.nx) - (b % n.nx)) ** 2 + (Math.floor(a / n.nx) - Math.floor(b / n.nx)) ** 2;
+  // the ways a person strolling up here can take: over a roof from one way in to another
+  function strolls() {
+    for (const n of nodes) {
+      n.walks = [];
+      if (!n.links.length) continue;
+      sweep(n);
+      const inn = n.links.filter((l) => l.kind === 'bridge' || l.kind === 'rope').map((l) => [l, l.p.n === n ? l.p : l.q]);
+      if (n.stair) inn.push([null, { q: n.stair.cell }]);
+      for (let i = 0; i < inn.length; i++) for (let j = i + 1; j < inn.length; j++) {
+        const w = way(n, inn[i][1].q, new Set([inn[j][1].q]));
+        if (w) n.walks.push({ n, a: inn[i][0], b: inn[j][0], pts: w.pts });
+      }
+      // (only one way in: to the far end of the paving, a look over the wall, and back)
+      if (inn.length && !n.walks.length) {
+        const end = [...n.paved].filter((k) => n.free[k]).sort((a, b) => dist2(n, b, inn[0][1].q) - dist2(n, a, inn[0][1].q))[0];
+        const w = end >= 0 && way(n, inn[0][1].q, new Set([end]));
+        if (w && w.pts.length > 1) n.walks.push({ n, a: inn[0][0], b: null, pts: w.pts });
+      }
+    }
+  }
+  function furnish(n, left = 2) {
     const spots = [];
     for (let k = 0; k < n.free.length; k++) if (n.main[k] && !n.paved.has(k)) spots.push(k);
+    const taken = (x, z, m) => C.roofScenes?.some((q) => {
+      if (q.n !== n) return false;
+      const [dx, dz] = [x - q.x, z - q.z];
+      const [c, s] = [Math.cos(q.yaw), Math.sin(q.yaw)];
+      return Math.abs(dx * c - dz * s) < q.w / 2 + m && Math.abs(dx * s + dz * c) < q.d / 2 + m;
+    });
     const nearPath = (k, m) => {
       const i = k % n.nx;
       const j = Math.floor(k / n.nx);
@@ -734,7 +794,6 @@ export function buildRoofs(C, nodes) {
       return net.ropeway?.stops.some((s) => s.n === n && Math.hypot(s.px - spot(n, k)[0], s.pz - spot(n, k)[1]) < m + 1.4) || n.links.some((l) => [l.p, l.q].some((P) => P.n === n && Math.hypot(P.ix - spot(n, k)[0], P.iz - spot(n, k)[1]) < m + 1));
     };
     const things = ['crates', 'charpai', 'line', 'wall', 'crates', 'coop', 'charpai', 'mats'];
-    let left = 2;
     for (let t = 0; t < 18 && left && spots.length; t++) {
       const k = spots[Math.floor(r() * spots.length)];
       const [x, z] = spot(n, k);
@@ -742,7 +801,7 @@ export function buildRoofs(C, nodes) {
       const size = kind === 'crates' ? 1.25 : kind === 'charpai' ? 1.35 : 1.1;
       const [lx, lz] = n.to(x, z);
       if (Math.abs(lx) > n.w / 2 - size - 0.5 || Math.abs(lz) > n.d / 2 - size - 0.5) continue;
-      if (nearPath(k, size + 0.75) || collide(x, z, size, n.y, 2.4, 0.3).hit || Math.abs(floorAt(x, z, n.y + 0.6, 0) - n.y) > 0.4) continue;
+      if (nearPath(k, size + 0.75) || taken(x, z, size + 0.3) || collide(x, z, size, n.y, 2.4, 0.3).hit || Math.abs(floorAt(x, z, n.y + 0.6, 0) - n.y) > 0.4) continue;
       thing(kind, n, new Site(C, x, z, n.yaw + (Math.floor(r() * 4) * Math.PI) / 2, floorAt(x, z, n.y + 0.6, 0)));
       left--;
     }
@@ -822,7 +881,7 @@ export function buildRoofs(C, nodes) {
   const talk = [['kitetug', 'Kite flyer', ['Pull, then let it go. Pull, then let it go.', 'The wind is better up here.', 'You can walk half the city without touching the street.']], ['phone', 'Rooftop regular', ['I never take the stairs any more. Bridges only.', 'That rope drops you right on the next roof.']], ['coffee', 'Neighbour', ['Mind the washing.', 'Sprint at the board and you clear it. Every time.', 'The string beds? Jump on one. You will see.']], ['wave', 'Runner', ['Race you to the last roof.', 'Hold Shift and the edges take care of themselves.']]];
   let who = 0;
   nodes.forEach((n, i) => {
-    if (!n.house || !n.links.length || i % 3) return;
+    if (!n.house || !n.links.length || n.life?.length || i % 2) return;
     for (let t = 0; t < 14; t++) {
       const k = Math.floor(r() * n.main.length);
       const [x, z] = spot(n, k);
@@ -832,6 +891,8 @@ export function buildRoofs(C, nodes) {
       break;
     }
   });
+
+  strolls();
 
   // ---------- the runs ----------
   // a line over roofs and across the ways between them, point by point: what the race follows

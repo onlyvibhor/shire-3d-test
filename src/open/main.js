@@ -34,6 +34,7 @@ import { floorAt, collide, inside, slabBetween, inWater, surface } from './phys.
 import * as phys from './phys.js';
 import { makeMats, registerKit, plainKits, M } from './build.js';
 import { createCore } from './core.js';
+import { createVoices, createPartyMusic } from './voices.js';
 import { buildLand, buildSky, buildRoads, buildSigns, registerNature, plantLand } from './land.js';
 import { fillStreets } from './houses.js';
 import { dressCity, buildGates } from './dress.js';
@@ -136,6 +137,13 @@ C.B.build(world);
 C.garage = createGarage(C);
 C.traffic = createTraffic(C, LOW || isTouch ? 14 : 32);
 C.people = createPeople(C, LOW || isTouch ? 14 : 30);
+C.voices = createVoices(C);
+const partyMusic = createPartyMusic(C);
+C.dance = () => {
+  state.pose = Math.random() < 0.5 ? 'dance' : 'dance2';
+  state.poseUntil = C.time + 9;
+  player.beatT = undefined;
+};
 await step('Opening the shops', 0.56);
 
 // every picture that isn't up yet, on the houses, along the streets and over the roads; the numbered
@@ -1318,9 +1326,12 @@ function proximity(t) {
   let line = null;
   if (!state.indoor && !driver.S.on) {
     const m = C.people.talking(P.x, P.y, P.z);
-    if (m) {
+    if (!m) C.voices.line(null);
+    else {
       tmp.copy(m.p.root.position).setY(m.p.root.position.y + 2.15).project(camera);
-      if (tmp.z < 1) line = { name: m.slot.role || 'Local', text: m.slot.lines[Math.floor(t / 5) % m.slot.lines.length], color: '#ff7eb0', x: (tmp.x * 0.5 + 0.5) * innerWidth, y: (-tmp.y * 0.5 + 0.5) * innerHeight };
+      const text = m.slot.lines[Math.floor(t / 5) % m.slot.lines.length];
+      if (!game?.shoots?.run) C.voices.line(m.p, text);
+      if (tmp.z < 1) line = { name: m.slot.role || 'Local', text, color: m.loud ? '#ffb02e' : '#ff7eb0', x: (tmp.x * 0.5 + 0.5) * innerWidth, y: (-tmp.y * 0.5 + 0.5) * innerHeight };
     }
   }
   ui.speech(line);
@@ -1804,6 +1815,8 @@ function tick(dt) {
     C.garage.update(P, dt);
     C.traffic.update(t, dt, P);
     C.people.update(t, dt, P);
+    C.voices.update(dt, P, !!game?.shoots?.run || driver.S.on && Math.abs(driver.S.v) > 12);
+    partyMusic.update(P, !!game?.shoots?.run);
     if (driver.S.on) driver.D.vel(rolls);
     C.smash.update(dt, P, driver.S.on ? Object.assign(rolls, { x: P.x, y: P.y, z: P.z, vx: rolls.x, vz: rolls.z, v: state.speed }) : null);
     effects.update(t, dt);

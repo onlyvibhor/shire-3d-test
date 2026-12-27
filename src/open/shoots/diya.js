@@ -158,7 +158,8 @@ export const diya = {
           h.position.set(...at(e * (rr + 0.05 + (push > 0.1 ? 0.03 : 0)), 0.5 + y * shape.H, 1.46));
           h.rotation.set(0, s.yaw, Math.sin(m.t * 20) * 0.02);
         });
-        if (Math.abs(push) > 0.3) m.sfx('tick', { gap: 0.22 });
+        m.bed('wheel', 0.75, { rate: clamp(Math.abs(push)) });
+        if (Math.abs(push) > 0.3 && Math.random() < dt * 4) m.sfx('squelch', { gap: 0.2 });
         m.hud({ time: T, goal: `${shape.name}: ${shape.tip.toLowerCase()}`, meters: [{ name: 'Fills the green', v: shown, color: f > 0.8 ? '#58f0a0' : '#ffcf4a' }] });
         return done || T <= 0 || f > 0.955;
       });
@@ -166,12 +167,13 @@ export const diya = {
       const f = clamp(fit());
       craft += f / 2;
       m.word(f > 0.85 ? 'She’s nodding!' : f > 0.6 ? 'It holds water' : 'It has character', f > 0.6);
-      m.sfx(f > 0.6 ? 'goal' : 'bump');
+      m.sfx(f > 0.6 ? 'right' : 'wrong');
       await m.wait(1.1);
     }
     m.hud(null);
     m.view(null);
     goal.visible = false;
+    m.bed('wheel', 0);
     hands.forEach((h) => (h.visible = false));
     m.cut({ pos: at(-0.7, 1.7, 3.6), look: at(-1.9, 1.5, 0.4), fov: 34 });
     await m.say(potter, craft > 0.8 ? 'Hm. …Hm! I’ve had apprentices cry before they got that far.' : 'It leans a bit. So do I. It’ll burn.');
@@ -309,16 +311,18 @@ export const diya = {
       const sp = Math.hypot(P.x - lastP.x, P.z - lastP.z) / Math.max(dt, 0.001);
       lastP = { x: P.x, z: P.z };
       gustT -= dt;
-      if (gustT < 0.8 && !gust && gustT + dt >= 0.8) m.word('Wind!', false), m.sfx('flap');
+      if (gustT < 0.8 && !gust && gustT + dt >= 0.8) m.word('Wind!', false), m.sfx('gust');
       if (gustT < 0) (gust = 1.5), (gustT = 5.2 + Math.random() * 2.4);
       if (gust > 0) {
         gust = Math.max(0, gust - dt);
         if (Math.random() < dt * 14) env.fx.puff(P.x + (Math.random() - 0.5) * 5, P.y + 1 + Math.random(), P.z + (Math.random() - 0.5) * 5, '#e8d2b8', 1, 0.7);
       }
+      m.bed('flame', dead ? 0 : 0.35 + life * 0.45);
+      m.bed('wind', gust > 0 ? (cup > 0 ? 0.3 : 0.75) : 0, { rate: 0.9 });
       if (!dead) {
         life += dt * (gust > 0 && cup <= 0 ? -0.62 : sp > 6.4 ? -0.1 * (cup > 0 ? 0.3 : 1) : 0.05);
         life = Math.min(1, life);
-        if (life <= 0) (dead = true), outs++, m.sfx('time'), m.word('It’s out!', false), m.line(girl, 'It’s OUT! It’s okay! Get it from one that’s lit!');
+        if (life <= 0) (dead = true), outs++, m.sfx('snuff'), m.word('It’s out!', false), m.line(girl, 'It’s OUT! It’s okay! Get it from one that’s lit!');
       }
       const d = target();
       if (!d) return true;
@@ -326,7 +330,7 @@ export const diya = {
         const [b, bd] = relight();
         light.tint('#ff8d97');
         light.at(b, 2.6);
-        if (bd < 2.8) m.action('Light it again', 'e', () => ((dead = false), (life = 1), m.sfx('collect'), light.tint('#ffb46a')));
+        if (bd < 2.8) m.action('Light it again', 'e', () => ((dead = false), (life = 1), m.sfx('ignite'), light.tint('#ffb46a')));
         else m.action(null);
       } else {
         light.at(d, d.own ? 2 : 4);
@@ -339,8 +343,8 @@ export const diya = {
             const w = near.o.localToWorld(new THREE.Vector3(...q));
             burning.push(flame(w.x, w.y, w.z, 0.95));
           });
-          m.sfx('collect', { n: litN });
-          m.sfx('bell');
+          m.sfx('ignite');
+          m.sfx('temple', { n: litN - 1 });
           C.lantern?.(near.x, near.y + 3, near.z);
           for (const c of crowd.list) if (Math.hypot(c.x - near.x, c.z - near.z) < 4) c.mood = 1;
           m.line(...SAY[litN - 1]);
@@ -365,6 +369,7 @@ export const diya = {
     m.hud(null);
     env.arrow(null);
     light.at(null);
+    m.bed('wind', 0);
     await m.wait(1.2);
 
     // ---------- everybody's ----------
@@ -417,7 +422,8 @@ export const diya = {
       m.pan({ pos: at(2, 2.0, 9), look: at(0, 1.4, -4), fov: 50 }, { pos: at(8, 30, 46), look: at(0, 0, -8), fov: 54 }, 7.5);
     });
     for (let i = 0; i < 9; i++) C.lantern?.(...at(-12 + i * 3, 3 + (i % 3) * 2, -6 - (i % 4) * 3));
-    m.sfx('roar');
+    m.sfx('crowd', { k: 0.8 });
+    m.sfx('temple');
     await m.wait(3.6);
     m.view(`<div class="ctitle"><h2>${idea.id === 'two' ? 'One diya.<br>Two homes.' : idea.id === 'sale' ? 'Lamps, from ₹9' : 'Feel the glow'}</h2><p>${face.id === 'her' ? 'Made by hand, on this lane, by her' : face.id === 'logo' ? 'And here’s the logo' : 'And here’s a film star'}</p></div>`);
     m.sting('badge');

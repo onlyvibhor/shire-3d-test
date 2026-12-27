@@ -6,6 +6,7 @@ import { addBlock, addWall, addPost } from './phys.js';
 import { roofNode, solidStuff, buildRoofs } from './roofs.js';
 import { roseBlock, rosePart } from '../rose.js';
 import { matt, metal, stone, neon, glass, wallTile, tint, M, frameAt, text, sign } from './build.js';
+import { roofWall, wallRun, cornerPier, gatePier, wallColours, duct, tank, dish, mast, COPPER, VERDI } from './roofkit.js';
 
 export const NEON = ['#ff4f9e', '#22e0ee', '#ffb02e', '#a56bff', '#4dffb0'];
 // each district's own shade of the same stone and brick
@@ -22,73 +23,140 @@ export const skin = (key) => {
 const p = new THREE.Vector3();
 // ---------- the wiring: what turns a Jaipur house into a cyberpunk one ----------
 // w wide, d deep, h tall at the front face (+z); `names` go up in lights
-export function wire(B, F, w, d, h, r, names, { roof = true, dense = 1 } = {}) {
+// `tiers`: the house's storeys, each set back from the one below, so everything is fixed to a wall that's there;
+// `stuff`: what already stands on its roof
+export function wire(B, F, w, d, h, r, names, { roof = true, dense = 1, tiers = [{ x: 0, z: 0, w, d, y: h }], stuff = [], turrets = [[]] } = {}) {
   const c = NEON[Math.floor(r() * NEON.length)];
   const c2 = NEON[Math.floor(r() * NEON.length)];
+  const at = (y) => tiers.find((t) => y < t.y - 0.05) || tiers.at(-1);
+  const low = tiers[0].y; // the top of the wall that rises straight from the street
   const f = d / 2;
   // light up the corners and along the storeys
-  for (const s of [-1, 1]) if (r() < 0.8 * dense) B.box(neon(s > 0 ? c : c2), 0.1, h * (0.45 + r() * 0.5), 0.1, s * (w / 2 + 0.06), 5, f + 0.06, F);
+  for (const s of [-1, 1]) if (r() < 0.8 * dense) {
+    const tall = Math.min(low - 5.6, h * (0.45 + r() * 0.5));
+    const out = turrets[0]?.includes(s) ? 0.45 : 0;
+    B.box(neon(s > 0 ? c : c2), 0.1, tall, 0.1, s * (w / 2 + out + 0.06), 5.4, f + out + 0.06, F);
+  }
   if (r() < 0.75) B.box(neon(c), w * 0.92, 0.09, 0.09, 0, 5.35, f + 0.95, F);
-  for (let y = 9; y < h - 1; y += 7 + r() * 6) if (r() < 0.5) B.box(neon(c2), w * (0.3 + r() * 0.6), 0.07, 0.07, 0, y, f + 0.68, F);
+  for (let y = 9; y < h - 1; y += 7 + r() * 6) if (r() < 0.5) {
+    const t = at(y);
+    B.box(neon(c2), t.w * (0.3 + r() * 0.6), 0.07, 0.07, 0, y, t.z + t.d / 2 + 0.05, F);
+  }
   // a name down the corner, another over the door
   if (names?.length && h > 9) {
+    const top = Math.max(9.2, Math.min(h, low));
     const t = text(names[Math.floor(r() * names.length)].toUpperCase(), { fg: c });
-    const sw = Math.min(1.15, (h - 6) / t.aspect);
+    const sw = Math.min(1.15, (top - 6) / t.aspect);
     const s = r() < 0.5 ? -1 : 1;
     const len = sw * t.aspect;
-    const y = Math.min(h - len / 2 - 0.5, 5.8 + len / 2 + r() * 3);
-    B.box(matt('#1d1430'), 0.16, len + 0.5, sw + 0.35, s * (w / 2 - 0.15), y - len / 2 - 0.25, f + 1.2, F);
-    for (const e of [-1, 1]) sign(B, t, sw, s * (w / 2 - 0.15) + e * 0.1, y, f + 1.2, F, { up: true, yaw: (e * Math.PI) / 2 });
-    B.box(neon(c), 0.2, 0.06, sw + 0.4, s * (w / 2 - 0.15), y + len / 2 + 0.25, f + 1.2, F);
-    B.bar(metal('#4b3a55'), [s * (w / 2 - 0.15), y + len * 0.3, f], [s * (w / 2 - 0.15), y + len * 0.3, f + 0.8], 0.06, F);
+    const y = Math.min(top - len / 2 - 0.5, 5.8 + len / 2 + r() * 3);
+    const z = f + 1.3;
+    B.box(matt('#1d1430'), 0.16, len + 0.5, sw + 0.35, s * (w / 2 - 0.15), y - len / 2 - 0.25, z, F);
+    for (const e of [-1, 1]) sign(B, t, sw, s * (w / 2 - 0.15) + e * 0.1, y, z, F, { up: true, yaw: (e * Math.PI) / 2 });
+    B.box(neon(c), 0.2, 0.06, sw + 0.4, s * (w / 2 - 0.15), y + len / 2 + 0.25, z, F);
+    for (const k of len > 1.4 ? [-0.32, 0.32] : [0]) B.bar(metal('#4b3a55'), [s * (w / 2 - 0.15), y + len * k, f - 0.05], [s * (w / 2 - 0.15), y + len * k, z - sw / 2], 0.055, F);
     if (r() < 0.8) sign(B, text(names[Math.floor(r() * names.length)], { fg: '#fff3dc' }), 0.7, 0, 4.7, f + 0.2, F, { max: w - 1.5 });
   }
-  // pipes, vents and boxes on the walls
-  const cu = metal(r() < 0.5 ? '#c07a50' : '#5f9f8c');
+  // pipes on the walls: out of the stone, up, and back into it
+  const copper = r() < 0.5;
+  const cu = { mat: metal(copper ? COPPER : VERDI), sides: 8 };
+  const cols = Math.max(1, Math.floor((w - 3) / 3.1));
+  const used = new Set();
   for (let i = 0; i < 2 + r() * 3 * dense; i++) {
-    const x = (r() - 0.5) * w * 0.9;
-    const s = r() < 0.5 ? 1 : -1;
-    const y0 = 5.6;
-    const y1 = y0 + (h - y0) * (0.4 + r() * 0.6);
-    const z = s * (f + 0.16);
-    B.bar(cu, [x, y0, z], [x, y1, z], 0.11, F);
-    B.bar(cu, [x, y1, z], [x + (r() - 0.5) * 3, y1, z], 0.11, F);
-    B.box(metal('#4b3a55'), 0.36, 0.2, 0.36, x, y0 + (y1 - y0) * 0.5, z, F);
+    const u = r() - 0.5;
+    const front = r() < 0.5;
+    const y0 = 5.75;
+    const y1 = Math.min(low - 0.7, y0 + (h - y0) * (0.4 + r() * 0.6));
+    const side = (r() - 0.5) * 3;
+    // (at the front, between the bays)
+    const k = Math.round(u * cols + cols / 2);
+    const x = front ? Math.max(-w / 2 + 0.5, Math.min(w / 2 - 0.5, (k - cols / 2) * 3.1)) : Math.round((u * w * 0.8) / 0.7) * 0.7;
+    const id = `${front}${x.toFixed(1)}`;
+    if (used.has(id) || y1 < y0 + 1.2 || (front && turrets[0]?.some((s) => x * s > w / 2 - 2.4))) continue;
+    used.add(id);
+    const s = front ? 1 : -1;
+    const wall = s * f;
+    const z = s * (f + 0.2);
+    const run = [[x, y0, wall], [x, y0, z], [x, y1, z]];
+    if (!front && Math.abs(side) > 0.7) {
+      const x1 = Math.max(-w / 2 + 0.4, Math.min(w / 2 - 0.4, x + side));
+      if (Math.abs(x1 - x) > 0.5) run.push([x1, y1, z], [x1, y1, wall]);
+      else run.push([x, y1, wall]);
+    } else run.push([x, y1, wall]);
+    duct(B, F, run, 0.105, { ...cu, back: { dir: [0, 0, -s], gap: 0.2 } });
   }
+  // (the coolers, on their brackets)
   for (let i = 0; i < 3 + h / 7; i++) {
     const side = r() < 0.5 ? -1 : 1;
     const y = 5.5 + r() * (h - 7);
-    const z = (r() - 0.5) * d * 0.7;
-    B.box(metal('#c9bfc4'), 0.6, 0.75, 1.1, side * (w / 2 + 0.28), y, z, F);
-    B.box(metal('#3a3142'), 0.06, 0.55, 0.8, side * (w / 2 + 0.6), y + 0.1, z, F);
+    const u = r() - 0.5;
+    const t = at(y + 0.8);
+    const z = t.z + t.d * (0.17 + (u + 0.5) * 0.18);
+    const x = side * (t.x + t.w / 2);
+    B.box(metal('#d8d0d6'), 0.6, 0.75, 1.1, x + side * 0.32, y, z, F);
+    B.box(metal('#3a3142'), 0.05, 0.55, 0.76, x + side * 0.635, y + 0.1, z, F);
+    for (const e of [-0.38, 0.38]) B.box(metal('#4b3a55'), 0.66, 0.07, 0.07, x + side * 0.33, y - 0.07, z + e, F), B.bar(metal('#4b3a55'), [x, y - 0.5, z + e], [x + side * 0.56, y - 0.05, z + e], 0.03, F, 4);
   }
   if (!roof) return c;
+  const T = tiers.at(-1);
+  const H = T.y + (stuff.length || tiers.length > 1 ? 0.08 : 0);
   const solid = (r0, x, z, y0, y1) => {
-    p.set(x, h, z).applyMatrix4(F);
+    p.set(x, H, z).applyMatrix4(F);
     addPost(p.x, p.z, r0, p.y + y0, p.y + y1);
   };
-  solid(0.95, -w * 0.28, -d * 0.2, 0, 2.1);
-  solid(0.12, w * 0.3, -d * 0.25, 0, 4);
-  // up on top: tanks, dishes, masts, a halo or a hologram
-  B.cyl(metal('#5f9f8c'), 0.9, 0.9, 1.5, -w * 0.28, h + 0.6, -d * 0.2, F, 12);
-  B.cyl(metal('#4b3a55'), 0.08, 0.03, 4 + r() * 5, w * 0.3, h, -d * 0.25, F, 5);
-  B.ball(neon('#ff3b4f'), 0.14, w * 0.3, h + 4.2, -d * 0.25, F);
+  // somewhere up there with nothing on it yet
+  const mine = [];
+  const spot = (R, l) => {
+    for (const [a, b] of l) {
+      const x = a * T.w;
+      const z = T.z + b * T.d;
+      if (Math.abs(x) > T.w / 2 - R - 0.35 || Math.abs(z - T.z) > T.d / 2 - R - 0.35) continue;
+      const hit = [...stuff, ...mine].some((q) => {
+        if (q.lawn) return false;
+        const [hw, hd] = q.hall ? [3.3 * q.k, 2.3 * q.k] : q.r ? [q.r, q.r] : [q.w / 2, q.d / 2];
+        return Math.abs(x - q.x) < hw + R + 0.1 && Math.abs(z - q.z) < hd + R + 0.1;
+      });
+      if (hit) continue;
+      mine.push({ x, z, r: R });
+      return [x, z];
+    }
+    return null;
+  };
+  // up on top: a tank, a mast, a dish, a halo
+  const t1 = spot(1.1, [[-0.28, -0.2], [-0.36, -0.34], [0.36, -0.34], [-0.36, 0.05], [0.36, 0.05], [0.3, 0.3], [-0.3, 0.3]]);
+  if (t1) tank(B, F, t1[0], H, t1[1], copper ? '#c98a63' : '#5fa592'), solid(0.98, ...t1, 0, 2.2);
+  const tall = 4 + r() * 5;
+  const m1 = spot(0.35, [[0.3, -0.25], [0.42, -0.4], [-0.42, -0.4], [0.42, 0.1], [-0.42, 0.1]]);
+  if (m1) mast(B, F, m1[0], H, m1[1], tall), solid(0.14, ...m1, 0, 4);
   if (r() < 0.6) {
-    const g = new THREE.SphereGeometry(1, 12, 6, 0, Math.PI * 2, 0, 0.9);
-    g.rotateX(2.2);
-    g.translate(w * 0.05, h + 1.9, -d * 0.28);
-    B.put(matt('#fff1e2'), g, F);
-    B.cyl(metal('#4b3a55'), 0.07, 0.07, 1.6, w * 0.05, h, -d * 0.28, F, 5);
-    solid(0.5, w * 0.05, -d * 0.28, 0, 2.4);
+    const q = spot(0.8, [[0.05, -0.28], [0.12, -0.38], [-0.1, -0.38], [0.38, -0.1], [-0.38, -0.1], [0.38, 0.3]]);
+    if (q) dish(B, F, q[0], H, q[1]), solid(0.5, ...q, 0, 2.4);
   }
   if (r() < 0.4) {
-    const g = new THREE.TorusGeometry(Math.min(w, d) * 0.42, 0.09, 6, 40);
-    g.rotateX(Math.PI / 2 + (r() - 0.5) * 0.4);
-    g.translate(0, h + 4 + r() * 2, 0);
+    // held up by four arms from the corners of the wall
+    const R = Math.min(T.w, T.d) * 0.42;
+    r();
+    const y = H + 4.2 + r() * 1.6;
+    const g = new THREE.TorusGeometry(R, 0.085, 8, 56);
+    g.rotateX(Math.PI / 2);
+    g.translate(0, y, T.z);
     B.put(neon(c), g, F);
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+      const n = Math.hypot(T.w, T.d);
+      B.bar(metal('#4b3a55'), [(sx * T.w) / 2, H + 1.3, T.z + (sz * T.d) / 2], [(sx * T.w * R) / n, y, T.z + (sz * T.d * R) / n], 0.05, F, 6);
+    }
   }
   return c;
 }
+
+// the stonework and plumbing handed to the block builder
+const KIT = {
+  copper: () => metal(COPPER),
+  wall: (B, F, o) => roofWall(B, F, o),
+  pipe: (B, F, pts, r, green, back) => duct(B, F, pts, r, { mat: metal(green ? VERDI : COPPER), back, band: green ? '#22e0ee' : '#ffb45e' }),
+};
+const kitFor = (key) => ({ ...KIT, wall: (B, F, o) => roofWall(B, F, { ...o, tone: TONE[key] }) });
+const TONE = { razorpay: '#e2b4b6', awards: '#eab58c', social: '#e8a08f', grofers: '#e9a878', mentorship: '#e0b698', art: '#e7a3a4', ai: '#d3a3bd', plaza: '#e8a692', films: '#dba995' };
 
 // ---------- towers: a haveli at the foot, glass and stone fins above, chhatris at the top ----------
 export function tower(Ctx, x, z, yaw, w, d, H, r, key, names, { block = true, y = ground(x, z) } = {}) {
@@ -97,7 +165,7 @@ export function tower(Ctx, x, z, yaw, w, d, H, r, key, names, { block = true, y 
   const c = NEON[Math.floor(r() * 5)];
   const c2 = NEON[Math.floor(r() * 5)];
   const base = 11.5;
-  roseBlock(B, F, w, d, base, r, { near: 2, board: false, skin: skin(key), signs: false });
+  roseBlock(B, F, w, d, base, r, { near: 2, board: false, skin: skin(key), signs: false, kit: kitFor(key) });
   let cw = w * 0.86;
   let cd = d * 0.86;
   let y0 = base + 0.4;
@@ -213,7 +281,16 @@ export function haveli(s, w, d, n, { key = 'plaza', pics = null, roof = null, na
   // the roof: rails, corner chhatris, a gap where the stairs arrive
   const H = n * rise;
   const e = 0.25;
-  if (!airy) s.rail(-w / 2 - e, d / 2 + e, w / 2 + e, d / 2 + e, H, { light });
+  const tone = wallColours(TONE[key]);
+  // (as solid as the rails were)
+  const edge = (x0, z0, x1, z1, y) => {
+    const L = Math.hypot(x1 - x0, z1 - z0);
+    if (L < 0.2) return;
+    wallRun(B, s.F, x0, z0, x1, z1, y, tone, { light, ends: [false, false] });
+    s.block(L, 0.3, (x0 + x1) / 2, y - 0.2, y + 1.12, (z0 + z1) / 2, -Math.atan2(z1 - z0, x1 - x0));
+  };
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) cornerPier(B, s.F, sx * (w / 2 + e), sz * (d / 2 + e), H, tone);
+  if (!airy) edge(-w / 2 - e, d / 2 + e, w / 2 + e, d / 2 + e, H);
   // (the back and the side away from the stairs wait for the bridges)
   (s.C.openRoofs ||= []).push(roofNode({
     x: s.x, z: s.z, yaw: s.yaw, w: w + 0.6, d: d + 0.6, y: s.y + H, key, sides: [1, side > 0 ? 3 : 2, ...(airy ? [0] : [])],
@@ -222,16 +299,18 @@ export function haveli(s, w, d, n, { key = 'plaza', pics = null, roof = null, na
         const L = (k < 2 ? w : d) / 2 + e;
         let at = -L;
         for (const [a, b] of [...gaps[k].sort((p, q) => p[0] - q[0]), [L, L]]) {
-          if (k < 2) s.rail(at, (k ? -1 : 1) * (d / 2 + e), a, (k ? -1 : 1) * (d / 2 + e), H, { light });
-          else s.rail(-side * (w / 2 + e), at, -side * (w / 2 + e), a, H, { light });
+          const P = (u) => (k < 2 ? [u, (k ? -1 : 1) * (d / 2 + e)] : [-side * (w / 2 + e), u]);
+          edge(...P(at), ...P(a), H);
+          for (const u of [a, b]) if (Math.abs(u) < L - 0.3) gatePier(B, s.F, ...P(u), H, tone);
           at = b;
         }
       }
     },
   }));
   const zt = -side * top;
-  s.rail(side * (w / 2 + e), -d / 2 - e, side * (w / 2 + e), zt - 0.95, H, { light });
-  s.rail(side * (w / 2 + e), zt + 0.95, side * (w / 2 + e), d / 2 + e, H, { light });
+  edge(side * (w / 2 + e), -d / 2 - e, side * (w / 2 + e), zt - 0.95, H);
+  edge(side * (w / 2 + e), zt + 0.95, side * (w / 2 + e), d / 2 + e, H);
+  for (const u of [zt - 0.95, zt + 0.95]) if (Math.abs(u) < d / 2 - 0.3) gatePier(B, s.F, side * (w / 2 + e), u, H, tone);
   for (const [x, z] of [[-side * (w / 2 - 1.4), -d / 2 + 1.4], [-side * (w / 2 - 1.4), d / 2 - 1.4]]) {
     rosePart(B, 'chhatri', x, H, z, 0, 0.62, s.F);
     s.post(0.5, x, H, H + 3, z);
@@ -321,13 +400,13 @@ export function fillStreets(Ctx) {
         made.push({ x, z, yaw, w, d, H: tall, y, tower: true, key: D.key, t });
       } else {
         const H = Math.min(tall, 26);
-        const b = roseBlock(B, F, w, d, H, r, { near: 2, board: r() < 0.75, skin: sk, signs: false, late: true });
+        const b = roseBlock(B, F, w, d, H, r, { near: 2, board: r() < 0.75, skin: sk, signs: false, late: true, kit: kitFor(D.key) });
         for (const q of b.boards) boards.push({ ...q, y0: y, key: D.key });
         // as solid as it looks, terrace by terrace
         b.tiers.forEach((t, i) => addBlock(x + Math.sin(yaw) * t.z, z + Math.cos(yaw) * t.z, t.w, t.d, yaw, i ? y + b.tiers[i - 1].y - 0.1 : y - 2, y + t.y + 0.08));
         const t = b.tiers.at(-1);
         solidStuff(b, x, y, z, yaw);
-        wire(B, F, w, d, Math.min(H, b.top), r, names);
+        wire(B, F, w, d, Math.min(H, b.top), r, names, { tiers: b.tiers, stuff: b.stuff, turrets: b.turrets });
         const q = { x, z, yaw, w, d, H: b.top, y, key: D.key, front: b.front };
         made.push(q);
         roofs.push(roofNode({ x: x + Math.sin(yaw) * t.z, z: z + Math.cos(yaw) * t.z, yaw, w: t.w, d: t.d, y: y + t.y + 0.08, key: D.key, rim: b.rim, house: q }));

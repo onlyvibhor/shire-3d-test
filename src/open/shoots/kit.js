@@ -3,6 +3,7 @@
 // what they're written with: the camera, the talking, the questions, the counters, and the way out.
 import './shoots.css';
 import { pad, rumble } from '../pad.js';
+import { createBeds } from './sounds.js';
 
 const STOP = { stop: true };
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
@@ -19,6 +20,7 @@ export const mix = (a, b, u) => a + (b - a) * u;
 const reading = (s) => 1.1 + String(s).split(/\s+/).length * 0.27;
 
 export function createKit(env) {
+  const beds = createBeds();
   const { C, state, sfx, sting, setSky, ui, stick } = env;
   // what's being held down: scripts with a machine to work read it, even while the camera's theirs
   const down = new Set();
@@ -45,7 +47,9 @@ export function createKit(env) {
       R.tasks.push({ test, ok, no });
     });
     const m = {
-      R, env, C, state, sfx, rumble,
+      R, env, C, state, rumble,
+      // (you're heard from where you stand; when it's the camera that's there, it's simply near)
+      sfx: (id, o) => sfx(id, o?.pos && R.cam && !R.cam.walk ? { ...o, pos: undefined } : o),
       get t() { return R.t; },
       until: (fn) => wait((dt) => fn(dt)),
       wait: (s) => wait((dt) => (s -= dt) <= 0),
@@ -63,6 +67,8 @@ export function createKit(env) {
       },
       music: (id, energy = 0.5) => (R.music = { id, energy }),
       sting,
+      // something that goes on sounding while it's going on (sounds.js); 0 stops it
+      bed: (id, level, o) => !R.dead && beds.set(id, level, o?.pos && R.cam && !R.cam.walk ? { ...o, pos: undefined } : o),
       // left/right and up/down, from whatever you play with: 1 is right, 1 is up
       axis() {
         const on = (...k) => (k.some((q) => down.has(q)) ? 1 : 0);
@@ -231,6 +237,8 @@ export function createKit(env) {
         const clock = o.time === undefined ? o.big ?? '' : `${Math.floor(Math.max(0, o.time) / 60)}:${String(Math.floor(Math.max(0, o.time) % 60)).padStart(2, '0')}`;
         if (s.clock !== clock) a.textContent = clock;
         if (s.goal !== o.goal) b.textContent = o.goal || '';
+        const n = Math.ceil(o.time);
+        if (n !== s.n && n < 6 && n > 0 && s.n) sfx('low', { n });
         a.classList.toggle('is-low', o.time !== undefined && o.time < 15);
         const M = hud.querySelector('.ch__m');
         const list = o.meters || [];
@@ -240,7 +248,7 @@ export function createKit(env) {
           M.children[i].querySelector('s').style.transform = `scaleX(${clamp(q.v, 0, 1).toFixed(3)})`;
           M.children[i].classList.toggle('is-low', q.v < 0.25);
         });
-        R.hud = { clock, goal: o.goal, key };
+        R.hud = { clock, goal: o.goal, key, n };
       },
       word(text, good = true) {
         word.textContent = text;
@@ -332,7 +340,15 @@ export function createKit(env) {
           ${real ? `<button class="ce__r" data-do="real"><img src="${esc(real.img)}" alt=""><span><em>${esc(real.say)}</em><b>${esc(real.title)}</b></span></button>` : ''}
           <div class="gd__b"><button class="btn" data-do="done">Back to the city <kbd>E</kbd></button><button class="btn btn--ghost" data-do="again">Make another</button>${extra.map((x) => `<button class="btn btn--ghost" data-do="${x.id}">${esc(x.name)}</button>`).join('')}</div></div>`;
         end.classList.add('is-on');
+        beds.clear();
         sting(stars ? 'win' : 'lose');
+        // (each star lands with its picture)
+        let lit = 0;
+        let clock = -0.35;
+        m.each((dt) => {
+          clock += dt;
+          if (lit < stars && clock >= lit * 0.22) sfx('star', { n: lit++, gap: 0 });
+        });
         if (stars === 3) {
           const P = state.pos;
           let n = 0;
@@ -340,6 +356,7 @@ export function createKit(env) {
           m.each((dt) => {
             if (n > 5 || (next -= dt) > 0) return;
             next = 0.7;
+            sfx(n % 2 ? 'boom' : 'launch', { gap: 0 });
             C.fireworks(P.x + Math.sin(n * 2.4) * 14, P.y + 13 + (n % 3) * 3, P.z + Math.cos(n * 2.4) * 14);
             C.confetti(P.x, P.z, ['#ffcf4a', def.color, '#35c7d6'][n++ % 3], 40, P.y + 3);
           });
@@ -378,7 +395,7 @@ export function createKit(env) {
       talk.classList.remove('is-on');
       void talk.offsetWidth;
       talk.classList.add('is-on');
-      sfx('mumble', { n: Math.min(9, Math.ceil(text.length / 8)), pitch: w.voice || 1, rough: w.rough || 0 });
+      sfx('mumble', { text, pitch: w.voice || 1, rough: w.rough || 0 });
     }
     function hush() {
       mouth?.talk?.(false);
@@ -423,6 +440,7 @@ export function createKit(env) {
     R.cleaned = true;
     R.dead = true;
     R.hush();
+    beds.clear();
     for (const f of R.undo.reverse()) {
       try {
         f();
@@ -499,6 +517,7 @@ export function createKit(env) {
 
   function update(dt) {
     buttons();
+    beds.update(halted);
     const R = run;
     if (!R || halted) return;
     R.t += dt;
@@ -519,6 +538,7 @@ export function createKit(env) {
     }
   }
   return {
+    beds,
     play, stop, pause, key, update,
     get run() { return run; },
     get hold() { return !!run && (halted || (!!run.cam && !run.cam.walk) || !!run.hold || !!run.ask); },

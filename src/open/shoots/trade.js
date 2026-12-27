@@ -146,7 +146,7 @@ export function createTrade({ env, G, SHOOTS, ART, sets, kit }) {
       }
       ring.hold = 1.4 + line.split(' ').length * 0.27;
       sayEl.textContent = line;
-      sfx('mumble', { n: Math.min(9, Math.ceil(line.length / 8)), pitch: ring.c.voice });
+      sfx('mumble', { text: line, pitch: ring.c.voice });
     }
   }
 

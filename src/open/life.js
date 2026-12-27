@@ -1,6 +1,7 @@
 // The moving city: traffic that keeps left and goes round the roundabouts, people at work and walking,
 // and every vehicle you can take.
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { rumble } from './pad.js';
 import { ROADS, NODES, NODE_R, NODE_Y, ground, roadsAt } from './plan.js';
 import { floorAt, collide, inWater, surface } from './phys.js';
@@ -10,7 +11,8 @@ import { makeCar, makeMotorbike } from '../vehicles.js';
 import { createDrive } from '../cardrive.js';
 import { cityTune, bump } from './racecraft.js';
 import { rolling, massOf, strike, skid, still, dent, mend } from './crash.js';
-import { makePerson, animate, hit, flee } from '../characters.js';
+import { makePerson, animate, hit, flee, giveProp } from '../characters.js';
+import { HELLO } from './voices.js';
 
 const TAU = Math.PI * 2;
 const pick = (a) => a[Math.floor(Math.random() * a.length)];
@@ -936,12 +938,27 @@ export function createPeople(C, count) {
   };
   for (let i = 0; i < count; i++) pool.push({ p: make(i + 3), slot: null, look: 0 });
   const paths = ROADS.filter((r) => r.walk > 1);
+  // what's in their hand, if anything: the cup, the phone, the watering can
+  const HOLDS = { coffee: 'cup', toast: 'cup', phone: 'phone', camera: 'camera', waterpot: 'can' };
+  function hold(p, kind) {
+    for (const k in p.props) p.props[k].visible = k === kind;
+    p.gripR = !!kind;
+    if (!kind || p.props[kind]) return;
+    if (kind === 'can') {
+      const m = new THREE.Mesh(CAN(), CANS);
+      m.position.set(0, -0.44, 0.06);
+      m.castShadow = true;
+      p.parts.armR.elbow.add(m);
+      p.props.can = m;
+    } else p.props[kind] = giveProp(p, kind);
+    p.gripR = true;
+  }
   for (let i = 0; i < Math.round(count * 0.6); i++) walkers.push({ p: make(i + 71), r: null });
   let tick = 0;
   const busy = (p) => (p.react && p.react.type !== 'wave') || p.ep;
   const everyone = function* () {
     for (const m of pool) if (m.slot) yield m;
-    for (const w of walkers) if (w.r) yield w;
+    for (const w of walkers) if (w.r || w.way) yield w;
   };
   const way = new THREE.Vector3();
   // a direction in the world, as the person sees it
@@ -966,7 +983,7 @@ export function createPeople(C, count) {
   function assign(P) {
     const want = slots
       .filter((s) => s.sit !== false && !s.tag?.broken)
-      .map((s) => [Math.hypot(s.x - P.x, s.z - P.z) + Math.abs(s.y - P.y) * 0.8, s])
+      .map((s) => [Math.hypot(s.x - P.x, s.z - P.z) + Math.abs(s.y - P.y) * (s.roof && s.y > P.y + 3 ? 1.8 : 0.8), s])
       .filter(([d]) => d < 95)
       .sort((a, b) => a[0] - b[0])
       .slice(0, pool.length)
@@ -981,9 +998,86 @@ export function createPeople(C, count) {
       m.p.root.visible = true;
       m.p.root.position.set(s.x, s.y + (s.act === 'sit' ? (s.h ?? 0.46) - 0.46 : 0), s.z);
       m.p.root.rotation.set(0, s.yaw, 0);
+      hold(m.p, s.prop || HOLDS[s.act]);
     }
   }
+  // ----- strolling over the roofs, across the bridges and back -----
+  function overRoofs(w, P) {
+    const l = C.net?.nodes.filter((n) => n.walks?.length && Math.hypot(n.x - P.x, n.z - P.z) < 78 && Math.abs(n.y - P.y) < 26) || [];
+    for (let i = 0; i < 8 && l.length; i++) {
+      const n = pick(l);
+      const k = pick(n.walks);
+      const [x, z] = k.pts[0];
+      if (Math.hypot(x - P.x, z - P.z) < 9 || walkers.some((q) => q !== w && q.way && Math.hypot(q.p.root.position.x - x, q.p.root.position.z - z) < 4)) continue;
+      w.r = null;
+      Object.assign(w, { way: k, back: false, i: 1, v: 1 + Math.random() * 0.45, act: Math.random() < 0.18 ? 'phone' : 'walk', over: null, rest: 0 });
+      w.p.root.position.set(x, n.y, z);
+      w.p.root.visible = true;
+      hold(w.p, w.act === 'phone' ? 'phone' : null);
+      return true;
+    }
+    return false;
+  }
+  function stroll(w, t, dt, P) {
+    const q = w.p.root.position;
+    if (w.rest > 0) {
+      // (a moment at the wall, looking out)
+      w.rest -= dt;
+      animate(w.p, w.act === 'phone' ? 'phone' : 'idle', t, 0);
+      return;
+    }
+    const k = w.way;
+    const to = w.over ? w.over[0] : w.back ? k.pts[k.pts.length - 1 - w.i] : k.pts[w.i];
+    if (!to) {
+      // the end of this roof: over the bridge, if there's a way on from the other side
+      const l = w.back ? k.a : k.b;
+      const n = l && (l.a === k.n ? l.b : l.a);
+      const on = n?.walks?.filter((o) => o.a === l || o.b === l) || [];
+      if (!l || !on.length || Math.hypot(n.x - P.x, n.z - P.z) > 95) {
+        w.back = !w.back;
+        w.i = 1;
+        w.stop = 1.5 + Math.random() * 3; // (how far in from the gate they'll stand a while)
+        return;
+      }
+      const [A, B] = l.a === k.n ? [l.p, l.q] : [l.q, l.p];
+      const o = pick(on);
+      w.over = [[A.x, A.z], [B.x, B.z], [B.ix, B.iz]];
+      w.way = o;
+      w.back = o.a !== l;
+      w.i = 1;
+      return;
+    }
+    const dx = to[0] - q.x;
+    const dz = to[1] - q.z;
+    const d = Math.hypot(dx, dz);
+    const go = w.v * dt;
+    if (w.stop > 0 && (w.stop -= go) <= 0) w.rest = 2 + Math.random() * 5;
+    if (d < Math.max(0.12, go)) {
+      if (w.over) {
+        w.over.shift();
+        if (!w.over.length) w.over = null;
+      } else w.i++;
+      return;
+    }
+    // (they wait rather than walk through you)
+    const near = Math.hypot(P.x - q.x, P.z - q.z) < 0.95 && Math.abs(P.y - q.y) < 1.2 && (P.x - q.x) * dx + (P.z - q.z) * dz > 0;
+    if (!near) {
+      q.x += (dx / d) * go;
+      q.z += (dz / d) * go;
+    }
+    const y = floorAt(q.x, q.z, q.y + 0.7, 0.2);
+    if (Math.abs(y - q.y) < 1.4) q.y += (y - q.y) * Math.min(1, dt * 12);
+    w.y = q.y;
+    const h = Math.atan2(dx, dz) - w.p.root.rotation.y;
+    w.p.root.rotation.y += Math.atan2(Math.sin(h), Math.cos(h)) * Math.min(1, dt * 6);
+    animate(w.p, near ? 'idle' : 'walk', t + w.v * 9, near ? 0 : w.v);
+  }
   function place(w, P) {
+    // (up here with you, mostly; the odd one to spot from the street)
+    const up = P.y > C.ground(P.x, P.z) + 5;
+    w.way = w.over = null;
+    if ((up ? walkers.indexOf(w) % 4 !== 3 : walkers.indexOf(w) % 6 === 5) && overRoofs(w, P)) return;
+    hold(w.p, null);
     for (let i = 0; i < 30; i++) {
       const r = pick(paths);
       const k = 8 + Math.floor(Math.random() * Math.max(1, r.s.length - 16));
@@ -1013,6 +1107,8 @@ export function createPeople(C, count) {
         continue;
       }
       m.p.root.position.y = rest;
+      // (dancers all keep the same beat)
+      if (m.slot.roof) m.p.beatT = t + Math.floor(m.p.phase * 3) / 1.9;
       animate(m.p, m.slot.act, t, 0);
       // they turn their heads to you
       const a = Math.atan2(P.x - m.slot.x, P.z - m.slot.z) - m.slot.yaw;
@@ -1022,11 +1118,20 @@ export function createPeople(C, count) {
     }
     for (const w of walkers) {
       const q = w.p.root.position;
-      if (!w.r || Math.hypot(q.x - P.x, q.z - P.z) > 130) place(w, P);
-      if (!w.r) continue;
+      w.near = Math.hypot(q.x - P.x, q.z - P.z);
+      if ((!w.r && !w.way) || w.near > (w.way ? 105 : 130) || (w.r && w.near > 45 && P.y > C.ground(P.x, P.z) + 5 && walkers.indexOf(w) % 4 !== 3 && Math.random() < dt * 0.6)) place(w, P);
+      if (!w.r && !w.way) continue;
       if (busy(w.p)) {
         animate(w.p, 'idle', t, 0);
         settleDown(w.p, w.y ?? q.y, dt);
+        continue;
+      }
+      // a glance as you pass
+      const face = Math.atan2(P.x - q.x, P.z - q.z) - w.p.root.rotation.y;
+      w.p.look = Math.max(-1, Math.min(1, Math.atan2(Math.sin(face), Math.cos(face))));
+      w.p.lookW = (w.p.lookW || 0) + ((w.near < 5 && Math.abs(Math.atan2(Math.sin(face), Math.cos(face))) < 1.6 ? 0.9 : 0) - (w.p.lookW || 0)) * Math.min(1, dt * 4);
+      if (w.way) {
+        stroll(w, t, dt, P);
         continue;
       }
       w.u += (w.v * dt) / 3;
@@ -1075,12 +1180,13 @@ export function createPeople(C, count) {
           const kind = v > 8 ? 'thrown' : v > 3 ? 'fall' : 'stumble';
           if (hit(p, kind, local(p, wx, wz), C.time, { speed: v, room: room(q, wx, wz, 4.5), angry: true })) {
             C.sfx('bump');
+            C.voices?.shout(p, 'hit');
             if (kind !== 'stumble') D.u *= 0.93;
           }
         } else if (v > 7 && on > 0 && on < v * 0.75 + 2 && Math.abs(side) < 2.4 && !busy(p)) {
           const l = Math.sign(side || Math.random() - 0.5);
           const far = room(q, c * l, -s * l, 2.8);
-          if (far > 1) flee(p, local(p, c * l, -s * l), C.time, { dist: far });
+          if (far > 1 && flee(p, local(p, c * l, -s * l), C.time, { dist: far })) C.voices?.shout(p, 'run');
         }
       }
     },
@@ -1099,7 +1205,7 @@ export function createPeople(C, count) {
         const az = dz / (d || 1) - (e * wx) / l;
         const n = Math.hypot(ax, az) || 1;
         const far = room(q, ax / n, az / n, 3);
-        if (far > 0.8) flee(m.p, local(m.p, ax / n, az / n), C.time, { dist: far });
+        if (far > 0.8 && flee(m.p, local(m.p, ax / n, az / n), C.time, { dist: far })) C.voices?.shout(m.p, 'run');
       }
     },
     // you, on foot: you don't walk through people, and running into them sends them reeling
@@ -1111,20 +1217,48 @@ export function createPeople(C, count) {
         const dz = q.z + (p.ep ? p.ep.off.z : 0) - P.z;
         const d = Math.hypot(dx, dz);
         if (d > 0.62 || d < 0.01 || Math.abs(q.y - P.y) > 1.2 || (p.react && p.react.type !== 'wave' && p.react.type !== 'stumble')) continue;
+        // (someone out for a stroll gives way: it's their roof, but it's narrow up here)
+        if (m.way) {
+          const o = collide(q.x + (dx / d) * (0.64 - d), q.z + (dz / d) * (0.64 - d), 0.25, q.y);
+          if (Math.abs(floorAt(o.x, o.z, q.y + 0.5, 0) - q.y) < 0.3) (q.x = o.x), (q.z = o.z);
+          if (sp > 7 && hit(p, 'stumble', local(p, dx / d, dz / d), C.time)) C.sfx('bump'), C.voices?.shout(p, 'bump');
+          continue;
+        }
         // (and round them: you slip past on whichever side you're nearer)
         const by = sp > 1 ? 0.045 * (m.pass ||= Math.random() < 0.5 ? 1 : -1) : 0;
         const o = collide(P.x - (dx / d) * (0.62 - d) - (dz / d) * by, P.z - (dz / d) * (0.62 - d) + (dx / d) * by, 0.36, P.y);
         P.x = o.x;
         P.z = o.z;
-        if (sp > 7 && hit(p, 'stumble', local(p, dx / d, dz / d), C.time)) C.sfx('bump');
+        if (sp > 7 && hit(p, 'stumble', local(p, dx / d, dz / d), C.time)) C.sfx('bump'), C.voices?.shout(p, 'bump');
       }
     },
     talking(x, y, z) {
       let best = null;
       let bd = 3.6;
-      for (const m of pool) if (m.slot?.lines?.length && m.near < bd && Math.abs(m.slot.y - y) < 2) (bd = m.near), (best = m);
-      return best;
+      // (somebody shouting comes first)
+      for (const m of everyone()) if (m.p.shout?.until > C.time && m.near < 14) return { p: m.p, slot: { role: m.slot?.role || 'Passer-by', lines: [m.p.shout.text] }, loud: true };
+      for (const m of pool) if (m.slot?.lines?.length && m.near < bd && Math.abs(m.slot.y - y) < 2 && !busy(m.p)) (bd = m.near), (best = m);
+      if (best) return best;
+      // a word from someone walking by, once in a while
+      for (const w of walkers) {
+        if (!(w.r || w.way) || w.near > 2.8 || Math.abs(w.p.root.position.y - y) > 1.6 || busy(w.p)) continue;
+        if (!(w.hi > C.time - 40)) (w.hi = C.time), (w.word = pick(HELLO));
+        if (C.time - w.hi < 3.2) return { p: w.p, slot: { role: w.way ? 'Out for a stroll' : 'Passer-by', lines: [w.word] } };
+      }
+      return null;
+    },
+    // who's within earshot: [person, what they'd say, what they're doing]
+    *around(P, R) {
+      for (const m of everyone()) if (m.near < R && !busy(m.p) && Math.abs(m.p.root.position.y - P.y) < 6) yield [m.p, m.slot?.lines, m.slot?.act || m.act || 'walk'];
     },
   };
+}
+let can = null;
+const CANS = new THREE.MeshStandardMaterial({ color: '#3fae9b', roughness: 0.45, metalness: 0.4 });
+// a watering can
+function CAN() {
+  if (can) return can;
+  const l = [new THREE.CylinderGeometry(0.1, 0.12, 0.2, 14), new THREE.CylinderGeometry(0.018, 0.026, 0.3, 8).rotateX(0.9).translate(0, 0.04, 0.2), new THREE.CylinderGeometry(0.05, 0.02, 0.04, 10).rotateX(0.9).translate(0, 0.14, 0.33), new THREE.TorusGeometry(0.09, 0.014, 6, 14, Math.PI).rotateY(Math.PI / 2).translate(0, 0.1, 0)];
+  return (can = mergeGeometries(l.map((g) => g.toNonIndexed())));
 }
 export { roadsAt };

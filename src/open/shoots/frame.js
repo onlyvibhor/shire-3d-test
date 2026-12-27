@@ -246,7 +246,8 @@ export const frame = {
           paw.hit = true;
           knocked++;
           m.word('CAT!', false);
-          m.sfx('timber');
+          m.sfx('meow');
+          m.sfx('tin', { k: 0.6 });
           paw.fly = { vx: hero.position.x > paw.position.x ? 3.4 : -3.4, vz: -1.6, t: 0 };
         }
         if (u >= 1) (pawT = -1), (paw.position.z = 20);
@@ -281,15 +282,13 @@ export const frame = {
       let done = false;
       paw.hit = false;
       if (SAY[i]) m.line(god, SAY[i]);
-      if (i === 2 || i === 7) (pawT = 0), (pawX = hero.position.x + 0.3);
+      if (i === 2 || i === 7) m.sfx('meow'), (pawT = 0), (pawX = hero.position.x + 0.3);
       if (i === 5) woolT = 0;
       if (i === 4) pal.visible = true;
       m.sfx('beep', { hi: false });
-      let tickT = 0;
       let early = 0;
       await m.until((dt) => {
         T -= dt;
-        tickT += dt;
         const [x, z] = local();
         const near = Math.hypot(hero.position.x - x, hero.position.z - z);
         const over = Math.hypot(hero.position.x - M.x, hero.position.z - M.z);
@@ -314,7 +313,6 @@ export const frame = {
         box.className = `cfr ${done && out ? 'is-ok' : !out && T < 3 ? 'is-bad' : ''}`;
         box.lastChild.textContent = done && out ? 'Clear!' : !out && done ? 'Get out of the picture!' : '';
         m.hud({ time: T, goal: `Frame ${i + 1} of ${N}`, meters: [] });
-        if (T < 3 && tickT > 0.5) (tickT = 0), m.sfx('tick');
         // clear, and everything's still: no need to wait
         if (done && out && pawT < 0) early += dt;
         else early = 0;
@@ -354,6 +352,7 @@ export const frame = {
     m.line(god, 'Right. Lights down. Twelve seconds of soup. Let’s see what we’ve got.');
     await m.wait(2.4);
     m.music('walk:films:2', 0.9);
+    m.bed('projector', 0.8);
     for (let loop = 0; loop < 2; loop++) for (let i = 0; i < N; i++) {
       const f = film[i];
       const n = film[i + 1] || f;
@@ -365,7 +364,6 @@ export const frame = {
         if (f.pal) pal.position.copy(f.pal), (pal.position.y = h ? 0.15 : 0);
         env.hide(!f.me);
         if (f.me) P.set(O.x + f.me[0], O.y, O.z + f.me[1]), (state.heading = f.me[2] + h);
-        m.sfx('tick');
         if (loop) m.cut({ pos: W(hero.position.x + 1.2, 1.6, 4.6), look: W(hero.position.x + 0.3, 0.95, -1.2), fov: 44 });
         await m.wait(0.15);
       }
@@ -382,7 +380,9 @@ export const frame = {
       hero.rotation.set(0, Math.PI * 0.5 - k * 1.3, -k * Math.PI * 2);
       return u >= 1;
     });
-    m.sfx('splash');
+    m.sfx('plunge');
+    m.bed('projector', 0);
+    m.bed('soup', 0.8);
     hero.position.set(4.7, 0.62, -1.5);
     hero.rotation.set(0, 0.2, 0);
     m.pan({ pos: W(2.8, 2.7, 4.0), look: W(4.6, 1.7, -1.5), fov: 42 }, { pos: W(3.4, 2.5, 2.6), look: W(4.6, 1.75, -1.5), fov: 38 }, 4);
