@@ -123,7 +123,7 @@ export const diya = {
       let shown = 0;
       const target = shape.r;
       turn(goal, target, shape.H);
-      m.rig((_, t) => ({ pos: at(0.35, 1.75 + shape.H * 0.35, 3.9), look: at(0, 0.62 + shape.H * 0.45, 1.4), fov: 38 }));
+      m.rig((_, t) => ({ pos: at(0.35, 1.75 + shape.H * 0.35, 3.9), look: at(0, 0.62 + shape.H * 0.45, 1.4), fov: innerWidth < innerHeight ? 68 : 38 }));
       m.line(potter, k ? 'Good. Now a lantern. A foot, a belly, a neck. Like my husband.' : 'Up and down moves your hands. Left squeezes in, right lets it out. Fill the green.');
       const fit = () => 1 - r.reduce((a, v, i) => a + Math.abs(v - target[i]), 0) / N / 0.17;
       m.view('<i class="cpot"></i>');

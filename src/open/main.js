@@ -1770,8 +1770,11 @@ function tick(dt) {
   if (state.mode === 'intro') (P.x = NODES.plaza[0]), (P.z = NODES.plaza[1] + 25);
   // steps and kerbs are eased, for the body and for the camera
   state.stepY ??= state.pos.y;
-  const lift = state.pos.y - state.stepY;
-  state.stepY = Math.abs(lift) > 0.9 || state.air > 0.05 || state.play || state.swim || moves.on ? state.pos.y : state.stepY + lift * (1 - Math.exp(-dt * 16));
+  // (in the air what's left of a step fades out as you fall, so running off a ledge or into water never snaps)
+  let lift = state.air > 0.05 ? state.stepOff || 0 : state.pos.y - state.stepY;
+  lift = Math.abs(lift) > 0.9 || state.play || moves.on ? 0 : lift * Math.exp(-dt * 16);
+  state.stepOff = lift;
+  state.stepY = state.pos.y - lift;
   if (!driver.S.on) {
     const r = player.root;
     r.position.set(state.pos.x, state.stepY, state.pos.z);
