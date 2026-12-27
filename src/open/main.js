@@ -6,6 +6,7 @@ import { repairAllNormals } from '../normals.js';
 import * as THREE from 'three';
 import { step, finishLoading, hideLoader } from '../loading.js';
 import { loadFonts } from '../type.js';
+import { createYou } from './wardrobe.js';
 import { startAudio, sfx, updateAudio, useScore, sting, audioDebug } from '../audio.js';
 import { createScore } from './score.js';
 import { STATIONS } from './tracks.js';
@@ -284,8 +285,14 @@ registerPose('swim', (p, { chest, head, armL, armR, legL, legR }, ph) => {
   chest.rotation.x = 0.35;
   head.rotation.x = -0.35;
 }, [0.2, 0.2]);
-const player = makePerson({ seed: 0.31, style: 'linen', fem: false, skin: '#a8754f', hair: '#141010', hairStyle: 'quiff', beard: true, top: '#efe7d6', outer: null, pants: '#363b46', shoes: '#f4f4f2', sleeves: 'rolled', watch: true, accessory: 'none', noBag: true, scale: 1.02 });
-world.add(player.root);
+const wardrobe = createYou(world, (() => {
+  try {
+    return JSON.parse(localStorage.getItem('shire-city-game') || '{}').look || 0;
+  } catch {
+    return 0;
+  }
+})());
+const player = wardrobe.you;
 state.pos.y = floorAt(state.pos.x, state.pos.z, 20, 0);
 const fx = createDriveFX(world, camera);
 const tmpAt = new THREE.Vector3();
@@ -1928,7 +1935,8 @@ function frame() {
   // (three.js poses skinned bodies once per frame number, and the shadow pass uses the number up: on
   // frames without one, people would be drawn where they were a frame ago)
   renderer.info.render.frame++;
-  if (window.DRAW !== 0) {
+  // (the title screen covers the city: nothing behind it to draw)
+  if (window.DRAW !== 0 && !shell?.covered) {
     renderer.render(scene, camera);
     const Q = game?.shoots?.screen;
     if (Q?.cams) filmTo(Q.cams[(Q.n = (Q.n + 1) % Q.cams.length)], Q.to[Q.n]);
@@ -2008,6 +2016,7 @@ game = createGame({
 });
 
 shell = createShell({
+  C, wardrobe, sets, putAt, sfx: say, sting, driver,
   pace, setPicture: (m) => (localStorage.setItem('shire-city-picture', m), sessionStorage.removeItem(PACE), pace.setMode(m)),
   game, ui, map, state, camera, setMode, travelTo, pad, times: TIMES, cams: CAMS,
   getTime: () => timeI, setTime: (i) => (i === timeI ? 0 : ((timeI = i), applyTime())),

@@ -269,12 +269,14 @@ export function createBoards(scene, C) {
       const d = Math.hypot(b.x - pos.x, b.y - pos.y, b.z - pos.z);
       const reach = Math.min(190, 22 * Math.max(b.w, b.h));
       b.mesh.visible = d < Math.max(260, reach * 2.6);
-      if (b.state === 2 && d > reach * 1.35) drop(b);
+      if (b.state === 2 && !b.keep && d > reach * 1.35) drop(b);
       else if (!b.state && b.src && d < reach && d / reach < wd) (want = b), (wd = d / reach);
     }
     if (want && busy < 3 && held + busy < MAX) load(want);
   }
   return {
+    // (one that's about to be looked at from far off)
+    warm: (b, on) => ((b.keep = on), on && !b.state && b.src && load(b)),
     boards, next, left, hang, stand, update, swap, film,
     release: (b) => (b.ticket = (b.ticket || 0) + 1) && b.state === 2 && drop(b),
     // (pictures shine less at night, so they don't glare)

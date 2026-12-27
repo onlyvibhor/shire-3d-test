@@ -17,6 +17,7 @@ import { stick } from '../../touch.js';
 import { line } from '../gps.js';
 import { floorAt, collide } from '../phys.js';
 import { giveProp } from '../../characters.js';
+import { MISSIONS, cover } from '../covers.js';
 
 const UP = 0.42; // (what a wheel can climb)
 
@@ -158,6 +159,8 @@ export function createShoots(D) {
   D.world.add(cone);
 
   return {
+    where: (id) => { const p = sets[SHOOTS.find((q) => q.id === id).set].start; return { x: p.x, y: p.y, z: p.z }; },
+    ring: () => trade.soon(),
     start, near, kit, SHOOTS, env, trade, favour: (id) => trade.favour(id),
     beds: kit.beds,
     get run() { return kit.run; },
@@ -170,9 +173,9 @@ export function createShoots(D) {
     stop: kit.stop,
     stars: () => SHOOTS.reduce((s, d) => s + (save.camps?.[d.id]?.stars || 0), 0),
     marks: () => SHOOTS.map((d) => [sets[d.set].start.x, sets[d.set].start.z, d.color, 6, 'shoot', d.name]),
-    tab: () => `<h2 class="gm-h">Productions</h2><p class="gm-p">Make the campaign yourself: write it, crew it, shoot it, and see it go out.</p>${trade.head()}<ul class="gm-sh">${SHOOTS.map((d) => {
+    tab: () => `<h2 class="gm-h">Campaigns</h2><p class="gm-p">Make each one yourself: write it, crew it, shoot it, and see it go out.</p>${trade.head()}<ul class="gm-sh">${MISSIONS.map((d) => {
       const n = save.camps?.[d.id]?.stars || 0;
-      return `<li><button data-shoot="${d.id}" style="--c:${d.color}"><span class="art">${ART[d.id]}</span><span class="k">${d.kind}</span><h3>${d.name}</h3><p>${d.line}</p><span class="st" aria-label="${n} of 3 stars">${[0, 1, 2].map((i) => `<i class="${i < n ? 'is-on' : ''}"></i>`).join('')}</span></button></li>`;
+      return `<li><button data-shoot="${d.id}" style="--c:${d.color}"><img class="shot" src="${cover(d.id, true)}" alt="" loading="lazy"><span class="k">${d.kind}</span><h3>${d.name}</h3><p>${d.line}</p><span class="st" aria-label="${n} of 3 stars">${[0, 1, 2].map((i) => `<i class="${i < n ? 'is-on' : ''}"></i>`).join('')}</span></button></li>`;
     }).join('')}</ul>`,
     update(t, dt, busy) {
       // the crews, whenever you're about

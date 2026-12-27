@@ -333,7 +333,7 @@ export function createKit(env) {
         const grew = env.skills().filter((q, i) => q.points > was[i].points);
         end.style.setProperty('--c', def.color);
         end.innerHTML = `<div class="ce"><div class="ce__s" aria-label="${stars} of 3 stars">${[0, 1, 2].map((i) => `<i class="${i < stars ? 'is-on' : ''}" style="--i:${i}"></i>`).join('')}${best ? '<em>Your best yet</em>' : ''}</div>
-          <h2>${esc(title)}</h2><p class="ce__t">${esc(text)}</p>
+          <h2>${esc(title)}</h2>${env.save.name ? `<p class="ce__b">Made by ${esc(env.save.name)}</p>` : ''}<p class="ce__t">${esc(text)}</p>
           <ul>${rows.map(([a, b, good]) => `<li class="${good ? 'is-good' : ''}"><span>${esc(a)}</span><b>${esc(b)}</b></li>`).join('')}</ul>
           ${tip ? `<p class="ce__n"><b>For another star</b> ${esc(tip)}</p>` : ''}
           ${grew.length ? `<div class="ce__k">${grew.map((q) => `<div class="${q.level > was.find((w) => w.id === q.id).level ? 'is-up' : ''}"><b>${esc(q.name)} ${q.level}</b><u><s style="--a:${(was.find((w) => w.id === q.id).points / q.max).toFixed(2)};--b:${(q.points / q.max).toFixed(2)}"></s></u></div>`).join('')}</div>` : ''}

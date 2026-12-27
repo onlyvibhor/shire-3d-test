@@ -2,16 +2,18 @@
 // things to do there. The words about the work are the site's own (data.js); the rest is how to play.
 import { CAREERS, OWNER, PROJECTS, AWARD_LIST, CAMPAIGNS } from '../data.js';
 
+// making one of the campaigns (shoots/)
+const make = (id, text) => ({ id: `make-${id}`, text, key: 'E', on: 'camp', camp: id });
 const act = (re) => ({ on: 'act', test: (a) => re.test(`${a.verb || ''} ${a.label || ''}`), find: re });
 export const CHAPTERS = [
   {
-    id: 'arrive', at: 'hq', pool: 'plaza', name: 'First night in the pink city', badge: 'First steps', icon: 'gate', color: '#ff7eb0', when: 'The plaza',
+    id: 'arrive', at: 'hq', pool: 'plaza', name: 'Day one', badge: 'First steps', icon: 'gate', color: '#ff7eb0', when: 'The plaza',
     story: OWNER.tagline,
     tasks: [
       { id: 'sprint', text: 'Break into a sprint', key: 'Shift', on: 'sprint' },
       { id: 'roof', text: 'Climb a house to its roof', key: 'Space', on: 'roof' },
       { id: 'car', text: 'Get into any car', key: 'E', on: 'drive', find: 'car' },
-      { id: 'skill', text: 'Bank 150 points for driving with style', key: 'Space', on: 'bank', test: (n) => n >= 150 },
+      make('edition', 'Fill page one before the press rolls'),
     ],
   },
   {
@@ -20,6 +22,7 @@ export const CHAPTERS = [
     tasks: [
       { id: 'read', text: 'Read the sign at the roundabout', key: 'E', ...act(/Read Grofers/) },
       { id: 'order', text: 'Deliver an order before the clock runs out', key: 'E', on: 'delivery', find: /order to deliver/ },
+      make('diya', 'Make a campaign for the lane where the diyas come from'),
       { id: 'work', text: 'Study three campaigns from Grofers', on: 'work', n: 3 },
       { id: 'view', text: 'Sync the viewpoint', on: 'sync' },
     ],
@@ -30,6 +33,8 @@ export const CHAPTERS = [
     tasks: [
       { id: 'clay', text: 'Shoot one frame of clay', key: 'E', ...act(/frame of clay/) },
       { id: 'corn', text: 'Grab popcorn for the screening', key: 'E', ...act(/popcorn/) },
+      make('golden', 'Shoot a brand film before the sun goes'),
+      make('frame', 'Make a second of stop motion'),
       { id: 'work', text: 'Study three films', on: 'work', n: 3 },
       { id: 'view', text: 'Sync the viewpoint', on: 'sync' },
     ],
@@ -39,6 +44,7 @@ export const CHAPTERS = [
     story: 'place',
     tasks: [
       { id: 'paint', text: 'Throw paint at the wall', key: 'E', ...act(/Throw paint/) },
+      make('wall', 'Paint the biggest wall in the city'),
       { id: 'work', text: 'Study three art projects', on: 'work', n: 3 },
       { id: 'view', text: 'Sync the viewpoint', on: 'sync' },
     ],
@@ -49,6 +55,7 @@ export const CHAPTERS = [
     tasks: [
       { id: 'wheel', text: 'Ride the big wheel', key: 'E', ...act(/big wheel/) },
       { id: 'balloon', text: 'Burst a balloon', key: 'E', ...act(/balloon/) },
+      make('always', 'Run the social desk for a night'),
       { id: 'work', text: 'Study three social campaigns', on: 'work', n: 3 },
       { id: 'view', text: 'Sync the viewpoint', on: 'sync' },
     ],
@@ -60,6 +67,8 @@ export const CHAPTERS = [
       { id: 'read', text: 'Read the sign at the roundabout', key: 'E', ...act(/Read Razorpay/) },
       { id: 'launch', text: 'Take the lift to the Sky Deck and press launch', key: 'E', ...act(/launch button/), via: /lift up/ },
       { id: 'zip', text: 'Leave by the zip line', key: 'E', ...act(/zip line/), via: /lift up/ },
+      make('thursday', 'Launch the thing nobody’s allowed to mention'),
+      make('toss', 'Get an ad on air before the toss'),
       { id: 'work', text: 'Study four launches', on: 'work', n: 4 },
       { id: 'view', text: 'Sync the viewpoint', on: 'sync' },
     ],
@@ -70,6 +79,7 @@ export const CHAPTERS = [
     tasks: [
       { id: 'lab', text: 'Go inside the lab', key: 'E', ...act(/Go into the AI Lab/) },
       { id: 'drone', text: 'Fly the drone', key: 'E', ...act(/the drone/) },
+      make('prompt', 'Direct a film from inside the prompt'),
       { id: 'work', text: 'Study three AI projects', on: 'work', n: 3 },
       { id: 'view', text: 'Sync the viewpoint', on: 'sync' },
     ],
@@ -79,6 +89,7 @@ export const CHAPTERS = [
     story: 'place',
     tasks: [
       { id: 'talk', text: 'Give a talk on the stage', key: 'E', ...act(/Give a talk/) },
+      make('doors', 'Build a show by seven o’clock'),
       { id: 'work', text: 'Look up two sessions', on: 'work', n: 2 },
       { id: 'view', text: 'Sync the viewpoint', on: 'sync' },
     ],
@@ -97,6 +108,7 @@ export const CHAPTERS = [
     id: 'legend', at: 'hq', pool: 'plaza', name: 'The whole city', badge: 'City legend', icon: 'crown', color: '#ff4f9e', when: 'Everything, together',
     story: CAREERS.razorpay.story[0],
     tasks: [
+      { id: 'all', text: 'Make all ten campaigns', on: 'camp', n: 10 },
       { id: 'medals', text: 'Win a medal in three races', on: 'medal', n: 3 },
       { id: 'ship', text: 'Carry one real brief through every team', on: 'ship', find: 'brief' },
       { id: 'hello', text: 'Write to Vibhor', key: 'E', on: 'act', test: (a) => a.kind === 'hire', find: /Write to Vibhor/ },
@@ -117,10 +129,11 @@ export const BADGES = [
   { id: 'rivals', name: 'Unbeaten', icon: 'crown', color: '#ff4f9e', text: 'Beat every rival', n: 9, of: (s) => Object.values(s.duels).filter((d) => d.won).length },
   { id: 'champion', name: 'Champion', icon: 'crown', color: '#ffb02e', text: 'Come first in six road races', n: 6, of: (s) => Object.values(s.cups || {}).filter((c) => c.place === 1).length },
   { id: 'camera', name: 'Good eye', icon: 'camera', color: '#22d3e0', text: 'Fill the shot list', n: 9, of: (s) => s.shots.length },
+  { id: 'reel', name: 'Showreel', icon: 'reel', color: '#4fd1a5', text: 'Three stars on five campaigns', n: 5, of: (s) => Object.values(s.camps || {}).filter((c) => c.stars === 3).length },
   { id: 'studio', name: 'Shipped it', icon: 'folder', color: '#4d8bff', text: 'Ship every campaign', n: CAMPAIGNS.length, of: (s) => s.shipped },
 ];
 
-export const LEVELS = ['New in town', 'Gali walker', 'Bazaar regular', 'Rooftop runner', 'Neon rider', 'Haveli insider', 'Highway ace', 'Palace guest', 'Skyline name', 'City legend'];
+export const LEVELS = ['Day one', 'Intern', 'Junior designer', 'Designer', 'Senior designer', 'Art director', 'Senior art director', 'Associate creative director', 'Creative director', 'City legend'];
 export const levelNeed = (n) => 150 * (n - 1) * n;
 export const levelOf = (xp) => {
   let n = 1;

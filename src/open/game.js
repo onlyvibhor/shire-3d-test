@@ -12,6 +12,7 @@ import { createFestival } from './festival.js';
 import { registerPose } from '../characters.js';
 import { CARS, MOTO } from '../carspecs.js';
 import { createScenes } from './scenes.js';
+import { MISSIONS, cover } from './covers.js';
 import './game.css';
 
 const KEY = 'shire-city-game';
@@ -105,9 +106,9 @@ export function createGame({ C, ui, map, world, camera, renderer, scene, fx, own
     const b = levelNeed(n + 1);
     const max = n === LEVELS.length;
     pill.children[0].textContent = n;
-    pill.querySelector('b').textContent = LEVELS[n - 1];
+    pill.querySelector('b').textContent = save.name || LEVELS[n - 1];
     pill.querySelector('u').style.transform = `scaleX(${max ? 1 : (save.xp - a) / (b - a)})`;
-    pill.querySelector('span').textContent = max ? `${num(save.xp)} points` : `${num(save.xp)} of ${num(b)}`;
+    pill.querySelector('span').textContent = save.name ? LEVELS[n - 1] : max ? `${num(save.xp)} points` : `${num(save.xp)} of ${num(b)}`;
   }
   function xp(n, why) {
     if (!n) return;
@@ -126,7 +127,7 @@ export function createGame({ C, ui, map, world, camera, renderer, scene, fx, own
     pill.classList.add('is-hit');
     hush();
     const now = levelOf(save.xp);
-    if (now > was) shout({ art: `<div class="gb__lv">${now}</div>`, head: `Level ${now}`, name: LEVELS[now - 1], text: now === LEVELS.length ? 'As high as it goes.' : `${num(levelNeed(now + 1) - save.xp)} points to the next.`, sound: 'trophy' });
+    if (now > was) shout({ art: `<div class="gb__lv">${now}</div>`, head: save.name ? `${save.name}, promoted` : `Level ${now}`, name: LEVELS[now - 1], text: now === LEVELS.length ? 'As high as it goes.' : `${num(levelNeed(now + 1) - save.xp)} points to the next.`, sound: 'trophy' });
   }
   // big moments, one at a time
   const queue = [];
@@ -170,13 +171,16 @@ export function createGame({ C, ui, map, world, camera, renderer, scene, fx, own
   }
 
   // ---------- chapters ----------
+  const made = (id) => save.camps?.[id]?.runs > 0;
   const countOf = (c, t) => {
     if (t.on === 'work') return t.only ? +seen(t.only) : Math.min(t.n, poolOf(c).filter(seen).length);
+    if (t.on === 'camp') return t.camp ? +made(t.camp) : Math.min(t.n, Object.values(save.camps || {}).filter((q) => q.runs > 0).length);
     if (t.on === 'medal') return Math.min(t.n, Object.values(save.races).filter((r) => r.medal >= 0).length);
     return 0;
   };
   const met = (c, t) => {
     if (t.on === 'work') return t.only ? seen(t.only) : countOf(c, t) >= t.n;
+    if (t.on === 'camp') return t.camp ? made(t.camp) : countOf(c, t) >= t.n;
     if (t.on === 'medal') return countOf(c, t) >= t.n;
     if (t.on === 'sync') return save.synced.includes(c.id);
     if (t.on === 'ship') return save.shipped > 0;
@@ -188,13 +192,13 @@ export function createGame({ C, ui, map, world, camera, renderer, scene, fx, own
       if (save.chapters.includes(c.id)) continue;
       for (const t of c.tasks) {
         if (doneTask(c, t)) continue;
-        if (!(met(c, t) || (t.on === ev && !['work', 'medal', 'sync', 'ship'].includes(ev) && (!t.test || t.test(data))))) continue;
+        if (!(met(c, t) || (t.on === ev && !['work', 'medal', 'sync', 'ship', 'camp'].includes(ev) && (!t.test || t.test(data))))) continue;
         save.tasks.push(`${c.id}.${t.id}`);
         keep();
         xp(60, t.text);
         sfx('stamp');
         // (whatever you're busy with becomes the chapter you're on, unless you picked one)
-        if (!save.picked && c.id !== save.track) save.track = c.id;
+        if (!save.picked && c.id !== save.track && t.on !== 'camp') save.track = c.id;
       }
       if (!open(c).length) finishChapter(c);
     }
@@ -210,14 +214,17 @@ export function createGame({ C, ui, map, world, camera, renderer, scene, fx, own
     if (next) save.track = next.id;
     keep();
     write();
-    later(1.1, () => {
+    const tell = () => {
+      // (not over a campaign you're in the middle of)
+      if (shoots?.run) return later(0.6, tell);
       xp(400, c.name);
       C.confetti(state.pos.x, state.pos.z, c.color, 60, state.pos.y + 2.4);
       if (c.id === 'legend') C.fireworks(state.pos.x, state.pos.y + 30, state.pos.z);
       const d = DUELS.find((q) => q.chapter === c.id);
       if (d) paintMarks(), shout({ art: emblem('flag', d.color), head: 'A rival turns up', name: d.name, text: d.sub, color: d.color, sound: 'horn' });
       chapterDone(c, next);
-    });
+    };
+    later(1.1, tell);
   }
   // what you've been round, told in the work's own numbers
   function chapterDone(c, next) {
@@ -226,6 +233,7 @@ export function createGame({ C, ui, map, world, camera, renderer, scene, fx, own
       ${emblem(c.icon, c.color)}
       <p class="gd__k">Chapter complete</p>
       <h2>${esc(c.name)}</h2>
+      ${save.name ? `<p class="gd__by">${esc(save.name)}, ${esc(LEVELS[levelOf(save.xp) - 1].toLowerCase())}</p>` : ''}
       <p class="gd__s">${esc(story(c))}</p>
       ${list.length ? `<ul class="gd__n">${list.map((s) => `<li><button data-open="${s}"><b>${esc(projects[s].metrics[0][0])}</b><span>${esc(projects[s].metrics[0][1])}</span><em>${esc(projects[s].title)}</em></button></li>`).join('')}</ul>` : ''}
       <div class="gd__b">${next ? `<button class="btn" data-ok>Next: ${esc(next.name)}</button>` : '<button class="btn" data-festival>Start the night festival</button>'}<button class="btn btn--ghost" data-badges>See your badges</button></div></div>`);
@@ -413,7 +421,7 @@ export function createGame({ C, ui, map, world, camera, renderer, scene, fx, own
       standT = 0;
       if (F && !r.duel) {
         stand.style.setProperty('--c', r.color);
-        stand.innerHTML = F.order.map((R) => `<div class="${R.me ? 'is-me' : ''}"><em></em><i style="background:${R.me ? 'var(--c)' : R.d.paint}"></i><b>${R.me ? 'You' : esc(R.d.name)}</b><span></span></div>`).join('');
+        stand.innerHTML = F.order.map((R) => `<div class="${R.me ? 'is-me' : ''}"><em></em><i style="background:${R.me ? 'var(--c)' : R.d.paint}"></i><b>${R.me ? esc(save.name || 'You') : esc(R.d.name)}</b><span></span></div>`).join('');
         F.order.forEach((R, k) => rows.set(R, stand.children[k]));
         stand.style.height = `${F.order.length * 31}px`;
       }
@@ -731,6 +739,7 @@ export function createGame({ C, ui, map, world, camera, renderer, scene, fx, own
         s = v && { x: v.x, y: v.y, z: v.z };
       } else if (t.on === 'medal') s = near(RACES.filter((r) => !((save.races[r.id]?.medal ?? -1) >= 0)).map((r) => ({ x: r.sign.x, y: r.sign.y, z: r.sign.z })));
       if (s) at.push({ ...s, t });
+      if (s && c.id === 'arrive') break; // (day one, in order)
     }
     return near(at) || null;
   }
@@ -871,11 +880,16 @@ export function createGame({ C, ui, map, world, camera, renderer, scene, fx, own
     sfx('close');
   }
   const btn = (attr, label, ghost = true) => `<button class="btn ${ghost ? 'btn--ghost' : ''}" ${attr}>${label}</button>`;
+  // the campaigns a chapter asks for, as you'd see them
+  const shotsOf = (c) => {
+    const l = c.tasks.filter((t) => t.camp).map((t) => MISSIONS.find((m) => m.id === t.camp));
+    return l.length ? `<div class="gm-cv">${l.map((m) => `<button data-shoot="${m.id}" style="--c:${m.color}" class="${made(m.id) ? 'is-done' : ''}"><img src="${cover(m.id, true)}" alt="" loading="lazy"><span><b>${esc(m.name)}</b><em>${esc(m.kind)}${made(m.id) ? `, ${save.camps[m.id].stars} of 3 stars` : ''}</em></span></button>`).join('')}</div>` : '';
+  };
   const TABS = {
-    missions: ['Missions', () => `${save.chapters.length}/${CHAPTERS.length}`, () => `<div class="gm-fe is-on"><div><h3>The night festival</h3><p>Drones, lanterns and fireworks over the beach. ${unlocked() ? 'The last picture is yours.' : 'Finish all ten chapters and the last picture is about you.'}</p></div>${btn('data-festival', festival.on ? 'End it' : 'Watch it', false)}</div><ol class="gm-ch">${CHAPTERS.map((c) => {
+    missions: ['Journey', () => `${save.chapters.length}/${CHAPTERS.length}`, () => `<div class="gm-fe is-on"><div><h3>The night festival</h3><p>Drones, lanterns and fireworks over the beach. ${unlocked() ? 'The last picture is yours.' : 'Finish all ten chapters and the last picture is about you.'}</p></div>${btn('data-festival', festival.on ? 'End it' : 'Watch it', false)}</div><ol class="gm-ch">${CHAPTERS.map((c) => {
       const done = save.chapters.includes(c.id);
       const n = c.tasks.length - open(c).length;
-      return `<li style="--c:${c.color}" class="${done ? 'is-done' : ''}${save.track === c.id && !done ? ' is-now' : ''}">${emblem(c.icon, c.color, done)}<div><h3>${esc(c.name)}</h3><p class="gm-when">${esc(c.when)}</p><p>${esc(story(c))}</p>
+      return `<li style="--c:${c.color}" class="${done ? 'is-done' : ''}${save.track === c.id && !done ? ' is-now' : ''}">${emblem(c.icon, c.color, done)}<div><h3>${esc(c.name)}</h3><p class="gm-when">${esc(c.when)}</p><p>${esc(story(c))}</p>${shotsOf(c)}
         <ul>${c.tasks.map((t) => `<li class="${doneTask(c, t) ? 'is-done' : ''}">${esc(t.text)}${t.n ? ` (${countOf(c, t)}/${t.n})` : ''}</li>`).join('')}</ul></div>
         <div class="gm-side"><i class="gm-bar"><u style="transform:scaleX(${n / c.tasks.length})"></u></i>${done ? '' : btn(`data-track="${c.id}"`, save.track === c.id ? 'On this one' : 'Play this', save.track === c.id)}${btn(`data-go="${c.at}"`, 'Go there')}</div></li>`;
     }).join('')}</ol>
@@ -920,7 +934,7 @@ export function createGame({ C, ui, map, world, camera, renderer, scene, fx, own
     const old = menu.querySelector('.gm__b')?.scrollTop || 0;
     const same = menu.dataset.tab === tab;
     menu.dataset.tab = tab;
-    menu.innerHTML = `<div class="gm"><header><div class="gb__lv">${n}</div><div class="gm__me"><h2>${LEVELS[n - 1]}</h2><p>${num(save.xp)} points${n < LEVELS.length ? `, ${num(levelNeed(n + 1) - save.xp)} to ${LEVELS[n]}` : ''}</p></div>
+    menu.innerHTML = `<div class="gm"><header><div class="gb__lv">${n}</div><div class="gm__me"><h2>${esc(save.name || LEVELS[n - 1])}</h2><p>${save.name ? `${LEVELS[n - 1]}, ` : ''}${num(save.xp)} points${n < LEVELS.length ? `, ${num(levelNeed(n + 1) - save.xp)} to ${LEVELS[n]}` : ''}</p></div>
       <nav role="tablist">${Object.entries(TABS).map(([k, [name, c]]) => `<button role="tab" aria-selected="${k === tab}" data-tab="${k}">${name}<em>${c()}</em></button>`).join('')}</nav><button class="close" data-close aria-label="Close">×</button></header><div class="gm__b">${TABS[tab][2]()}</div><footer><span><kbd>Q</kbd><kbd>E</kbd> turn the page</span><span><kbd>Esc</kbd> back to the city</span></footer></div>`;
     api.onTab?.(tab, menu);
     if (same) menu.querySelector('.gm__b').scrollTop = old;
@@ -953,7 +967,7 @@ export function createGame({ C, ui, map, world, camera, renderer, scene, fx, own
   const reading = () => document.getElementById('case').classList.contains('is-open'); // (a case study, over the top)
   // the journal's button, and everything that used to open the journal, opens this
   document.getElementById('btn-journal').addEventListener('click', (e) => (e.stopImmediatePropagation(), openMenu('missions')), true);
-  document.getElementById('btn-journal').querySelector('span').textContent = 'Missions';
+  document.getElementById('btn-journal').querySelector('span').textContent = 'Journey';
   ui.openJournal = ui.toggleJournal = () => openMenu('missions');
   quest.openChooser = () => openMenu('missions');
   ui.addOverlay({ isOpen: () => menu.classList.contains('is-open') && !reading(), close: closeMenu });
@@ -1019,7 +1033,7 @@ export function createGame({ C, ui, map, world, camera, renderer, scene, fx, own
     const P = state.pos;
     const on = state.mode === 'walk';
     document.body.classList.toggle('game-on', on && !state.indoor);
-    shoots?.update(t, dt, modal || !on);
+    shoots?.update(t, dt, modal || !on || !!api.held?.());
     races.update(t, dt, modal || !on);
     drawRace();
     photo.update(t);
@@ -1109,6 +1123,14 @@ export function createGame({ C, ui, map, world, camera, renderer, scene, fx, own
   // (a mission picked from the title screen starts the game)
   const enter = () => state.mode === 'intro' && api.onEnter?.();
   const api = {
+    rank: () => LEVELS[levelOf(save.xp) - 1],
+    // you've said who you are
+    named(done) {
+      keep();
+      write();
+      points();
+      if (done) shoots?.ring?.();
+    },
     addTab, turn, areaTitle, redraw: draw, menuOpen: () => menu.classList.contains('is-open') && !reading(),
     save, races, views, photo, festival, festive, showPoster, DUELS, update, openMenu, closeMenu, present, scenes, visit, tellCareer, sync, leap, check, xp, go, chapterDone, CHAPTERS, RACES, targetOf,
     get film() {
@@ -1126,10 +1148,10 @@ export function createGame({ C, ui, map, world, camera, renderer, scene, fx, own
     },
     attach(q) {
       shoots = q;
-      addTab('shoots', ['Productions', () => `${shoots.stars()}/${shoots.SHOOTS.length * 3}`, () => shoots.tab()], true);
+      addTab('shoots', ['Campaigns', () => `${shoots.stars()}/${shoots.SHOOTS.length * 3}`, () => shoots.tab()], true);
       paintMarks();
     },
-    lend: { save, keep, xp, badges, repaint: () => paintMarks(), errand: (o) => ((errand = o), (wayAt = -9)), get busy() { return !!(races.run || festival.on || scenes.on || pan || state.indoor || state.play || state.mode !== 'walk' || ui.modalOpen()); }, clear() {
+    lend: { save, keep, xp, badges, repaint: () => (paintMarks(), check('camp')), errand: (o) => ((errand = o), (wayAt = -9)), get busy() { return !!(races.run || festival.on || scenes.on || pan || state.indoor || state.play || state.mode !== 'walk' || ui.modalOpen()); }, clear() {
       errand = null;
       closeCard();
       closeMenu();

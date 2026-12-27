@@ -404,7 +404,7 @@ export function createRaces(C, { world, state, driver, getIn, getOut, putAt, fad
     }
     const res = { r, car: run.car, laps: run.laps, splits: run.splits, versus: run.versus };
     if (run.versus) {
-      res.table = [...after.cars.map((R) => ({ name: R.d.name, car: field?.foot || after.foot ? null : R.d.car, color: R.d.paint, t: R.at })), { name: 'You', car: r.foot ? null : run.car, t: run.t, me: true }].sort((a, b) => a.t - b.t);
+      res.table = [...after.cars.map((R) => ({ name: R.d.name, car: field?.foot || after.foot ? null : R.d.car, color: R.d.paint, t: R.at })), { name: G.save.name || 'You', car: r.foot ? null : run.car, t: run.t, me: true }].sort((a, b) => a.t - b.t);
       res.place = res.table.findIndex((q) => q.me) + 1;
       res.level = after.level.id;
       const cup = ((G.save.cups ||= {})[r.id] ||= { place: 9, level: -1 });

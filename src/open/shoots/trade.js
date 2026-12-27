@@ -5,6 +5,8 @@ import { Model, canvas } from './model.js';
 import { sign, text } from '../build.js';
 import { pad } from '../pad.js';
 import { onRoad } from '../gps.js';
+import { MISSIONS } from '../covers.js';
+import { CHAPTERS } from '../missions.js';
 
 export const SKILLS = [
   { id: 'story', name: 'Story', perk: 'People give you a little longer to find the words' },
@@ -15,16 +17,16 @@ export const SKILLS = [
 const STEP = [0, 3, 6, 10, 14];
 // who rings, and what they say
 export const CALLS = {
-  golden: { who: 'Director', color: '#ffb02e', voice: 1.1, lines: ['You write, don’t you? Somebody said you write.', 'I have a crew, a sunset and no film. Come to the set. Bring an idea. Any idea.'] },
-  edition: { who: 'Night editor', color: '#ff7eb0', voice: 0.9, lines: ['It’s two in the morning and page one is empty.', 'Do you know what that does to a person? Come to the press hall. Run.'] },
-  always: { who: 'Social lead', color: '#ff4f9e', voice: 1.35, lines: ['Are you looking at the feed? Don’t look at the feed. Come HERE.', 'Something’s trending in every street, and we’ve posted a picture of a bottle.'] },
-  doors: { who: 'Event producer', color: '#ffcf4a', voice: 1.0, lines: ['Hi! Quick one. Doors open at seven. There is currently no stage.', 'It’s by the sea. You’ll see the crane. Please don’t touch the cr… actually, do.'] },
-  toss: { who: 'Broadcast producer', color: '#58f0a0', voice: 0.95, lines: ['The toss is at half past seven. The whole country’s watching.', 'There’s a ten second hole right before it. It’s yours. There’s nothing in it yet.'] },
+  golden: { who: 'Director', color: '#ffb02e', voice: 1.1, lines: ['{n}? You write, don’t you? Somebody said you write.', 'I have a crew, a sunset and no film. Come to the set. Bring an idea. Any idea.'] },
+  edition: { who: 'Night editor', color: '#ff7eb0', voice: 0.9, lines: ['{n}! They said you’re new. It’s two in the morning and page one is empty.', 'Do you know what that does to a person? Come to the press hall. Run.'] },
+  always: { who: 'Social lead', color: '#ff4f9e', voice: 1.35, lines: ['{n}, are you looking at the feed? Don’t look at the feed. Come HERE.', 'Something’s trending in every street, and we’ve posted a picture of a bottle.'] },
+  doors: { who: 'Event producer', color: '#ffcf4a', voice: 1.0, lines: ['{n}! Quick one. Doors open at seven. There is currently no stage.', 'It’s by the sea. You’ll see the crane. Please don’t touch the cr… actually, do.'] },
+  toss: { who: 'Broadcast producer', color: '#58f0a0', voice: 0.95, lines: ['{n}, the toss is at half past seven. The whole country’s watching.', 'There’s a ten second hole right before it. It’s yours. There’s nothing in it yet.'] },
   frame: { who: 'Animator', color: '#7fe0d0', voice: 1.25, lines: ['I’ve moved a carrot four centimetres since lunch.', 'It’s going very well. I need somebody small. How small can you get?'] },
-  wall: { who: 'Site painter', color: '#ff7a3c', voice: 0.8, lines: ['You know the big wall by the plaza? It’s ours tonight.', 'Trouble is, somebody else says it’s theirs. Whoever covers more by sunrise keeps it.'] },
-  thursday: { who: 'Launch lead', color: '#35c7d6', voice: 1.05, lines: ['It’s all going out on Thursday. All of it. Everywhere. At eight.', 'Nobody outside this building knows what it is. Please keep walking normally.'] },
+  wall: { who: 'Site painter', color: '#ff7a3c', voice: 0.8, lines: ['{n}, you know the big wall by the plaza? It’s ours tonight.', 'Trouble is, somebody else says it’s theirs. Whoever covers more by sunrise keeps it.'] },
+  thursday: { who: 'Launch lead', color: '#35c7d6', voice: 1.05, lines: ['{n}. It’s all going out on Thursday. All of it. Everywhere. At eight.', 'Nobody outside this building knows what it is. Please keep walking normally.'] },
   diya: { who: 'Potter', color: '#ffb46a', voice: 0.85, lines: ['Beta, they said you make people look at things.', 'I’ve made four thousand diyas this year. Nobody’s come down our lane. Will you?'] },
-  prompt: { who: 'AI director', color: '#9ff6ff', voice: 1.05, lines: ['Good news. We can film anything now. Anything at all.', 'Bad news. It believes everything you type. Come and hold its hand.'] },
+  prompt: { who: 'AI director', color: '#9ff6ff', voice: 1.05, lines: ['Good news, {n}. We can film anything now. Anything at all.', 'Bad news. It believes everything you type. Come and hold its hand.'] },
 };
 const FAVOURS = {
   golden: { name: 'Stunt driver', text: 'Brings the red one round.', go: (e) => bring(e, 'hyper') },
@@ -34,7 +36,7 @@ const FAVOURS = {
   doors: { name: 'Event producer', text: 'Still has fireworks left over.', go: (e) => e.C.fireworks(e.state.pos.x, e.state.pos.y + 12, e.state.pos.z) },
   diya: { name: 'Potter', text: 'Sends lanterns up over wherever you are.', go: (e) => e.C.lantern(e.state.pos.x, e.state.pos.y + 1.5, e.state.pos.z) },
 };
-const ORDER = ['golden', 'always', 'edition', 'doors', 'wall', 'toss', 'frame', 'prompt', 'thursday', 'diya'];
+const ORDER = MISSIONS.map((m) => m.id);
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 
 function bring(e, id) {
@@ -94,7 +96,11 @@ export function createTrade({ env, G, SHOOTS, ART, sets, kit }) {
   let ring = null; // { id, c, t, line }
   let quiet = 45;
   let missed = 0;
-  const next = () => ORDER.find((id) => !doneOf(id)) || null;
+  // whatever the chapter you're on is waiting for, then the rest in order
+  const next = () => {
+    const c = CHAPTERS.find((q) => q.id === save.track && !save.chapters.includes(q.id));
+    return c?.tasks.find((t) => t.camp && !doneOf(t.camp))?.camp || ORDER.find((id) => !doneOf(id)) || null;
+  };
   const answer = () => {
     if (!ring || ring.line >= 0) return;
     ring.line = -1;
@@ -136,7 +142,7 @@ export function createTrade({ env, G, SHOOTS, ART, sets, kit }) {
     if (ring.t > 0 && (ring.line < 0 || ring.t > ring.hold)) {
       ring.line++;
       ring.t = 0;
-      const line = ring.c.lines[ring.line];
+      const line = ring.c.lines[ring.line]?.replace('{n}', save.name || 'Hello');
       if (!line) {
         const d = SHOOTS.find((q) => q.id === ring.id);
         const p = sets[d.set].start;
@@ -200,6 +206,7 @@ export function createTrade({ env, G, SHOOTS, ART, sets, kit }) {
     },
     get ringing() { return ring; },
     ring: () => (quiet = 0),
+    soon: () => ((quiet = 26), (missed = 0)),
     head: () => `<div class="gm-tr"><ul class="gm-sk">${skills().map((q) => `<li><h3>${q.name}<em>${q.level}</em></h3><u><s style="width:${((q.points / q.max) * 100).toFixed(0)}%"></s></u><p>${q.perk}</p></li>`).join('')}</ul>${Object.keys(FAVOURS).some(doneOf) ? `<div class="gm-fv"><h3>People who owe you one</h3>${Object.entries(FAVOURS).filter(([id]) => doneOf(id)).map(([id, q]) => `<button data-favour="${id}"><b>${q.name}</b><span>${q.text}</span></button>`).join('')}</div>` : ''}</div>`,
   };
 }
