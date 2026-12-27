@@ -121,3 +121,6 @@ body.is-shoot:has(.cgal) #ctalk { bottom: 13vh; }
 .cfr.is-shot::after { content: ''; position: absolute; inset: 0; background: #fff; animation: fl 0.45s both; }
 .cwin { position: absolute; inset: -40px; border: 90px solid #150b1c; border-bottom-width: 190px; border-radius: 130px; }
 @media (max-width: 760px) { .cfr { width: 94vw; height: 40vh; } .cwin { border-width: 60px 54px 130px; } }
+/* a hand round the flame */
+.cups { position: absolute; left: 50%; bottom: 4vh; transform: translateX(-50%); pointer-events: auto; border: 0; padding: 10px 20px; background: #1e0e26; color: #fff; font: 700 18px "Bricolage Grotesque", sans-serif; cursor: pointer; } .cups kbd { margin-right: 10px; padding: 2px 8px; background: #fff; color: #1d102a; font: 700 13px "Inter Tight", sans-serif; } .cups u { position: absolute; left: 0; right: 0; bottom: 0; height: 4px; background: #ffb46a; transform-origin: left; } .cups.is-now { background: #ff5f74; } .cups.is-on { background: #ffb46a; color: #1d102a; }
+body.is-shoot:has(.cpot) #cdo { bottom: 4vh; }

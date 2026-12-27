@@ -19,10 +19,10 @@ export const CALLS = {
   edition: { who: 'Night editor', color: '#ff7eb0', voice: 0.9, lines: ['It’s two in the morning and page one is empty.', 'Do you know what that does to a person? Come to the press hall. Run.'] },
   always: { who: 'Social lead', color: '#ff4f9e', voice: 1.35, lines: ['Are you looking at the feed? Don’t look at the feed. Come HERE.', 'Something’s trending in every street, and we’ve posted a picture of a bottle.'] },
   doors: { who: 'Event producer', color: '#ffcf4a', voice: 1.0, lines: ['Hi! Quick one. Doors open at seven. There is currently no stage.', 'It’s by the sea. You’ll see the crane. Please don’t touch the cr… actually, do.'] },
-  toss: { who: 'Broadcast producer', color: '#58f0a0', voice: 0.95, lines: ['The toss is at half past seven. Eleven million people watching.', 'We’ve sold the thirty seconds before it. To you. There’s no film in them yet.'] },
+  toss: { who: 'Broadcast producer', color: '#58f0a0', voice: 0.95, lines: ['The toss is at half past seven. The whole country’s watching.', 'There’s a ten second hole right before it. It’s yours. There’s nothing in it yet.'] },
   frame: { who: 'Animator', color: '#7fe0d0', voice: 1.25, lines: ['I’ve moved a carrot four centimetres since lunch.', 'It’s going very well. I need somebody small. How small can you get?'] },
   wall: { who: 'Site painter', color: '#ff7a3c', voice: 0.8, lines: ['You know the big wall by the plaza? It’s ours tonight.', 'Trouble is, somebody else says it’s theirs. Whoever covers more by sunrise keeps it.'] },
-  thursday: { who: 'Launch lead', color: '#35c7d6', voice: 1.05, lines: ['It’s all going out on Thursday. All of it. Everywhere. At ten.', 'Nobody outside this building knows what it is. Please keep walking normally.'] },
+  thursday: { who: 'Launch lead', color: '#35c7d6', voice: 1.05, lines: ['It’s all going out on Thursday. All of it. Everywhere. At eight.', 'Nobody outside this building knows what it is. Please keep walking normally.'] },
   diya: { who: 'Potter', color: '#ffb46a', voice: 0.85, lines: ['Beta, they said you make people look at things.', 'I’ve made four thousand diyas this year. Nobody’s come down our lane. Will you?'] },
   prompt: { who: 'AI director', color: '#9ff6ff', voice: 1.05, lines: ['Good news. We can film anything now. Anything at all.', 'Bad news. It believes everything you type. Come and hold its hand.'] },
 };
