@@ -8,7 +8,7 @@ import { roseBlock, rosePart } from '../rose.js';
 import { matt, metal, stone, neon, glass, wallTile, tint, M, frameAt, text, sign } from './build.js';
 import { skywalks } from './skywalk.js';
 import { skin, worldFor, lineRoom } from './worlds.js';
-import { cyberStack, blueStack } from './towers.js';
+import { cyberStack, blueStack, offLine } from './towers.js';
 import { roofWall, wallRun, cornerPier, gatePier, wallColours, duct, tank, dish, mast, COPPER, VERDI } from './roofkit.js';
 
 export const NEON = ['#ffb45e', '#8fd0cc', '#ffd08a', '#ff9a78', '#ffe0b0'];
@@ -178,7 +178,9 @@ export function tower(Ctx, x, z, yaw, w, d, H, r, key, names, { block = true, y 
   roseBlock(B, F, w, d, base, r, { near: 2, board: false, skin: skin(key), signs: false, kit: kitFor(key) });
   // (three kinds stand side by side in the towers' own districts: mostly glass and rose stone, some glazed in blue
   // pottery, a few dark ones between)
-  const tall = flat || W.name !== 'cyber' ? H : H * 1.75;
+  // (and none of them so tall that it stands in the way of the zip line)
+  const under = Ctx.zipline && offLine(x, z, ...Ctx.zipline) < Math.hypot(w, d) / 2 + 5;
+  const tall = flat || W.name !== 'cyber' ? H : H * (under ? 1.1 : 1.75);
   const kind = W.name !== 'cyber' || flat ? 'glass' : ['glass', 'blue', 'glass', 'dark', 'glass', 'blue'][Math.abs(Math.round(x * 3.1 + z * 1.7)) % 6];
   const place = (l) => {
     const [co, si] = [Math.cos(yaw), Math.sin(yaw)];

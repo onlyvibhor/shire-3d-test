@@ -57,7 +57,7 @@ export function cyberStack(B, F, w, d, y0, H, r, key, names, boards = null, crow
   const total = H - y0;
   // a spine up the back, standing over everything
   const back = -d * 0.45 + 1;
-  B.box(tint(M.cyber, '#c8d0ff', 1.15), w * 0.34, total * 0.96, 2.4, w * 0.12, y0, back, F);
+  B.box(face, w * 0.34, total * 0.96, 2.4, w * 0.12, y0, back, F);
   for (const s of [-1, 1]) B.box(metal('#c9a26a'), 0.14, total * 0.94, 0.14, w * 0.12 + s * (w * 0.17 + 0.05), y0, back + 1.26, F);
   for (let i = 0; i < n; i++) {
     const h = (total * [1.25, 1.1, 1, 0.9, 0.75, 0.6][i]) / [1.25, 1.1, 1, 0.9, 0.75, 0.6].slice(0, n).reduce((a, b) => a + b);
@@ -393,7 +393,7 @@ export function buildSpinners(C) {
 }
 
 // ---------- the tallest: each stands clear of its neighbours, on ground nobody was using ----------
-const offLine = (x, z, a, b) => {
+export const offLine = (x, z, a, b) => {
   const dx = b.x - a.x;
   const dz = b.z - a.z;
   const t = Math.min(1, Math.max(0, ((x - a.x) * dx + (z - a.z) * dz) / (dx * dx + dz * dz)));
@@ -418,6 +418,8 @@ export function spires(C) {
       if (roadGap(x, z, 40) < Math.max(w, d) * 0.72 + 3) continue;
       if (!C.clear(x, z, w + 7, d + 7, yaw, 5)) continue;
       if (C.zipline && offLine(x, z, ...C.zipline) < Math.hypot(w, d) / 2 + 6) continue;
+      // (nor across a rope, a bridge or a slide between two roofs)
+      if (C.net?.links.some((l) => offLine(x, z, l.p, l.q) < Math.hypot(w, d) / 2 + 1.5)) continue;
       const y = ground(x, z);
       let flat = true;
       for (let q = 0; q < 8; q++) if (Math.abs(ground(x + Math.cos(q * 0.785) * w * 0.6, z + Math.sin(q * 0.785) * w * 0.6) - y) > 1.6) flat = false;
@@ -453,10 +455,10 @@ function spire(C, x, z, yaw, w, d, H, y, key, r, kind) {
     addBlock(x, z, w * 0.92, w * 0.92, yaw + Math.PI / 4, y - 2, y + H);
   } else {
     B.box(stone(W.paving), w + 3.4, 1.7, d + 3.4, 0, -1.4, 0, F);
-    B.box(kind !== 'dark' ? skin('plaza').shops : tint(M.cyshop, '#ffffff', 1.35), w, 5, d, 0, 0.3, 0, F);
+    B.box(skin('plaza').shops, w, 5, d, 0, 0.3, 0, F);
     B.box(kind === 'glass' ? skin('plaza').pale : metal('#8a8f9c'), w + 2, 0.4, d + 2, 0, 5.3, 0, F);
     B.box(metal('#d8a54a'), w + 2.06, 0.1, d + 2.06, 0, 5.42, 0, F);
-    B.box(kind === 'glass' ? skin('plaza').roses[0] : tint(kind === 'blue' ? M.blue : M.cyber, '#ffffff', 1.25), w * 0.96, base - 5.7, d * 0.96, 0, 5.7, 0, F);
+    B.box(kind === 'glass' ? skin('plaza').roses[0] : kind === 'blue' ? tint(M.blue, '#ffffff', 1.25) : tint(M.cytower, '#ffffff', 2.6), w * 0.96, base - 5.7, d * 0.96, 0, 5.7, 0, F);
     addBlock(x, z, w, d, yaw, y - 2, y + H);
   }
   const boards = [];

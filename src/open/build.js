@@ -38,7 +38,7 @@ export function makeMats() {
   M.tower = (artReady() && art('glass', { vertexColors: true, envMapIntensity: 1.7 })) || M.metal;
   if (M.tower.emissiveMap) M.tower.emissive.set('#ffd9a8'); // (lamplight in the windows, not daylight)
   // the four worlds (worlds.js)
-  for (const [n, k, plain] of [['amer', 1, M.wall], ['nahar', 0.8, M.wall], ['cyber', 1.5, M.wall], ['solar', 1, M.wall], ['cytower', 1.8, M.tower], ['soltower', 1.1, M.tower], ['blue', 1.3, M.wall], ['blutower', 1.4, M.tower], ['cyshop', 1.3, M.shops], ['rampart', 0.6, M.stone], ['sheesh', 1.8, M.matt], ['fresco', 0.7, M.matt], ['slats', 0.7, M.matt]])
+  for (const [n, k, plain] of [['amer', 1, M.wall], ['nahar', 0.8, M.wall], ['cyber', 1.5, M.wall], ['solar', 1, M.wall], ['cytower', 1.8, M.tower], ['soltower', 1.1, M.tower], ['blue', 1.3, M.wall], ['blutower', 1.4, M.tower], ['rampart', 0.6, M.stone], ['sheesh', 1.8, M.matt], ['fresco', 0.7, M.matt], ['slats', 0.7, M.matt]])
     M[n] = (hasArt(n) && art(n, { vertexColors: true, envMapIntensity: k })) || plain;
   return M;
 }

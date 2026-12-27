@@ -14,8 +14,8 @@ const LOOK = {
   awards: { walls: [['amer', '#fff2d6', 1.12], ['amer', '#ffffff', 1.12], ['wall', '#ffe0a8', 1.32]] },
   grofers: { walls: [['nahar', '#ffffff', 1.12], ['nahar', '#ffe0c0', 1.1], ['wall', '#ffc08a', 1.3]] },
   art: { walls: [['nahar', '#ffd8d2', 1.12], ['wall', '#ffd0e0', 1.3], ['nahar', '#e8f0e4', 1.1]] },
-  razorpay: { walls: [['wall', '#ffe4d8', 1.32], ['blue', '#ffffff', 1.22], ['cyber', '#e6ecff', 1.25]] },
-  ai: { walls: [['cyber', '#eef0ff', 1.25], ['wall', '#ffdccf', 1.3], ['blue', '#f4fbff', 1.22]] },
+  razorpay: { walls: [['wall', '#ffe4d8', 1.32], ['blue', '#ffffff', 1.22], ['wall', '#ffd2c8', 1.3]] },
+  ai: { walls: [['blue', '#ffffff', 1.22], ['wall', '#ffdccf', 1.3], ['wall', '#ffe6cc', 1.32]] },
   social: { walls: [['wall', '#ffd2c4', 1.32], ['blue', '#fff6ee', 1.22], ['wall', '#ffc2b0', 1.3]] },
   mentorship: { walls: [['solar', '#ffffff', 1.1], ['solar', '#fff0dc', 1.1], ['solar', '#eef6e4', 1.08]] },
   films: { walls: [['solar', '#ffffff', 1.1], ['solar', '#e6f4f0', 1.1], ['wall', '#ffe0cc', 1.35]] },
@@ -31,7 +31,7 @@ const BASE = {
   },
   cyber: {
     kit: [0.98, 1.2, 1.26], verdi: ['verdi', '#e6f4ff', 1.35], shops: ['shops', '#ffe6da', 1.36], pale: '#e9ddd2', deep: '#6b5a5c', stone: '#c9a99c', tone: '#c4a79c', foot: '#2f4f8f', panel: '#2b3a58',
-    floor: '#8f8c98', paving: '#a7a4b2', walk: '#bdb4b4', lights: ['#ffb45e', '#8fd0cc', '#ffd08a', '#ff9a78', '#8fd0cc'], metal: '#c9a26a', quiet: false,
+    floor: '#8f8c98', paving: '#a7a4b2', walk: '#bdb4b4', lights: ['#ffb45e', '#8fd0cc', '#ffb45e', '#ffb45e', '#8fd0cc'], metal: '#c9a26a', quiet: false,
   },
   solar: {
     kit: [1.28, 1.75, 1.75], verdi: ['solar', '#e4f0dc', 1.1], shops: ['solar', '#ffffff', 1.1], pale: '#fff6e6', deep: '#c49a6c', stone: '#f0dcc0', tone: '#f4e8d2', foot: '#b98a5a', panel: '#7fae6a',

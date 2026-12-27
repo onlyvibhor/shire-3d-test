@@ -36,7 +36,6 @@ const WORLDS = {
   blue: { w: 10, h: 14, bay: 2.5, floor: 3.5, light: 1.2, glow: '#ffd09a' },
   blutower: { w: 10, h: 9, bay: 2, floor: 3, light: 1.2, glow: '#ffd09a', own: true },
   soltower: { w: 10, h: 9, bay: 2, floor: 3, light: 1.1, glow: '#ffe0a8' },
-  cyshop: { w: 10, h: 5, bay: 2.5, floor: 5, light: 1.5 },
   rampart: { w: 4, h: 4, only: ['color', 'normal'] },
   sheesh: { w: 2, h: 2, light: 0.9, own: true },
   fresco: { w: 5, h: 4.2, only: ['color', 'normal'], own: true },
