@@ -72,7 +72,7 @@ function makeGoat() {
   }
   h.cyl(0.03, 0.01, 0.16, 0, 0.12, 0.27, '#ead2bd', undefined, 8);
   // whatever it's eating
-  h.box(0.14, 0.1, 0.01, 0.06, 0.2, 0.42, '#ff4f9e', [0.2, 0.3, 0.4], 0);
+  h.box(0.12, 0.075, 0.012, 0.07, 0.232, 0.365, '#ff4f9e', [0.1, 0.5, 0.25], 0);
   const head = h.done();
   head.position.set(0, 0.68, 0.34);
   root.add(head);
