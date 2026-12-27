@@ -43,14 +43,15 @@ export const diya = {
       m.music('story:1', 0.35);
       m.cut({ pos: at(-7, 1.2, 9), look: at(0, 1.6, -4), fov: 46 });
     });
-    m.pan({ pos: at(-9, 2.6, 11), look: at(0, 1.6, -5), fov: 46 }, { pos: at(-2.6, 1.5, 5.4), look: at(0.2, 1.1, 0.4), fov: 42 }, 7);
-    await m.wait(0.8);
+    m.pan({ pos: at(-9, 2.6, 11), look: at(0, 1.6, -5), fov: 46 }, { pos: at(-2.6, 1.5, 5.4), look: at(0.2, 1.1, 0.4), fov: 42 }, 4.6);
+    await m.wait(3.0);
+    m.cut({ pos: at(-1.0, 1.45, 3.0), look: at(0, 1.3, 0.2), fov: 38 });
     await m.say(potter, 'You’re standing in the lamps. …It’s fine. Everybody does it once.');
     m.cut({ pos: at(1.4, 1.5, 3.4), look: at(0, 1.35, 0.2), fov: 34 });
     await m.say(potter, 'This whole lane makes one thing. For one night. If it sells, that’s our year. If it doesn’t, well. We have a lot of lamps.');
     m.cut({ pos: at(1.2, 1.7, 6.2), look: at(2.8, 1.5, 4.2), fov: 38 });
     await m.say(art, 'We’ve got a campaign to make, and three days. I’ve written “sparkle” eleven times. Help me.');
-    m.pan({ pos: at(-3.4, 2.0, 8.4), look: at(0.6, 1.3, 2.4), fov: 48 }, { pos: at(3.6, 2.0, 8.4), look: at(0.4, 1.3, 2.4), fov: 48 }, 40);
+    m.pan({ pos: at(-3.4, 2.0, 8.4), look: at(0.6, 0.5, 2.4), fov: 48 }, { pos: at(3.6, 2.0, 8.4), look: at(0.4, 0.5, 2.4), fov: 48 }, 40);
     const idea = IDEAS[await m.pick({ who: art, q: 'What’s it really about?', options: IDEAS })];
     m.cut({ pos: at(1.2, 1.5, 3.0), look: at(0, 1.4, 0.2), fov: 32 });
     await m.say(potter, idea.say);
@@ -127,6 +128,7 @@ export const diya = {
       m.line(potter, k ? 'Good. Now a lantern. A foot, a belly, a neck. Like my husband.' : 'Up and down moves your hands. Left squeezes in, right lets it out. Fill the green.');
       const fit = () => 1 - r.reduce((a, v, i) => a + Math.abs(v - target[i]), 0) / N / 0.17;
       m.view('<i class="cpot"></i>');
+      if (!k) m.keys([['ud', 'Move your hands'], ['lr', 'Squeeze in, let out'], ['e', 'Done']]);
       m.action('That’s it', 'e', () => (done = true));
       await m.until((dt) => {
         T -= dt;
@@ -266,6 +268,7 @@ export const diya = {
     m.key(' ', cover);
     const v = m.view('<button class="cups"><kbd>Space</kbd>Cup your hand<u></u></button>');
     v.style.pointerEvents = 'none';
+    m.keys([['move', 'Walk'], ['shift', 'Run'], ['space', 'Cup the flame']]);
     const btn = v.firstChild;
     btn.onpointerdown = cover;
     const SAY = [
@@ -435,10 +438,10 @@ export const diya = {
       stars, title: idea.name,
       text: ['The lamps were lovely. It wasn’t about the lamps.', 'It sold some. It could have said more.', 'People bought two. One for themselves, and one because of her.', 'Every lamp on the lane is gone, and every step on the lane is lit.'][stars],
       rows: [
-        ['What it was about', truth > 0.8 ? 'The people who make them' : truth > 0.5 ? 'Partly them' : 'A price', truth > 0.8],
-        ['Your hands on the clay', craft > 0.85 ? 'She nodded' : craft > 0.6 ? 'It holds water' : 'It has character', craft > 0.7],
-        ['Doors lit from one flame', `${litN} of ${doors.length}`, litN === doors.length],
-        ['Times it blew out', outs ? `${outs}` : 'Never', !outs],
+        ['What it was about', truth > 0.8 ? 'The people who make them' : truth > 0.5 ? 'Partly them' : 'A price', truth > 0.8, 'It isn’t about the lamps. It’s about who makes them.'],
+        ['Your hands on the clay', craft > 0.85 ? 'She nodded' : craft > 0.6 ? 'It holds water' : 'It has character', craft > 0.7, 'On the wheel, follow the green edge from the bottom up.'],
+        ['Doors lit from one flame', `${litN} of ${doors.length}`, litN === doors.length, 'Walk when the wind’s up and run when it isn’t.'],
+        ['Times it blew out', outs ? `${outs}` : 'Never', !outs, 'Cup your hand as the wind starts, not after.'],
       ],
       real: { slug: 'diwali-2020', img: env.img('diwali-2020'), say: 'The real one gave local potters a shop window', title: 'Ek Diye Se Do Ghar Roshan' },
     });

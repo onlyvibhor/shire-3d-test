@@ -261,6 +261,7 @@ export const wall = {
     let hang = true;
     m.each(() => hang && hold());
     m.line(painter, 'Move the cradle, the roller does the rest! Throw a bucket when you need a lot of wall in a hurry!');
+    m.keys([['move', 'Move the cradle'], ['e', 'Throw a bucket']]);
     const T0 = 78 * m.more('nerve', 0.04);
     let left = T0;
     let buckets = 3 + (env.skill('nerve') > 2 ? 1 : 0);
@@ -405,9 +406,9 @@ export const wall = {
       stars, title: line.id === 'let' ? '“Let it.”' : 'Baarish, on the wall',
       text: ['It’s a very big wall to say nothing on.', 'Some of it stuck. Mostly the paint.', 'People look up from their phones. On a road. That’s everything, that is.', 'It rained on Monday. Everyone stood in front of the wall and let it.'][stars],
       rows: [
-        ['Wall that’s yours', `${Math.round(mineK * 100)}%`, mineK > 0.7],
-        ['The picture', pic.name, pic.k > 0.8],
-        ['Read in three seconds', line.k > 0.8 && !extra ? 'All of it' : extra ? 'Up to “closed Tuesdays”' : line.k > 0.5 ? 'The name' : 'Four words of eleven', line.k > 0.5 && !extra],
+        ['Wall that’s yours', `${Math.round(mineK * 100)}%`, mineK > 0.7, 'Keep moving, and throw a bucket when he’s near. It stops him.'],
+        ['The picture', pic.name, pic.k > 0.8, 'Choose a picture that still works from a moving bus.'],
+        ['Read in three seconds', line.k > 0.8 && !extra ? 'All of it' : extra ? 'Up to “closed Tuesdays”' : line.k > 0.5 ? 'The name' : 'Four words of eleven', line.k > 0.5 && !extra, 'Three seconds is three words. Turn down the extras.'],
         ['Grey and Sons', ['Had chai', 'Lost the bet fair and square', 'Still upset about “Dove”'][deal], deal === 0],
       ],
       real: { slug: 'btb', img: env.img('btb'), say: 'A real idea you get in one look', title: 'Break To Build' },

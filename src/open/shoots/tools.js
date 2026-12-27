@@ -162,6 +162,7 @@ export async function cue(m, { key, label, secs = 1.5, color = '#ffcf4a', slack 
   const el = v.firstChild;
   const ring = el.firstChild;
   const win = slack * m.more('eye', 0.07);
+  const wide = Math.min(1.5, 3 / secs); // (a long wait isn't a ring the size of the room)
   let t = 0;
   let hit = null;
   const press = () => (hit ??= Math.abs(t - secs) < win ? 1 - (Math.abs(t - secs) / win) * 0.6 : 0);
@@ -170,7 +171,7 @@ export async function cue(m, { key, label, secs = 1.5, color = '#ffcf4a', slack 
   await m.until((dt) => {
     t += dt;
     tick?.(t / secs, dt);
-    ring.style.transform = `scale(${Math.max(0.6, 1 + (secs - t) * 1.5).toFixed(3)})`;
+    ring.style.transform = `scale(${Math.max(0.6, 1 + (secs - t) * wide).toFixed(3)})`;
     el.classList.toggle('is-now', Math.abs(t - secs) < win);
     return hit !== null || t > secs + win;
   });
@@ -182,3 +183,53 @@ export async function cue(m, { key, label, secs = 1.5, color = '#ffcf4a', slack 
   return hit;
 }
 export const ARROWS = [['←', ['a', 'arrowleft']], ['↑', ['w', 'arrowup']], ['→', ['d', 'arrowright']], ['↓', ['s', 'arrowdown']]];
+
+// ---------- what you're making, on the city's empty hoardings while you make it ----------
+// `draw(c, w, h)` paints one; only boards still waiting for a picture of their own are borrowed
+export function dress(m, draw) {
+  const c = document.createElement('canvas');
+  c.width = 768;
+  c.height = 480;
+  draw(c.getContext('2d'), 768, 480);
+  const map = new THREE.CanvasTexture(c);
+  map.colorSpace = THREE.SRGBColorSpace;
+  map.anisotropy = 4;
+  const mat = new THREE.MeshBasicMaterial({ map });
+  mat.userData.looked = true;
+  const g = new THREE.PlaneGeometry(1, 1);
+  const list = m.C.boards.boards.filter((b) => b.slot && !b.src);
+  const mesh = m.add(new THREE.InstancedMesh(g, mat, list.length));
+  mesh.frustumCulled = false;
+  const o = new THREE.Object3D();
+  list.forEach((b, i) => {
+    o.position.set(b.x + Math.sin(b.yaw) * 0.05, b.y, b.z + Math.cos(b.yaw) * 0.05);
+    o.rotation.y = b.yaw;
+    o.scale.set(b.w, b.h, 1);
+    o.updateMatrix();
+    mesh.setMatrixAt(i, o.matrix);
+  });
+  m.after(() => (mesh.dispose(), g.dispose(), mat.dispose(), map.dispose()));
+  return mesh;
+}
+// the simplest poster there is: a colour, a shape, a name, a line
+export const poster = ({ bg, ink, hot, name, line, art }) => (c, w, h) => {
+  c.fillStyle = bg;
+  c.fillRect(0, 0, w, h);
+  c.save();
+  c.translate(w * 0.77, h * 0.5);
+  art(c, h * 0.36);
+  c.restore();
+  c.fillStyle = ink;
+  c.textBaseline = 'alphabetic';
+  const words = name.split('|');
+  const face = '"Bricolage Grotesque", system-ui, sans-serif';
+  let size = 128;
+  do c.font = `800 ${(size -= 4)}px ${face}`;
+  while (Math.max(...words.map((q) => c.measureText(q).width)) > w * 0.52);
+  words.forEach((q, i) => c.fillText(q, 44, h * 0.44 + (i - (words.length - 1) / 2) * size * 0.94 + size * 0.2));
+  c.fillStyle = hot;
+  let s2 = 38;
+  do c.font = `700 ${(s2 -= 1)}px ${face}`;
+  while (c.measureText(line).width > w * 0.52);
+  c.fillText(line, 46, h * 0.86);
+};

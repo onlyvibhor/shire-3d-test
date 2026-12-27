@@ -328,19 +328,58 @@ export const prompt = {
       m.music('walk:ai:2', 0.3);
       m.cut((u, t) => ({ pos: W(Math.sin(t * 0.06) * 9, 3.4, 5.5 + Math.cos(t * 0.06) * 9), look: W(0, 1.1, 4), fov: 46 }));
     });
+    // what you'd get, in light, while you make up your mind
+    const holoMat = new THREE.MeshBasicMaterial({ color: '#6b4cff', transparent: true, opacity: 0.3, depthWrite: false });
+    holoMat.userData.looked = true;
+    let holos = [];
+    let shown = null;
+    const holo = (list, role, x, y, z, h, size) => {
+      holos = list.map((q) => {
+        const r = makeAnimal(q.kind, role).root;
+        r.traverse((o) => o.isMesh && ((o.material = holoMat), (o.castShadow = false)));
+        r.position.set(...W(x, y, z));
+        r.rotation.y = h;
+        r.visible = false;
+        r.userData.size = size;
+        g.add(r);
+        return r;
+      });
+      return (i) => {
+        if (shown === holos[i]) return;
+        if (shown) shown.visible = false;
+        shown = holos[i];
+        shown.userData.t = 0;
+        shown.visible = true;
+        const [a, c, d] = W(x, y + 1, z);
+        gather(a, c, d, 1.0, 26);
+      };
+    };
+    const unholo = () => {
+      for (const r of holos) g.remove(r), r.traverse((o) => o.isMesh && o.geometry.dispose());
+      holos = [];
+      shown = null;
+    };
+    m.each((dt) => {
+      if (!shown) return;
+      const u = Math.min(1, (shown.userData.t += dt) / 0.35);
+      shown.scale.setScalar(shown.userData.size * (0.82 + 0.18 * u * (2 - u)));
+      holoMat.opacity = 0.3 * u + Math.sin(m.t * 3) * 0.03;
+    });
     const box = { name: 'The text box', color: '#9ff6ff', voice: 1.5, talk() {} };
     await m.say(box, 'Hello. There is nothing here. What would you like there to be?');
 
     // ---------- explore ----------
     m.cut({ pos: W(1.6, 1.8, 1.6), look: W(0, 2.6, -9), fov: 42 });
-    const J = JUDGES[await m.pick({ who: box, q: 'A courtroom. And who is the judge?', options: JUDGES })];
+    const J = JUDGES[await m.pick({ who: box, q: 'A courtroom. And who is the judge?', options: JUDGES, onLook: holo(JUDGES, 'judge', 0, 1.42, -9.5, 0, 1.55) })];
+    unholo();
     const judge = beast(J.kind, 'judge', 0, 1.42, -9.5, 0, 1.55);
     Object.assign(judge, { name: 'The judge', color: J.color, voice: 0.7 });
     m.pan({ pos: W(0.8, 2.4, -2), look: W(0, 3.2, -9.5), fov: 44 }, { pos: W(-0.6, 2.7, -3.4), look: W(0, 3.3, -9.5), fov: 38 }, 4);
     await m.wait(1.1);
     await m.say(judge, { elephant: 'I remember this. I remember all of this.', owl: 'Who? …Sorry. Force of habit.', camel: 'Hmmh. Is this going to take long.' }[J.kind]);
     m.cut({ pos: W(1.2, 1.7, 1.2), look: W(4.6, 1.7, -3.4), fov: 42 });
-    const A = LAWYERS[await m.pick({ who: box, q: 'And who is shouting?', options: LAWYERS })];
+    const A = LAWYERS[await m.pick({ who: box, q: 'And who is shouting?', options: LAWYERS, onLook: holo(LAWYERS, 'lawyer', 4.9, 0.3, -3.7, -0.75, 1.2) })];
+    unholo();
     const law = beast(A.kind, 'lawyer', 4.9, 0.3, -3.7, -0.75, 1.2);
     Object.assign(law, { name: 'The prosecutor', color: A.color, voice: A.kind === 'peacock' ? 1.6 : 0.85, rough: 0.5 });
     m.pan({ pos: W(2.2, 1.6, -0.6), look: W(4.9, 2.1, -3.7), fov: 42 }, { pos: W(2.7, 1.7, -1.2), look: W(4.9, 2.2, -3.7), fov: 36 }, 4);
@@ -394,11 +433,15 @@ export const prompt = {
     const P = env.pos;
     const near = (x, z) => Math.hypot(P.x - O.x - x, P.z - O.z - z);
     m.line(box, 'Three cameras. Walk to a blue ring and lock each one, so the room can’t shuffle about between shots.');
-    await m.until(() => {
+    m.keys([['move', 'Walk'], ['shift', 'Run'], ['e', 'Lock a camera']]);
+    let lull = 0;
+    await m.until((dt) => {
+      if ((lull += dt) > 16) (lull = 0), m.line(box, ['The blue rings on the floor. Stand in one.', 'Take your time. I am not made of time. Well. I am.', 'Blue ring. Big one. Follow the arrow over it.'][Math.floor(m.t / 16) % 3]);
       const c = CAMS.find((q) => !q.on && near(q.x, q.z) < 1.7);
       for (const q of CAMS) q.ghost.children.forEach((k) => (k.position.y = Math.sin(m.t * 3) * 0.06));
       if (c) m.action(`Lock ${c.name}`, 'e', () => {
         c.on = true;
+        lull = 0;
         set++;
         g.remove(c.ghost);
         const k = filmCamera().done();
@@ -686,9 +729,9 @@ export const prompt = {
       stars, title: 'The State versus the Payslip',
       text: ['It rendered. Nobody can say it didn’t render.', 'It’s strange, it’s funny, and only some of it is haunted.', 'A courtroom, a cast and a verdict. No cameras were involved.', 'They want a sequel. The payslip is appealing.'][stars],
       rows: [
-        ['Mistakes fixed', `${fixed} of ${wrong.length}`, fixed >= 8],
-        ['Render', early ? `Finished ${Math.round(left)} seconds early` : 'Went down to the wire', early],
-        ['Questions answered', `${right} of ${ASK.length}`, right === ASK.length],
+        ['Mistakes fixed', `${fixed} of ${wrong.length}`, fixed >= 8, 'Run between the red marks, nearest first.'],
+        ['Render', early ? `Finished ${Math.round(left)} seconds early` : 'Went down to the wire', early, 'Fix all ten before the render bar fills.'],
+        ['Questions answered', `${right} of ${ASK.length}`, right === ASK.length, 'Listen to the question. The sensible answer is in there.'],
         ['Your cast', `${J.kind[0].toUpperCase()}${J.kind.slice(1)}, ${A.kind}, porcupine`, same],
       ],
       real: { slug: 'trial', img: env.img('trial'), say: same ? 'Same cast as the real one' : 'The real one: an elephant, a bull and a porcupine', title: 'Trial of the Century' },

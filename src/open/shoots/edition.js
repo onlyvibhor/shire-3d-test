@@ -421,6 +421,7 @@ export const edition = {
     const T = 88;
     let left = T;
     m.hud({ time: left, goal: 'Sunrise is coming' });
+    m.keys([['move', 'Ride'], ['shift', 'Boost'], ['e', 'Throw a paper']]);
     m.line(rider, 'Press E as the ring turns green. Don’t wake the cows!');
     for (const w of ['Ready', 'Steady', 'Throw!']) {
       await m.wait(0.85);
@@ -595,9 +596,9 @@ export const edition = {
         a.d.lamp.material.opacity = 0;
         big = m.add(paper(true));
         big.scale.setScalar(0.8);
-        big.position.set(a.d.x + Math.sin(r) * 1.05, a.d.y + 1.55, a.d.z + Math.cos(r) * 1.05);
+        big.position.set(a.d.x + Math.sin(r) * 1.05, a.d.y + 1.08, a.d.z + Math.cos(r) * 1.05);
         big.rotation.order = 'YXZ';
-        big.rotation.set(-0.12, r, 0);
+        big.rotation.set(-0.24, r, 0);
       }
     });
     m.each((dt) => readers.forEach((a) => a.update(m.t, dt)));
@@ -623,16 +624,16 @@ export const edition = {
       big.position.set(x, s.y + 1.75, z);
       big.scale.setScalar(1.9);
       big.rotation.set(-0.04, s.yaw + 0.18, 0);
-      m.cut((u, t) => ({ pos: at(1.2 + Math.sin(t * 0.3) * 0.3, 1.8, 9.6), look: at(0.9, 1.9, 3), fov: 42 }));
+      m.cut((u, t) => ({ pos: at(1.0 + Math.sin(t * 0.3) * 0.3, 1.8, 11.2), look: at(0.7, 1.9, 3), fov: 42 }));
     });
     return m.done({
       stars, title: stars ? 'On every doorstep' : 'Yesterday’s news',
       text: ['Most of them landed in flowerbeds. The marigolds are very well informed.', 'Half the city knows her name. The other half is asking the first half.', 'By eight, Chhota Dabba had run out of dabbas.', 'By eight there was a queue round the palace. For lunch. At eight.'][stars],
       rows: [
-        ['Doors reached', `${got.length} of ${list.length}`, share > 0.7],
-        ['Bullseyes', `${bull}, best run ${best}`, bull >= list.length / 2],
-        ['The four inks', sharp > 0.8 ? 'In one place' : sharp > 0.5 ? 'Slightly dancing' : 'Four opinions', sharp > 0.8],
-        ['The editor’s questions', `${right} of 3`, right === 3],
+        ['Doors reached', `${got.length} of ${list.length}`, share > 0.7, 'Slow down a touch before each door, and throw as its ring turns green.'],
+        ['Bullseyes', `${bull}, best run ${best}`, bull >= list.length / 2, 'Throw a moment before you’re level with the door.'],
+        ['The four inks', sharp > 0.8 ? 'In one place' : sharp > 0.5 ? 'Slightly dancing' : 'Four opinions', sharp > 0.8, 'Stop each ink the moment it sits on the others.'],
+        ['The editor’s questions', `${right} of 3`, right === 3, 'The editor’s questions count too. Think like whoever’s holding the paper.'],
         ['Cows woken', `${bumped}`, !bumped],
       ],
       real: { slug: 't20', img: env.img('t20'), say: 'A front page Vibhor really made', title: 'Backing India’s Start-Up Champions' },

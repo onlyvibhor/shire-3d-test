@@ -127,3 +127,18 @@ body.is-shoot:has(.cpot) #cdo { bottom: 4vh; }
 /* the title gets out of the way of anything you have to read */
 #chud b { white-space: nowrap; } #chud .ch__m span { white-space: nowrap; }
 @media (max-height: 520px) { body.is-shoot:has(.cpot) #cdo { bottom: 40vh; left: 86vw; white-space: nowrap; } }
+/* what you've got to work with: there while you find your hands, then gone */
+#ckeys { position: fixed; left: 22px; top: 50%; z-index: 21; display: grid; gap: 7px; padding: 12px 16px 13px; background: rgba(30, 14, 38, 0.86); color: #fff1dc; font: 600 15px var(--sans); visibility: hidden; pointer-events: none; }
+#ckeys.is-on { animation: ckeys 9s linear both; } #ckeys div { display: flex; align-items: center; gap: 12px; } #ckeys span { display: flex; gap: 3px; min-width: 96px; } #ckeys kbd { min-width: 23px; padding: 3px 6px; background: #fff1dc; color: #1d102a; border: 0; font: 700 13px var(--sans); text-align: center; }
+@keyframes ckeys { 0% { visibility: visible; opacity: 0; } 4%, 90% { visibility: visible; opacity: 1; } 100% { visibility: hidden; opacity: 0; } }
+body.is-cine #ckeys { display: none; }
+#cdo.is-on button { animation: nudge 0.9s 7s 5 cubic-bezier(0.4, 0, 0.4, 1); } @keyframes nudge { 50% { transform: scale(1.07); } }
+body[data-shoot='wall'] #cdo { left: auto; right: 3vw; bottom: 5vh; transform: none; }
+.ce__s em { align-self: center; margin-left: 10px; padding: 4px 11px; background: var(--c); color: #1d102a; font: 700 15px var(--hd); font-style: normal; }
+.ce__n { margin: 12px 0 0; padding: 10px 14px; background: var(--night); font: 500 15px/1.4 var(--sans); } .ce__n b { display: block; color: var(--gold); font: 700 14px var(--hd); }
+@media (max-width: 760px), (max-height: 520px) { #ckeys { left: 12px; top: 128px; padding: 8px 11px; gap: 5px; font-size: 13px; } #ckeys span { min-width: 58px; } }
+@media (prefers-reduced-motion: reduce) { #cdo.is-on button { animation: none; } }
+body[data-shoot='frame'] #ckeys { top: 22px; }
+body[data-shoot='wall'] #ckeys { top: auto; bottom: 5vh; }
+@media (max-width: 760px), (max-height: 520px) { body[data-shoot='wall'] #ckeys { top: 128px; bottom: auto; } }
+@media (max-width: 760px) { body[data-shoot='frame'] #ckeys { top: 84px; } }

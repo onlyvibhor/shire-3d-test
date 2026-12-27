@@ -7,7 +7,7 @@ import { mix } from './kit.js';
 import { Model } from './model.js';
 import { makeCow } from './animals.js';
 import { actor, spot } from './sets.js';
-import { Crowd, pin, places, clamp } from './tools.js';
+import { Crowd, pin, places, clamp, dress, poster } from './tools.js';
 
 const VOICES = [
   { id: 0, name: 'The cheeky friend', text: 'Texts in the middle of your meeting. You reply.', color: '#ff4f9e', say: 'Cheeky. Good. Cheeky gets replies. Cheeky also gets lawyers, so, you know. Balance.' },
@@ -162,6 +162,16 @@ export const always = {
     const { lead, creator, manager } = who;
     const at = (x, y, z) => spot(s, x, y, z);
     m.after(() => (Object.values(who).forEach((a) => a.home()), (S.speed = 0.05)));
+    dress(m, poster({ bg: '#ffe14d', ink: '#1d102a', hot: '#c4246a', name: 'Jhatka|Soda', line: 'Lemon. Very awake.', art(c, r) {
+      c.fillStyle = '#58c05a';
+      c.beginPath(), c.arc(0, 0, r * 1.15, 0, 7), c.fill();
+      c.fillStyle = '#fff6d8';
+      c.beginPath(), c.arc(0, 0, r, 0, 7), c.fill();
+      c.fillStyle = '#ffc21f';
+      for (let i = 0; i < 8; i++) c.beginPath(), c.moveTo(0, 0), c.arc(0, 0, r * 0.88, i * 0.785 + 0.07, i * 0.785 + 0.71), c.fill();
+      c.fillStyle = '#c4246a';
+      c.beginPath(), c.moveTo(r * 0.25, -r * 0.9), c.lineTo(-r * 0.42, r * 0.14), c.lineTo(-r * 0.02, r * 0.14), c.lineTo(-r * 0.25, r * 0.9), c.lineTo(r * 0.44, -r * 0.2), c.lineTo(r * 0.04, -r * 0.2), c.fill();
+    } }));
 
     // ---------- the desk that never closes ----------
     await m.fade(() => {
@@ -179,7 +189,7 @@ export const always = {
     await m.say(manager, 'We posted a bottle on a table. It has three likes. Two of them are my mum.');
     m.cut({ pos: at(0.6, 1.95, 4.7), look: at(-1.35, 1.75, 2.2), fov: 38 });
     await m.say(lead, 'This is Jhatka Soda. Lemon. Fizzy. Has the personality of a wet towel. If it were a person… who is it?');
-    m.pan({ pos: at(-2.8, 2.3, 5.8), look: at(0.4, 1.7, -1.4), fov: 48 }, { pos: at(2.6, 2.3, 5.8), look: at(0.2, 1.7, -1.4), fov: 48 }, 40);
+    m.pan({ pos: at(-2.8, 2.3, 5.8), look: at(0.4, 0.75, -1.4), fov: 48 }, { pos: at(2.6, 2.3, 5.8), look: at(0.2, 0.75, -1.4), fov: 48 }, 40);
     const voice = VOICES[await m.pick({ who: lead, q: 'Before you post a single thing: whose voice is it?', options: VOICES })];
     m.cut({ pos: at(0.6, 1.95, 4.7), look: at(-1.35, 1.75, 2.2), fov: 36 });
     await m.say(lead, voice.say);
@@ -215,6 +225,7 @@ export const always = {
     });
     const light = pin(m, '#ff4f9e');
     m.free();
+    m.keys([['move', 'Walk'], ['shift', 'Run'], ['e', 'Phone out']]);
     m.music('race', 0.55);
     let fans = 312;
     let shown = fans;
@@ -315,6 +326,7 @@ export const always = {
         const h = Math.atan2(L.x - eye.x, L.z - eye.z) + yaw;
         return { pos: [eye.x + Math.sin(m.t * 1.7) * 0.03, eye.y + Math.sin(m.t * 2.3) * 0.025, eye.z], look: [eye.x + Math.sin(h) * 10, eye.y + (pit + 0.1) * 10, eye.z + Math.cos(h) * 10], fov: 46 };
       });
+      if (!i) m.keys([['move', 'Aim the phone'], ['e', 'Snap']]);
       m.action('Snap', 'e', () => (snap = true));
       m.key(' ', () => (snap = true));
       await m.until((dt) => {
@@ -436,6 +448,7 @@ export const always = {
       }
     };
     join(5);
+    m.keys([['move', 'Press each step as it lands']]);
     env.player.ep = false;
     await m.until((dt) => {
       clock += dt;
@@ -492,11 +505,11 @@ export const always = {
       stars, title: `${count(fans)} followers`,
       text: ['The feed has moved on. The feed always moves on. There’s another one in nine minutes.', 'People noticed. Some of them even noticed the drink.', 'You had something to say, and you said it before everyone else did.', 'Your mum’s friends are doing the dance. You can’t go outside. Congratulations.'][stars],
       rows: [
-        ['Trends caught on the phone', `${filmed} of 4`, filmed === 4],
-        ['Sounded like the same person', `${onVoice} of 4`, onVoice >= 3],
-        ['The man with the mangoes', ['You made him a joke', 'You put the phone down', 'You walked past', 'You never got there'][heartful ?? 3], heartful === 1],
-        ['In the comments', love > 2.4 ? 'They love you' : love > 1.2 ? 'They’re warming up' : 'Don’t read them', love > 2.4],
-        ['Steps on the beat', `${hits} of ${N}`, hits >= N * 0.75],
+        ['Trends caught on the phone', `${filmed} of 4`, filmed === 4, 'Run. Each one only lasts as long as the clock.'],
+        ['Sounded like the same person', `${onVoice} of 4`, onVoice >= 3, 'Pick a voice, then keep every caption in it.'],
+        ['The man with the mangoes', ['You made him a joke', 'You put the phone down', 'You walked past', 'You never got there'][heartful ?? 3], heartful === 1, 'Some things aren’t content. Put the phone down.'],
+        ['In the comments', love > 2.4 ? 'They love you' : love > 1.2 ? 'They’re warming up' : 'Don’t read them', love > 2.4, 'In the comments, own it before you’re funny about it.'],
+        ['Steps on the beat', `${hits} of ${N}`, hits >= N * 0.75, 'Press each step as it reaches the line, not before.'],
       ],
       real: { slug: 'social-gen', img: env.img('social-gen'), say: 'How Vibhor kept a real feed fed', title: 'Social Content Gen' },
     });

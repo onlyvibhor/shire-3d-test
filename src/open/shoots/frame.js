@@ -3,7 +3,7 @@
 // the end is exactly what you made, frame by frame, with you in it if you were slow.
 import * as THREE from 'three';
 import { mix } from './kit.js';
-import { Model, scallop } from './model.js';
+import { Model, scallop, canvas } from './model.js';
 import { spot } from './sets.js';
 import { clamp, caller, turnTo } from './tools.js';
 
@@ -63,7 +63,7 @@ export const frame = {
     await m.say(animator, 'It’s a film about soup. Garam Soup. Twelve pictures makes one second. I’ve been here since Monday. I have… one second.');
     m.cut({ pos: at(-0.9, 1.5, 6.0), look: at(-2.4, 1.1, 3.5), fov: 36 });
     await m.say(knitter, 'I knitted the carrot. It took me nine days. It has a scarf. If anyone drops the carrot, I’ll know.');
-    m.pan({ pos: at(-0.2, 1.9, 8.2), look: at(1.8, 1.4, 5.0), fov: 46 }, { pos: at(4.4, 1.9, 8.4), look: at(1.6, 1.4, 5.0), fov: 46 }, 40);
+    m.pan({ pos: at(-0.2, 1.9, 8.2), look: at(1.8, 0.75, 5.0), fov: 46 }, { pos: at(4.4, 1.9, 8.4), look: at(1.6, 0.75, 5.0), fov: 46 }, 40);
     const story = STORIES[await m.pick({ who: animator, q: 'A carrot walks across a table. Why?', options: STORIES })];
     m.cut({ pos: at(2.9, 1.7, 7.0), look: at(1.3, 1.5, 5.4), fov: 34 });
     await m.say(animator, story.say);
@@ -99,6 +99,15 @@ export const frame = {
     for (let i = 0; i < 9; i++) t.ring(0.77, 0.05, 8.4, 0.3 + i * 0.19, 3.4, i % 2 ? '#c92f68' : '#ff6a9a', [Math.PI / 2, 0, 0]);
     t.use('metal').tube([[-9.6, 0.1, 5.4], [-4.2, 0.1, 6.2]], 0.07, '#d9dbe2', 0.02).use('matt');
     t.cyl(0.24, 0.24, 6.4, 3.4, 0.24, 6.0, '#ffb02e', [Math.PI / 2, 0, 1.45], 6).cyl(0.02, 0.24, 0.6, 0.0, 0.24, 6.38, '#e8c89a', [Math.PI / 2, 0, 1.45], 6);
+    // and the mess of making anything: chalk, a rule, offcuts, what didn't get into the soup
+    for (let i = 0; i < 9; i++) for (const r of [0.6, -0.6]) t.box(0.36, 0.01, 0.06, -5.2 + i * 0.95, 0.006, 2.35 + (i % 3) * 0.12, '#fff6ea', [0, r, 0], 0);
+    t.box(9.5, 0.09, 0.95, 5.2, 0.045, 5.75, '#ffcf4a', [0, 0.07, 0], 0.02);
+    for (let i = 0; i < 24; i++) t.box(0.035, 0.01, i % 4 ? 0.22 : 0.42, 0.75 + i * 0.38, 0.096, 5.72 - i * 0.027 + (i % 4 ? 0.02 : -0.06), '#5b3a20', [0, 0.07, 0], 0);
+    for (const [x, z, r] of [[-4.6, 5.0, 0.62], [-3.7, 5.5, 0.52], [-5.3, 5.8, 0.44], [-2.9, 4.9, 0.4]]) t.cyl(r, r, 0.13, x, 0.065, z, RED, [0.02, 0, 0.03], 24).cyl(r * 0.42, r * 0.42, 0.135, x, 0.068, z, '#ffb066', [0.02, 0, 0.03], 18);
+    for (let i = 0; i < 11; i++) t.ball(0.2, -7 + ((i * 2.9) % 5.4), 0.2, 6.3 + ((i * 1.7) % 1.5), i % 3 ? '#6cc04a' : '#8ad868', 1, undefined, 12);
+    for (const [x, z, w, d, c, r] of [[6.4, 3.9, 1.3, 0.8, '#ff9fd0', 0.4], [7.0, 4.5, 0.9, 1.0, '#7fe0d0', -0.3], [5.7, 4.6, 0.8, 0.6, '#a56bff', 0.9], [-7.0, 4.4, 1.1, 0.7, '#e2407a', -0.5]]) t.box(w, 0.05, d, x, 0.03, z, c, [0, r, 0], 0.01);
+    // thread, off the reel and away
+    t.tube([[8.4, 0.05, 2.6], [6.6, 0.05, 2.3], [5.8, 0.05, 3.2], [7.0, 0.05, 3.3], [6.2, 0.05, 2.5], [4.0, 0.05, 2.9]], 0.035, '#e2407a', 0.035, 40);
     // two lamps that could heat a street
     for (const e of [-1, 1]) t.tube([[e * 10.5, 0, -1], [e * 10.9, 5, -1], [e * 8.6, 7.6, 0.4]], 0.2, '#e2407a', 0.18, 14).put(new THREE.ConeGeometry(1.2, 1.5, 24, 1, true), '#e2407a', e * 8.1, 7.4, 0.6, [0.35, 0, e * -0.6]).use('glow').ball(0.55, e * 7.9, 7.0, 0.75, '#fff0c8').use('matt');
     const tableObj = t.done();
@@ -107,6 +116,37 @@ export const frame = {
     sky.material.userData.looked = true;
     sky.position.set(0, 7, -7.4);
     g.add(sky);
+    // the storyboard, flat on the table, with tea on it
+    const board = canvas(1024, 512, (c) => {
+      c.fillStyle = '#fffaf0';
+      c.fillRect(0, 0, 1024, 512);
+      for (let i = 0; i < 10; i++) {
+        const [x, y] = [30 + (i % 5) * 198, 34 + Math.floor(i / 5) * 230];
+        c.strokeStyle = '#3a2430';
+        c.lineWidth = 5;
+        c.strokeRect(x, y, 172, 130);
+        c.fillStyle = '#f0a070';
+        c.save();
+        c.translate(x + 26 + i * 12, y + 78);
+        c.rotate(i % 2 ? 0.16 : -0.16);
+        c.beginPath(), c.moveTo(-15, -26), c.quadraticCurveTo(0, -44, 15, -26), c.lineTo(3, 36), c.lineTo(-3, 36), c.fill();
+        c.fillStyle = '#4dae5a';
+        c.fillRect(-9, -54, 5, 22), c.fillRect(3, -56, 5, 24);
+        c.restore();
+        c.fillStyle = 'rgba(58,36,48,.5)';
+        c.fillRect(x, y + 146, 150 - (i % 3) * 26, 7), c.fillRect(x, y + 162, 96 + (i % 2) * 30, 7);
+      }
+      c.strokeStyle = 'rgba(170,100,50,.34)';
+      c.lineWidth = 13;
+      c.beginPath(), c.arc(858, 372, 88, 0.4, 6.1), c.stroke();
+    });
+    const sheet = new THREE.Mesh(new THREE.PlaneGeometry(6.4, 3.2).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ map: board, roughness: 0.95 }));
+    sheet.material.userData.looked = true;
+    sheet.receiveShadow = true;
+    sheet.position.set(0.2, 0.012, 4.35);
+    sheet.rotation.y = -0.09;
+    g.add(sheet);
+    m.after(() => board.dispose?.());
     const hero = carrot();
     const ghost = carrot();
     const ghostMat = new THREE.MeshBasicMaterial({ color: '#58f0a0', transparent: true, opacity: 0.34, depthWrite: false });
@@ -168,6 +208,7 @@ export const frame = {
     // ---------- frame by frame ----------
     const cam = (_, tt) => ({ pos: W(Math.sin(tt * 0.2) * 0.12, 5.4, innerWidth < innerHeight ? 17 : 11.4), look: W(0, 0.9, -0.5), fov: 46 });
     m.rig(cam, true);
+    m.keys([['move', 'Walk'], ['shift', 'Run'], ['e', 'Pick up, put down']]);
     state.yaw = 0; // (up the screen is into the picture)
     m.hold(false);
     m.view('<div class="cfr"><i></i><i></i><i></i><i></i><b></b></div>');
@@ -351,7 +392,7 @@ export const frame = {
     m.view(null);
 
     const acc = 1 - err / N;
-    const score = acc * 0.6 + (1 - Math.min(1, caught / 5)) * 0.4;
+    const score = acc * 0.6 + (1 - Math.min(1, caught / 5)) * 0.4 * Math.min(1, acc * 1.6); // (keeping out of a film nobody's moving isn't animating)
     const stars = score >= 0.85 ? 3 : score >= 0.62 ? 2 : score >= 0.35 ? 1 : 0;
     await m.fade(() => {
       env.hide(false);
@@ -369,9 +410,9 @@ export const frame = {
       stars, title: 'Garam Soup, the film',
       text: ['It’s a film about you, really. There’s a carrot in some of it.', 'The carrot moves like it’s had a long night. People love it.', 'You can’t see the hands. That’s the hard bit, and nobody will ever know.', 'It walks. You’d swear it walks. A child in Kota has named it.'][stars],
       rows: [
-        ['Steps landed on the mark', `${Math.round(acc * 100)}%`, acc > 0.8],
-        ['Times you’re in the film', caught ? `${caught}` : 'Never', !caught],
-        ['Incidents involving a cat', `${knocked}`, !knocked],
+        ['Steps landed on the mark', `${Math.round(acc * 100)}%`, acc > 0.8, 'Set the carrot down once its ghost turns green.'],
+        ['Times you’re in the film', caught ? `${caught}` : 'Never', !caught, 'Leave three seconds to get out past the pink tape.'],
+        ['Incidents involving a cat', `${knocked}`, !knocked, 'Hold the carrot while the cat’s about. He only bats what’s standing.'],
         ['Why it’s walking', story.name, true],
       ],
       real: { slug: 'winter-foods', img: env.img('winter-foods'), say: 'The real one: knitted in wool, shot in stop motion', title: 'Winter Foods' },

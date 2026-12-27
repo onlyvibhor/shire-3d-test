@@ -3,10 +3,10 @@
 // between four cameras, and press the button at exactly nought.
 import * as THREE from 'three';
 import { mix } from './kit.js';
-import { Model } from './model.js';
+import { Model, canvas } from './model.js';
 import { makeCow } from './animals.js';
 import { actor, spot } from './sets.js';
-import { Crowd, clamp, cue, caller } from './tools.js';
+import { Crowd, clamp, cue, caller, dress, poster } from './tools.js';
 
 const IDEAS = [
   { id: 'ball', name: 'The ball that won’t come down', text: 'Hit for six. Meets the fan. Stays up there.', color: '#ffcf4a', say: 'It just… stays there? For the whole ad? That’s cheap. I love cheap.' },
@@ -50,6 +50,13 @@ export const toss = {
     const at = (x, y, z) => spot(s, x, y, z);
     const put = (o, x, y, z) => o.position.set(...at(x, y, z));
     m.after(() => Object.values(who).forEach((a) => a.home()));
+    dress(m, poster({ bg: '#0f8a86', ink: '#fff1dc', hot: '#ffcf4a', name: 'Hawa-|Hawai', line: 'Fans. They go round.', art(c, r) {
+      c.fillStyle = '#fff1dc';
+      c.beginPath(), c.arc(0, 0, r * 1.15, 0, 7), c.fill();
+      for (let i = 0; i < 4; i++) c.rotate(Math.PI / 2), (c.fillStyle = i % 2 ? '#ff4f9e' : '#ffb02e'), c.beginPath(), c.ellipse(r * 0.5, r * 0.16, r * 0.5, r * 0.27, 0.25, 0, 7), c.fill();
+      c.fillStyle = '#1d102a';
+      c.beginPath(), c.arc(0, 0, r * 0.17, 0, 7), c.fill();
+    } }));
 
     // ---------- four o'clock ----------
     await m.fade(() => {
@@ -59,12 +66,12 @@ export const toss = {
       m.cut({ pos: at(-13, 5, 13), look: at(2, 2, -2), fov: 48 });
     });
     producer.face(at(5.6, 0, 8.8)[0], at(5.6, 0, 8.8)[2]);
-    m.pan({ pos: at(-12, 6.4, 8), look: at(1, 2.4, -3), fov: 52 }, { pos: at(-3, 2.6, 13), look: at(5, 1.8, 4), fov: 44 }, 6.5);
+    m.pan({ pos: at(-9, 6.0, 9), look: at(1, 2.4, -3), fov: 52 }, { pos: at(-3, 2.6, 13), look: at(5, 1.8, 4), fov: 44 }, 6.5);
     await m.wait(0.8);
     await m.say(producer, 'The toss is at seven thirty. The whole country’s watching. Right before it there’s a hole. Ten seconds long.');
     m.cut({ pos: at(5.2, 1.75, 9.9), look: at(7.1, 1.55, 5.7), fov: 34 });
     await m.say(producer, 'In the hole there’s meant to be an ad. For Hawa-Hawai Fans. The ad… isn’t. It does not exist. It’s four o’clock.');
-    m.pan({ pos: at(1.4, 1.9, 10.6), look: at(5.6, 1.4, 6.6), fov: 46 }, { pos: at(8.4, 1.9, 11.0), look: at(5.6, 1.4, 6.6), fov: 46 }, 40);
+    m.pan({ pos: at(1.4, 1.9, 10.6), look: at(5.6, 0.72, 6.6), fov: 46 }, { pos: at(8.4, 1.9, 11.0), look: at(5.6, 0.72, 6.6), fov: 46 }, 40);
     const idea = IDEAS[await m.pick({ who: director, q: 'It’s a fan. It goes round. Sell me it in ten seconds.', options: IDEAS })];
     m.cut({ pos: at(3.2, 1.7, 9.4), look: at(4.6, 1.55, 7.4), fov: 36 });
     await m.say(director, idea.say);
@@ -110,6 +117,7 @@ export const toss = {
     m.each(batAt);
     m.after(() => bowler.at(...at(0.8, 0, -8.2), s.yaw));
     m.line(director, 'I need three big ones. Over the rope, past the fan. Camera’s rolling. Swing as it gets to you!');
+    m.keys([['e', 'Swing as it reaches you'], ['lr', 'Choose a side']]);
     await m.wait(1.8);
     let big = 0;
     let runs = 0;
@@ -234,6 +242,7 @@ export const toss = {
     let warned = 0;
     m.line(producer, 'Edited! Ten seconds exactly! They’re walking out to the middle! WHERE ARE YOU!');
     let along = 14;
+    m.keys([['move', 'Ride'], ['shift', 'Boost'], ['space', 'Handbrake']]);
     const S0 = long - 16;
     await m.until((dt) => {
       left -= dt;
@@ -280,7 +289,7 @@ export const toss = {
     const room = m.add(new THREE.Group());
     room.position.set(s.x, s.y + Y, s.z);
     const basic = (o) => ((o = new THREE.MeshBasicMaterial({ fog: false, ...o })), (o.userData.looked = true), o);
-    const walls = new THREE.Mesh(new THREE.BoxGeometry(14, 8, 12), basic({ color: '#120a1a', side: THREE.BackSide }));
+    const walls = new THREE.Mesh(new THREE.BoxGeometry(14, 8, 12), basic({ color: '#1e1030', side: THREE.BackSide }));
     room.add(walls);
     const kit = new Model().use('glow').box(9.4, 0.05, 0.04, 0, -2.05, -2.6, '#58f0a0');
     room.add(kit.done(false));
@@ -302,6 +311,56 @@ export const toss = {
     const rim = new THREE.Mesh(new THREE.PlaneGeometry(5.8, 3.35), basic({ color: '#ff3b4e' }));
     rim.position.set(0, 1.35, -3.93);
     room.add(main, rim);
+    // the van itself: racks, faders, a mug, two people who've done this a thousand times, and the clock
+    const block = (w, h, d, x, y, z, color, geo) => {
+      const o = new THREE.Mesh(geo || new THREE.BoxGeometry(w, h, d), basic({ color }));
+      o.position.set(x, y, z);
+      room.add(o);
+      return o;
+    };
+    const lamps = new Model().use('glow');
+    for (const e of [-1, 1]) {
+      block(1.7, 6, 1.2, e * 5.4, 0.2, -3.0, '#2c1c46').rotation.y = -e * 0.42;
+      for (let i = 0; i < 9; i++) for (let k = 0; k < 7; k++) if ((i * 5 + k * 3) % 4) lamps.box(0.09, 0.045, 0.03, e * (4.72 + k * 0.145), 2.6 - i * 0.44, -2.61 + k * 0.065, (i * k) % 5 === 0 ? '#ff4f9e' : (i + k) % 3 ? '#2a7f62' : '#c98a2a', [0, -e * 0.42, 0], 0);
+    }
+    for (let i = 0; i < 22; i++) for (let k = 0; k < 2; k++) lamps.box(0.17, 0.05, 0.13, -3.15 + i * 0.3, -2.13, -2.3 + k * 0.24, i % 7 === 3 ? '#ff3b4e' : i % 5 === 1 ? '#ffb02e' : k ? '#35708c' : '#6a4a8c', undefined, 0.01);
+    for (let i = 0; i < 9; i++) block(0.03, 0.02, 0.44, -1.6 + i * 0.4, -2.14, -1.68, '#0d0714'), block(0.13, 0.08, 0.09, -1.6 + i * 0.4, -2.1, -1.83 + ((i * 7) % 5) * 0.075, '#fff1dc');
+    room.add(lamps.done(false));
+    block(0, 0, 0, 3.75, -1.98, -1.75, '#e2407a', new THREE.CylinderGeometry(0.13, 0.11, 0.3, 18));
+    const crew = [-1, 1].map((e) => {
+      const p = new THREE.Group();
+      const add = (geo, color, x, y, z) => ((geo = new THREE.Mesh(geo, basic({ color }))), geo.position.set(x, y, z), p.add(geo), geo);
+      add(new THREE.CapsuleGeometry(0.42, 0.5, 6, 16), e < 0 ? '#5a2348' : '#1f4a55', 0, -0.72, 0).scale.set(1.15, 1, 0.7);
+      add(new THREE.SphereGeometry(0.25, 20, 14), '#1a0d14', 0, 0.12, 0);
+      add(new THREE.TorusGeometry(0.27, 0.035, 8, 22, Math.PI), '#7f748c', 0, 0.12, 0);
+      for (const k of [-1, 1]) add(new THREE.CylinderGeometry(0.1, 0.1, 0.08, 14).rotateZ(Math.PI / 2), '#7f748c', k * 0.27, 0.1, 0);
+      p.position.set(e * 3.2, -1.72, -0.7);
+      room.add(p);
+      return p;
+    });
+    let air = 19 * 3600 + 28 * 60 + 22; // (what the clock on the wall says; it's the ad's clock too)
+    let hold = air + 82;
+    let told = -1;
+    const face = canvas(256, 80, () => {});
+    const digits = block(1.5, 0.47, 0, 3.86, 2.5, -3.86, '#ffffff', new THREE.PlaneGeometry(1.5, 0.47));
+    digits.material.map = face;
+    digits.material.needsUpdate = true;
+    m.after(() => face.dispose());
+    m.each((dt) => {
+      if (!room.visible) return;
+      crew.forEach((p, i) => ((p.rotation.z = Math.sin(m.t * (1.1 + i * 0.4) + i) * 0.035), (p.rotation.y = Math.sin(m.t * 0.7 + i * 2) * 0.18)));
+      air = Math.min(hold, air + dt);
+      if (Math.floor(air) === told) return;
+      told = Math.floor(air);
+      const c = face.image.getContext('2d');
+      c.fillStyle = '#0a0510';
+      c.fillRect(0, 0, 256, 80);
+      c.fillStyle = '#ff5a5f';
+      c.font = '800 58px "Bricolage Grotesque", system-ui, sans-serif';
+      c.textAlign = 'center';
+      c.fillText([told / 3600, (told / 60) % 60, told % 60].map((q) => String(Math.floor(q)).padStart(2, '0')).join(':'), 128, 60);
+      face.needsUpdate = true;
+    });
     const cow = makeCow();
     const dance = actor({ name: 'Dadi', act: 'cheer', seed: 0.7, fem: true, hair: '#e4deda', hairStyle: 'bun', top: '#a56bff', pants: '#f4ecdf' });
     m.add(cow.root);
@@ -381,6 +440,7 @@ export const toss = {
     m.view(`<div class="cgal">${[1, 2, 3, 4].map((n) => `<button data-i="${n - 1}">${n}</button>`).join('')}</div>`);
     for (const b of document.querySelectorAll('.cgal button')) b.onpointerdown = () => (pressed = +b.dataset.i);
     for (let i = 0; i < 4; i++) m.key(String(i + 1), () => (pressed = i));
+    m.keys([['1 2 3 4', 'Cut to that screen']]);
     let cuts = 0;
     let quick = 0;
     await m.wait(0.6);
@@ -412,6 +472,8 @@ export const toss = {
     m.line(producer, 'Here it comes. The hole. Ten seconds. On nought, roll the ad. Not before! Not after! NOUGHT!', 5);
     await m.wait(2.6);
     let sec = 6;
+    air = 19.5 * 3600 - 5; // (and now it matters)
+    hold = air + 60;
     const roll = await cue(m, { key: ['E', ['e', ' ', 'enter']], label: 'Roll the ad at nought', secs: 5, slack: 0.3, color: '#ff3b4e', tick(u) {
       const n = Math.ceil(5 - u * 5);
       if (n !== sec && n > 0) (sec = n), m.word(String(n), n > 1), m.sfx('beep', { hi: n === 1 });
@@ -490,11 +552,11 @@ export const toss = {
       stars, title: `“${words.name}”`,
       text: ['It went out. Some of it, to some people.', 'Ten seconds. Eight of them good.', 'Nobody went to make tea. That’s the whole job.', 'The match was dull. Everyone’s talking about the fan.'][stars],
       rows: [
-        ['Big hits for the camera', `${big}, and ${runs} runs`, big >= 3],
-        ['The tape', !madeIt ? 'Came by post' : spare > 0 ? `${Math.round(spare)} seconds to spare` : 'After nine shoelaces', madeIt && spare > 0],
-        ['Cuts they were shouting for', `${cuts} of ${CALLS.length}`, cuts >= 8],
-        ['Rolled the ad', roll > 0.85 ? 'At nought' : roll > 0 ? 'Nearly at nought' : 'Not at nought', roll > 0.6],
-        ['The last line', words.k > 0.8 ? 'They’re saying it already' : 'It’s on the box, too', words.k > 0.8],
+        ['Big hits for the camera', `${big}, and ${runs} runs`, big >= 3, 'Swing as the ball reaches the bat, not as it leaves the hand.'],
+        ['The tape', !madeIt ? 'Came by post' : spare > 0 ? `${Math.round(spare)} seconds to spare` : 'After nine shoelaces', madeIt && spare > 0, 'Collect the green clocks. Each one buys two seconds.'],
+        ['Cuts they were shouting for', `${cuts} of ${CALLS.length}`, cuts >= 8, 'Learn which screen is which before he starts shouting.'],
+        ['Rolled the ad', roll > 0.85 ? 'At nought' : roll > 0 ? 'Nearly at nought' : 'Not at nought', roll > 0.6, 'Roll the ad exactly on nought.'],
+        ['The last line', words.k > 0.8 ? 'They’re saying it already' : 'It’s on the box, too', words.k > 0.8, 'The last line should be something a person would say.'],
       ],
       real: { slug: 't20', img: env.img('t20'), say: '81 TV films, on air through a real tournament', title: 'Start-Up Champions' },
     });

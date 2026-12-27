@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import { floorAt } from '../phys.js';
 import { Model } from './model.js';
 import { actor, spot } from './sets.js';
-import { Crowd, pin, caller, clamp, turnTo, cue, ARROWS } from './tools.js';
+import { Crowd, pin, caller, clamp, turnTo, cue, ARROWS, dress, poster } from './tools.js';
 
 const IDEAS = [
   { id: 'moon', name: 'A paper moon', text: 'So low you could touch it.', color: '#ffe6a8', say: 'A moon. People will cry. I’ll cry. I’m crying now. What does a moon weigh?' },
@@ -58,6 +58,27 @@ function piece(id, i) {
   return m.done();
 }
 
+function makeGoat() {
+  const root = new THREE.Group();
+  const b = new Model().ball(0.3, 0, 0.62, 0, '#fff0df', [0.8, 0.85, 1.45], undefined, 16).ball(0.17, 0, 0.66, -0.36, '#fff0df', 1, undefined, 12);
+  for (const x of [-0.13, 0.13]) for (const z of [-0.26, 0.26]) b.cyl(0.05, 0.038, 0.46, x, 0.24, z, '#ead2bd').cyl(0.05, 0.05, 0.06, x, 0.03, z, '#3a2430');
+  b.tube([[0, 0.78, -0.44], [0, 0.92, -0.52], [0.02, 0.98, -0.48]], 0.04, '#fff0df', 0.02, 6);
+  b.ball(0.2, 0.1, 0.7, 0.05, '#c98f55', [0.75, 0.7, 1.1], undefined, 12);
+  root.add(b.done());
+  const h = new Model().cyl(0.1, 0.13, 0.36, 0, 0.1, 0.05, '#fff0df', [0.5, 0, 0], 12).ball(0.13, 0, 0.3, 0.16, '#fff0df', [0.8, 0.9, 1.35], undefined, 14).ball(0.075, 0, 0.26, 0.32, '#e8b8a8', [0.9, 0.8, 1], undefined, 10);
+  for (const e of [-1, 1]) {
+    h.tube([[e * 0.05, 0.4, 0.1], [e * 0.08, 0.56, 0.02], [e * 0.1, 0.62, -0.1]], 0.03, '#b89a78', 0.012, 8).ball(0.09, e * 0.17, 0.33, 0.06, '#c98f55', [1.3, 0.3, 0.6], undefined, 10);
+    h.use('gloss').ball(0.026, e * 0.095, 0.35, 0.23, '#1d102a').use('matt');
+  }
+  h.cyl(0.03, 0.01, 0.16, 0, 0.12, 0.27, '#ead2bd', undefined, 8);
+  // whatever it's eating
+  h.box(0.14, 0.1, 0.01, 0.06, 0.2, 0.42, '#ff4f9e', [0.2, 0.3, 0.4], 0);
+  const head = h.done();
+  head.position.set(0, 0.68, 0.34);
+  root.add(head);
+  return { root, update: (t) => head.rotation.set(Math.sin(t * 9) * 0.05 + 0.1 + Math.max(0, Math.sin(t * 0.7)) * 0.5, Math.sin(t * 0.9) * 0.3, 0) };
+}
+
 export const doors = {
   id: 'doors', name: 'Doors at Seven', kind: 'Event', thing: 'live event', skills: ['nerve', 'charm'], color: '#ffcf4a', set: 'doors',
   line: 'Stage Udaan, a night for kites: swing the set in with a crane, survive everything that goes wrong when the doors open, then call the show.',
@@ -69,6 +90,25 @@ export const doors = {
     const at = (x, y, z) => spot(s, x, y, z);
     const W = (x, y, z) => { const [a, b, c] = at(x, y, z); return { x: a, y: b, z: c }; };
     m.after(() => (Object.values(who).forEach((a) => a.home()), (S.busy = false)));
+    dress(m, poster({ bg: '#241457', ink: '#fff1dc', hot: '#ffcf4a', name: 'Udaan', line: 'A night for kites. Gates at seven.', art(c, r) {
+      c.rotate(0.35);
+      for (const [a, x, y, q] of [['#ff4f9e', 1, 0, 0], ['#ffcf4a', 0, -1.15, 1], ['#35c7d6', -1, 0, 0], ['#ff8a4c', 0, 1.15, 1]]) {
+        const n = [[1, 0], [0, 1.15], [-1, 0], [0, -1.15]];
+        const i = n.findIndex(([u, v]) => u === x && v === y);
+        const z = n[(i + 1) % 4];
+        c.fillStyle = a;
+        c.beginPath(), c.moveTo(0, 0), c.lineTo(x * r, y * r), c.lineTo(z[0] * r, z[1] * r), c.fill();
+        void q;
+      }
+      c.strokeStyle = '#fff1dc';
+      c.lineWidth = r * 0.05;
+      c.beginPath(), c.moveTo(0, r * 1.15), c.bezierCurveTo(r * 0.5, r * 1.5, -r * 0.5, r * 1.6, 0, r * 2), c.stroke();
+    } }));
+    const goat = makeGoat();
+    m.add(goat.root);
+    goat.root.position.set(...at(5.4, 0, 3.4));
+    goat.root.rotation.y = s.yaw - 0.5;
+    m.each(() => goat.update(m.t));
 
     // ---------- a field ----------
     await m.fade(() => {
@@ -83,7 +123,10 @@ export const doors = {
     await m.say(producer, 'This is a field. At seven o’clock it’s Udaan, a night for kites, and four hundred people walk through that gate.');
     m.cut({ pos: at(-0.4, 1.75, 5.0), look: at(1.9, 1.55, 6.6), fov: 36 });
     await m.say(producer, 'Right now it’s one crane, one goat, and you. So. What do they see?');
-    m.pan({ pos: at(-4, 2.2, 10.6), look: at(1.4, 1.5, 5), fov: 48 }, { pos: at(6, 2.2, 10.6), look: at(1.2, 1.5, 5), fov: 48 }, 40);
+    m.pan({ pos: at(4.2, 0.9, 6.4), look: at(5.4, 0.65, 3.4), fov: 32 }, { pos: at(4.4, 0.85, 5.9), look: at(5.4, 0.68, 3.4), fov: 28 }, 2);
+    m.sfx('mumble', { n: 2, pitch: 1.9, rough: 0.8 });
+    await m.wait(1.7);
+    m.pan({ pos: at(-4, 2.2, 10.6), look: at(1.4, 0.7, 5), fov: 48 }, { pos: at(6, 2.2, 10.6), look: at(1.2, 0.7, 5), fov: 48 }, 40);
     const idea = IDEAS[await m.pick({ who: producer, q: 'One idea. What do they tell people about tomorrow?', options: IDEAS })];
     m.cut({ pos: at(-6.6, 1.7, -1.6), look: at(-8.5, 1.55, -3.6), fov: 38 });
     await m.say(rigger, idea.say);
@@ -125,6 +168,7 @@ export const doors = {
       m.cut({ pos: at(9, 6.5, 14), look: at(-4, 5, -6), fov: 54 });
     });
     m.line(rigger, 'Left and right swings the arm. Up and down runs the hook out and in. And let it settle before you drop it!');
+    m.keys([['lr', 'Swing the arm'], ['ud', 'Run the hook out and in'], ['e', 'Lower it']]);
     let craneScore = 0;
     let craneT = 96 * m.more('nerve', 0.06);
     let breeze = 0;
@@ -250,6 +294,7 @@ export const doors = {
     m.sfx('roar');
     m.free();
     m.hold(false);
+    m.keys([['move', 'Walk'], ['shift', 'Run'], ['e', 'Sort it out']]);
     m.music('race', 0.6);
     const kid = actor({ name: 'A small person', color: '#ff9fd0', voice: 1.7, act: 'think', seed: 0.44, fem: true, top: '#ffcf4a', pants: '#e2407a' });
     kid.root.scale.setScalar(0.68);
@@ -442,7 +487,10 @@ export const doors = {
     producer.at(...at(4.3, 0, 11.0), s.yaw + Math.PI);
     m.after(() => producer.at(...at(2.0, 0, 6.6), s.yaw + 0.4));
     await m.say(producer, 'Here’s the headset. It’s your show, so you call it. Press as the ring closes. Breathe. Stand by…');
-    m.pan({ pos: at(3, 3.4, 13.6), look: at(0, 4.4, -7), fov: 56 }, { pos: at(-3, 3.8, 13.0), look: at(0, 5, -7), fov: 60 }, 24);
+    m.pan({ pos: at(2.4, 6.6, 14.6), look: at(0, 4.2, -7), fov: 54 }, { pos: at(-2.4, 7.4, 13.6), look: at(0, 4.8, -7), fov: 58 }, 24);
+    goat.root.position.set(...at(1.6, 1.0, -7.2));
+    goat.root.position.y = floorAt(goat.root.position.x, goat.root.position.z, s.y + 3, 1);
+    goat.root.rotation.y = s.yaw - 0.3;
     const cues = [
       [0, 'Lights, go', '#ffcf4a', () => (glow = 0.55)], [2, 'Sound, go', '#35c7d6', () => m.music('festival', 0.85)], [0, 'Lights, sweep', '#ffcf4a', () => (glow = 1)],
       [3, 'Host on', '#ff9fd0', () => ((host.act = 'cheer'), crowd.list.forEach((p) => (p.mood = 1)))], [1, 'Kites, go', '#ff4f9e', () => (kites.count = KN)],
@@ -473,7 +521,7 @@ export const doors = {
     m.cut({ pos: at(2.2, 1.75, 9.6), look: at(4.3, 1.55, 11), fov: 38 });
     producer.act = 'cheer';
     producer.root.rotation.y = s.yaw + Math.PI + 0.9;
-    await m.say(producer, mood > 0.6 ? 'Did you see their faces? Did you SEE their faces? Don’t look at the generator. See their faces.' : 'It nearly fell apart. It didn’t. That’s what an event is.');
+    await m.say(producer, mood > 0.6 ? 'Did you see their faces? Did you SEE their faces? Nobody even asked about the goat.' : 'It nearly fell apart. It didn’t. That’s what an event is.');
 
     const score = craneScore * 0.3 + (done / jobs.length) * 0.22 + mood * 0.2 + show * 0.28;
     const stars = score >= 0.72 ? 3 : score >= 0.48 ? 2 : score >= 0.24 ? 1 : 0;
@@ -483,11 +531,11 @@ export const doors = {
       stars, title: `Udaan: ${idea.name.toLowerCase()}`,
       text: ['People came. People left. One of them took a chair.', 'A good night, with a bit of a lean to it.', 'They stayed till the last kite came down. So did you, sweeping.', 'Four hundred people are telling somebody about it right now. All of them say you had to be there.'][stars],
       rows: [
-        ['The set went in', craneScore > 0.85 ? 'Like a feather' : craneScore > 0.5 ? 'Slightly crooked' : 'It leans. It’s art', craneScore > 0.7],
-        ['Disasters dealt with', `${done} of ${jobs.length}`, done >= jobs.length - 1],
-        ['The crowd’s mood', mood > 0.7 ? 'Glowing' : mood > 0.4 ? 'Warm enough' : 'Asking about refunds', mood > 0.6],
+        ['The set went in', craneScore > 0.85 ? 'Like a feather' : craneScore > 0.5 ? 'Slightly crooked' : 'It leans. It’s art', craneScore > 0.7, 'Let the load stop swinging before you lower it.'],
+        ['Disasters dealt with', `${done} of ${jobs.length}`, done >= jobs.length - 1, 'Do the nearer light first, and run.'],
+        ['The crowd’s mood', mood > 0.7 ? 'Glowing' : mood > 0.4 ? 'Warm enough' : 'Asking about refunds', mood > 0.6, 'Fix the generator before anything else. Nobody likes the dark.'],
         ['First thing they felt', { dark: 'The dark, then all of it', chai: 'Warm hands', kite: 'A string of their own' }[first.id], true],
-        ['Cues you called', `${Math.round(show * 100)}% on time`, show > 0.7],
+        ['Cues you called', `${Math.round(show * 100)}% on time`, show > 0.7, 'Press each cue as the ring closes, not when you hear it.'],
       ],
       real: { slug: 'mentor-samanvaya', img: env.img('mentor-samanvaya'), say: 'Vibhor’s first live room', title: 'Design in brand building' },
     });

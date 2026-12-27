@@ -5,7 +5,7 @@ import { floorAt } from '../phys.js';
 import { mix } from './kit.js';
 import { Model, canvas } from './model.js';
 import { spot, actor } from './sets.js';
-import { clamp, caller, cue } from './tools.js';
+import { clamp, caller, cue, dress } from './tools.js';
 
 const UP = 0.42;
 const DAYS = [
@@ -47,6 +47,14 @@ export const thursday = {
     const { lead, pr, maker } = who;
     const at = (x, y, z) => spot(s, x, y, z);
     m.after(() => (Object.values(who).forEach((a) => a.home()), (S.left = undefined)));
+    dress(m, (c, w, h) => {
+      c.fillStyle = '#e2407a';
+      c.fillRect(0, 0, w, h);
+      c.fillStyle = '#ffcf4a';
+      c.font = '800 150px "Bricolage Grotesque", system-ui, sans-serif';
+      c.textAlign = 'center';
+      c.fillText('Thursday.', w / 2, h * 0.6);
+    });
 
     // ---------- the secret ----------
     await m.fade(() => {
@@ -144,6 +152,7 @@ export const thursday = {
     m.sfx('launch');
     await m.wait(0.7);
     m.hold(false);
+    m.keys([['move', 'Drive'], ['shift', 'Boost'], ['space', 'Handbrake']]);
     const heaps = [];
     let grip = 0;
     let left = 72 * m.more('nerve', 0.05);
@@ -334,19 +343,19 @@ export const thursday = {
     maker.root.rotation.y = s.yaw - 0.8;
     await m.say(maker, lit > 6 ? 'There’s a man outside humming. I don’t know him. He’s humming my kettle.' : 'Half the city’s humming. The other half’s asking the first half to stop.');
 
-    const chase = got ? clamp(0.6 + left / 60) : 0.3;
+    const chase = got ? clamp(0.6 + left / 60) : 0.12;
     const score = build * 0.3 + chase * 0.24 + sum * 0.34 + [0.06, 0.12, 0][mercy];
-    const stars = score >= 0.76 ? 3 : score >= 0.52 ? 2 : score >= 0.28 ? 1 : 0;
+    const stars = score >= 0.76 ? 3 : score >= 0.52 ? 2 : score >= 0.34 ? 1 : 0;
     m.music('walk:razorpay:2', 0.5);
     m.cut((u, t) => ({ pos: at(-10 + Math.sin(t * 0.09) * 2, 3.6, 17), look: at(6.4, 7.4, -4), fov: 58 }));
     return m.done({
       stars, title: 'Gungun is out',
       text: ['It’s out. Quietly. Very, very quietly.', 'Thursday happened. Friday, people asked what it was.', 'By nine o’clock they were humming it back at us.', 'Nobody remembers seeing an ad. Everybody remembers Thursday.'][stars],
       rows: [
-        ['Three days that built', plan.filter((o) => o.k === 1).length === 3 ? 'Every one of them' : build > 0.6 ? 'Mostly' : 'We told them on Monday', build > 0.75],
-        ['The leak', got ? `Caught, ${Math.max(0, Math.round(left))} seconds left` : 'Ran out of petrol', got],
-        ['The man on the scooter', ['Sent home, humming', 'Pressed the button', 'Told his mum about you'][mercy], mercy === 1],
-        ['Hoardings turned over', `${lit} of ${route.length}`, lit >= route.length - 1],
+        ['Three days that built', plan.filter((o) => o.k === 1).length === 3 ? 'Every one of them' : build > 0.6 ? 'Mostly' : 'We told them on Monday', build > 0.75, 'Three days of posters should each say a little more than the last.'],
+        ['The leak', got ? `Caught, ${Math.max(0, Math.round(left))} seconds left` : 'Ran out of petrol', got, 'Get within a car’s length of the scooter and stay there.'],
+        ['The man on the scooter', ['Sent home, humming', 'Pressed the button', 'Told his mum about you'][mercy], mercy === 1, 'The man on the scooter is a fan. Treat him like one.'],
+        ['Hoardings turned over', `${lit} of ${route.length}`, lit >= route.length - 1, 'Hit each hoarding as the light reaches it.'],
       ],
       real: { slug: 'passport', img: env.img('passport'), say: 'A real launch: one identity, everywhere', title: env.projects.passport.title },
     });
@@ -380,7 +389,7 @@ function poster(c, w, h, k) {
   c.beginPath();
   c.arc(x, y + 14, 14, 0.2, Math.PI - 0.2);
   c.stroke();
-  c.font = `800 ${k === 2 ? 56 : 66}px "Bricolage Grotesque", sans-serif`;
+  c.font = `800 ${[54, 66, 48][k]}px "Bricolage Grotesque", sans-serif`;
   c.textAlign = 'center';
   const tx = k === 1 ? w * 0.26 : w * 0.74;
   if (k === 0) c.fillText('Hmm', tx, h * 0.42), c.fillText('hm hmm.', tx, h * 0.68);

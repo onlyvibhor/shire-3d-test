@@ -6,6 +6,7 @@ import { mix, smooth } from './kit.js';
 import { Model } from './model.js';
 import { makeDog } from './animals.js';
 import { filmCamera, spot } from './sets.js';
+import { dress, poster } from './tools.js';
 
 const UP = 0.42; // (what a wheel can climb)
 
@@ -42,6 +43,19 @@ export const golden = {
     const at = (x, y, z) => spot(s, x, y, z);
     const you = env.player.root;
     m.after(() => Object.values(who).forEach((a) => a.home()));
+    dress(m, poster({ bg: '#e2542f', ink: '#fff1dc', hot: '#ffcf4a', name: 'Toofan|Chai', line: 'Home before it cools.', art(c, r) {
+      // a glass of it, and the storm it's named for
+      c.fillStyle = '#ffcf4a';
+      c.beginPath(), c.arc(0, 0, r * 1.18, 0, 7), c.fill();
+      c.fillStyle = '#8a4320';
+      c.beginPath(), c.moveTo(-r * 0.5, -r * 0.1), c.lineTo(r * 0.5, -r * 0.1), c.lineTo(r * 0.36, r * 0.95), c.lineTo(-r * 0.36, r * 0.95), c.fill();
+      c.fillStyle = '#c87a3c';
+      c.beginPath(), c.ellipse(0, -r * 0.1, r * 0.5, r * 0.12, 0, 0, 7), c.fill();
+      c.strokeStyle = '#fff1dc';
+      c.lineWidth = r * 0.1;
+      c.lineCap = 'round';
+      for (let i = 0; i < 4; i++) c.beginPath(), c.ellipse(Math.sin(i * 1.7) * r * 0.08, -r * (0.32 + i * 0.2), r * (0.14 + i * 0.1), r * 0.07, 0, 0.5, 5.6), c.stroke();
+    } }));
 
     // ---------- the unit, losing the light ----------
     await m.fade(() => {
@@ -65,6 +79,7 @@ export const golden = {
 
     // ---------- the writers' table ----------
     const table = (n) => m.cut((u, t) => ({ pos: at([-1.7, -3.0, -1.2][n] + t * 0.03, 1.7, [7.6, 8.3, 6.9][n]), look: at([-5.0, -4.6, -4.2][n], 1.0, 5.1), fov: 40 }));
+    env.hide(true); // (you're the one looking over their shoulders)
     table(0);
     const hero = HERO[await m.pick({ who: writer, q: 'Blank page. Who is this film about?', options: HERO })];
     await m.say(writer, hero.say);
@@ -80,6 +95,7 @@ export const golden = {
     director.home();
 
     // ---------- the crew ----------
+    env.hide(false);
     m.pan({ pos: at(6, 5, 9), look: at(0, 0.8, 0), fov: 50 }, { pos: at(-5, 4.6, 9.4), look: at(0, 0.8, 0), fov: 50 }, 40);
     const crew = await m.team({
       q: 'You can feed four cups’ worth of crew', sub: 'Nobody works without chai. Choose what your film needs most.', budget: 4,
@@ -283,6 +299,7 @@ export const golden = {
     }
     m.sfx('clap');
     m.hold(false);
+    m.keys([['move', 'Drive'], ['space', 'Handbrake'], ['shift', 'Boost']]);
     m.music('race', 0.7);
     recEl.className = 'crec is-on';
     recEl.lastChild.textContent = 'Rolling';
@@ -486,9 +503,9 @@ export const golden = {
       hand?.();
       show = false;
       set();
-      env.hide(false);
+      env.hide(true); // (it's you she's talking to)
       env.stand(s, -3.2, 4.6, [-4.1, 2.9]);
-      const [px, , pz] = at(-3.2, 0, 4.6);
+      const [px, , pz] = at(-1.9, 0, 3.2);
       director.face(px, pz);
       m.cut({ pos: at(-1.4, 1.7, 2.9), look: at(-3.5, 1.35, 5.1), fov: 40 });
     });
@@ -625,10 +642,10 @@ export const golden = {
       stars, title: event.title,
       text: ['There’s a film in there. It’s hiding.', 'It’s a film! It has a beginning, a middle and a nice bit of road.', 'The client has watched it four times and is now crying at tea.', 'They’re playing it at the cinema. The mango people have forgiven you.'][stars],
       rows: [
-        ['Shots the director asked for', `${Math.min(9, got)} of 9`, got >= 7],
-        ['Stunts caught on camera', `${caught} of ${stunts.length}`, caught === stunts.length],
-        ['Cuts on the beat', `${onBeat} of ${cuts}`, onBeat >= cuts * 0.7],
-        ['The logo', ['Bigger. So much bigger', 'Painted on the hero', 'We never spoke of it'][said], said === 1],
+        ['Shots the director asked for', `${Math.min(9, got)} of 9`, got >= 7, 'Read the line at the top as it changes: close, in front, or far behind.'],
+        ['Stunts caught on camera', `${caught} of ${stunts.length}`, caught === stunts.length, 'Have the hero on your monitor when something goes bang.'],
+        ['Cuts on the beat', `${onBeat} of ${cuts}`, onBeat >= cuts * 0.7, 'Cut as the ring closes, on the beat.'],
+        ['The logo', ['Bigger. So much bigger', 'Painted on the hero', 'We never spoke of it'][said], said === 1, 'When the client rings, find the answer that suits you both.'],
         ['Light left', left > 0 ? `${Math.round(left)} seconds` : 'None at all', left > 0],
       ],
       real: { slug: 'btb', img: env.img('btb'), say: 'One Vibhor made for real', title: 'Break To Build' },

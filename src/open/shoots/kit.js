@@ -33,6 +33,7 @@ export function createKit(env) {
   const end = el('cend');
   const name = el('cname', '<b></b><span></span>');
   const halt = el('chalt');
+  const hint = el('ckeys');
   let run = null;
   let halted = false;
 
@@ -223,7 +224,7 @@ export function createKit(env) {
       // ----- what's on the screen while you play -----
       hud(o) {
         hud.classList.toggle('is-on', !!o);
-        if (!o) return void (R.hud = null);
+        if (!o) return void ((R.hud = null), (hint.className = ''));
         name.className = ''; // (its title gets out of the way of anything you have to read, and stays out)
         const s = R.hud || {};
         const [a, b] = hud.querySelector('.ch__a').children;
@@ -268,12 +269,25 @@ export function createKit(env) {
         return true;
       },
       key: (k, fn) => (fn ? (R.keys[k] = fn) : delete R.keys[k]),
+      // what you've got to work with, for as long as it takes to read: [['move', 'Steer'], ['e', 'Throw']]
+      keys(list) {
+        const touch = matchMedia('(pointer: coarse)').matches;
+        const names = pad.on ? { move: 'Stick', lr: 'Stick', ud: 'Stick', e: 'X', space: 'A', shift: 'RT' }
+          : touch ? { move: 'Stick', lr: 'Stick', ud: 'Stick', e: 'Button', space: 'Button', shift: '' }
+            : { move: 'W A S D', lr: 'A D', ud: 'W S', e: 'E', space: 'Space', shift: 'Shift' };
+        const how = (k) => (names[k] ?? k).split(' ').filter(Boolean);
+        hint.innerHTML = list.map(([k, text]) => [how(k), text]).filter(([k]) => k.length).map(([k, text]) => `<div><span>${k.map((q) => `<kbd>${q}</kbd>`).join('')}</span>${esc(text)}</div>`).join('');
+        hint.className = '';
+        void hint.offsetWidth;
+        hint.className = 'is-on';
+      },
       // a layer of its own for a script to draw on
       screen(o) {
         run.screen = o;
       },
       view(html, cls = '') {
         if (html === null) return void ((view.className = ''), (view.innerHTML = ''));
+        name.className = '';
         view.innerHTML = html;
         view.className = `is-on ${cls}`;
         return view;
@@ -298,22 +312,38 @@ export function createKit(env) {
         m.hud(null);
         m.action(null);
         m.view(null);
+        hint.className = '';
         hush();
         const old = env.save.camps?.[def.id] || { stars: 0, runs: 0 };
         const up = Math.max(0, stars - old.stars);
         const was = env.skills();
         (env.save.camps ||= {})[def.id] = { stars: Math.max(old.stars, stars), runs: old.runs + 1 };
         env.keep(true);
+        const best = old.runs > 0 && stars > old.stars;
+        // the first thing on the list that would have earned more
+        const tip = stars < 3 && rows.find(([, , good, how]) => !good && how)?.[3];
         const grew = env.skills().filter((q, i) => q.points > was[i].points);
         end.style.setProperty('--c', def.color);
-        end.innerHTML = `<div class="ce"><div class="ce__s" aria-label="${stars} of 3 stars">${[0, 1, 2].map((i) => `<i class="${i < stars ? 'is-on' : ''}" style="--i:${i}"></i>`).join('')}</div>
+        end.innerHTML = `<div class="ce"><div class="ce__s" aria-label="${stars} of 3 stars">${[0, 1, 2].map((i) => `<i class="${i < stars ? 'is-on' : ''}" style="--i:${i}"></i>`).join('')}${best ? '<em>Your best yet</em>' : ''}</div>
           <h2>${esc(title)}</h2><p class="ce__t">${esc(text)}</p>
           <ul>${rows.map(([a, b, good]) => `<li class="${good ? 'is-good' : ''}"><span>${esc(a)}</span><b>${esc(b)}</b></li>`).join('')}</ul>
+          ${tip ? `<p class="ce__n"><b>For another star</b> ${esc(tip)}</p>` : ''}
           ${grew.length ? `<div class="ce__k">${grew.map((q) => `<div class="${q.level > was.find((w) => w.id === q.id).level ? 'is-up' : ''}"><b>${esc(q.name)} ${q.level}</b><u><s style="--a:${(was.find((w) => w.id === q.id).points / q.max).toFixed(2)};--b:${(q.points / q.max).toFixed(2)}"></s></u></div>`).join('')}</div>` : ''}
           ${real ? `<button class="ce__r" data-do="real"><img src="${esc(real.img)}" alt=""><span><em>${esc(real.say)}</em><b>${esc(real.title)}</b></span></button>` : ''}
           <div class="gd__b"><button class="btn" data-do="done">Back to the city <kbd>E</kbd></button><button class="btn btn--ghost" data-do="again">Make another</button>${extra.map((x) => `<button class="btn btn--ghost" data-do="${x.id}">${esc(x.name)}</button>`).join('')}</div></div>`;
         end.classList.add('is-on');
         sting(stars ? 'win' : 'lose');
+        if (stars === 3) {
+          const P = state.pos;
+          let n = 0;
+          let next = 0.5;
+          m.each((dt) => {
+            if (n > 5 || (next -= dt) > 0) return;
+            next = 0.7;
+            C.fireworks(P.x + Math.sin(n * 2.4) * 14, P.y + 13 + (n % 3) * 3, P.z + Math.cos(n * 2.4) * 14);
+            C.confetti(P.x, P.z, ['#ffcf4a', def.color, '#35c7d6'][n++ % 3], 40, P.y + 3);
+          });
+        }
         env.xp(60 + up * 120, title);
         env.badges();
         for (;;) {
@@ -366,6 +396,7 @@ export function createKit(env) {
     run = m.R;
     halted = false;
     document.body.classList.add('is-shoot');
+    document.body.dataset.shoot = def.id;
     talk.className = ask.className = '';
     down.clear();
     // its name, over the first shot
@@ -403,9 +434,10 @@ export function createKit(env) {
     state.shot = null;
     state.glance = state.lift = 0;
     if (R.sky) setSky(null);
-    for (const e of [talk, ask, hud, word, doing, view, end, halt, name]) e.className = '';
+    for (const e of [talk, ask, hud, word, doing, view, end, halt, name, hint]) e.className = '';
     view.innerHTML = '';
     document.body.classList.remove('is-shoot', 'is-cine', 'is-film');
+    delete document.body.dataset.shoot;
     if (run === R) run = null;
     env.onStop?.();
   }
