@@ -33,7 +33,7 @@ const CALLS = {
 };
 
 export const golden = {
-  id: 'golden', name: 'Golden Hour', kind: 'Brand film', color: '#ffb02e', set: 'golden',
+  id: 'golden', name: 'Golden Hour', kind: 'Brand film', thing: 'brand film', skills: ['eye', 'nerve'], color: '#ffb02e', set: 'golden',
   line: 'Write a film for Toofan Chai, pick a crew you can afford, then chase the hero car into the sunset with a camera on your jeep.',
   async play(m) {
     const { env, C, state } = m;

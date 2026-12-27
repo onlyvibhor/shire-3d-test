@@ -430,7 +430,6 @@ function getIn(v, quiet = false) {
   state.pitch = 0.2;
 }
 function getOut(quiet = false) {
-  if (window.TRACE) console.error(new Error('out').stack);
   const v = driver.leave(player, world);
   if (!v) return;
   document.body.classList.remove('is-riding');

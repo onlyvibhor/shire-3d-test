@@ -709,6 +709,7 @@ export function createGame({ C, ui, map, world, camera, renderer, scene, fx, own
   }
 
   // ---------- where to go, and the way there ----------
+  let errand = null; // (somewhere a phone call has asked you to be)
   let aimAt = null; // { x, y, z, id, color, text }
   function targetOf(c) {
     const P = state.pos;
@@ -938,6 +939,7 @@ export function createGame({ C, ui, map, world, camera, renderer, scene, fx, own
       return closeMenu();
     }
     if (d.shoot) return closeMenu(), enter(), shoots.start(d.shoot);
+    if (d.favour) return closeMenu(), enter(), shoots.favour(d.favour);
     if (d.shell) return api.onShell?.(d.shell, d.v);
     if (d.go) return closeMenu(), enter(), travelTo(d.go);
     if (d.race) return go(d.race);
@@ -1088,7 +1090,8 @@ export function createGame({ C, ui, map, world, camera, renderer, scene, fx, own
     }
     const c = chapter(save.track);
     const g = c && !save.chapters.includes(c.id) ? targetOf(c) : null;
-    aimAt = g ? { x: g.x, y: g.y, z: g.z, color: c.color, id: c.id } : null;
+    if (errand && Math.hypot(errand.x - P.x, errand.z - P.z) < 5) errand = null;
+    aimAt = errand || (g ? { x: g.x, y: g.y, z: g.z, color: c.color, id: c.id } : null);
     // coming into a part of town
     const D = CHAPTERS.find((q) => q.id !== 'legend' && inPoly(DISTRICTS.find((r) => r.key === q.pool).poly, P.x, P.z)) || null;
     if (D !== area && !races.run) {
@@ -1126,7 +1129,8 @@ export function createGame({ C, ui, map, world, camera, renderer, scene, fx, own
       addTab('shoots', ['Productions', () => `${shoots.stars()}/${shoots.SHOOTS.length * 3}`, () => shoots.tab()], true);
       paintMarks();
     },
-    lend: { save, keep, xp, badges, repaint: () => paintMarks(), clear() {
+    lend: { save, keep, xp, badges, repaint: () => paintMarks(), errand: (o) => ((errand = o), (wayAt = -9)), get busy() { return !!(races.run || festival.on || scenes.on || pan || state.indoor || state.play || state.mode !== 'walk' || ui.modalOpen()); }, clear() {
+      errand = null;
       closeCard();
       closeMenu();
       scenes.close(true);
@@ -1139,7 +1143,7 @@ export function createGame({ C, ui, map, world, camera, renderer, scene, fx, own
       if (state.indoor || state.play || races.run || shoots?.run) return null;
       const P = state.pos;
       const shoot = !driver.S.on && shoots?.near(P.x, P.y, P.z);
-      if (shoot) return { kind: 'game', verb: 'Make', label: `the ${shoot.kind === 'Print' ? 'front page' : shoot.kind === 'AI film' ? 'AI film' : 'brand film'}: ${shoot.name}`, fn: () => shoots.start(shoot.id) };
+      if (shoot) return { kind: 'game', verb: 'Make', label: `the ${shoot.thing}: ${shoot.name}`, fn: () => shoots.start(shoot.id) };
       if (driver.S.on ? Math.abs(driver.S.v) < 9 : true) {
         const r = races.near(P.x, P.y, P.z, driver.S.on ? 6.5 : 2.6);
         if (r) return { kind: 'game', verb: r.duel ? 'Challenge' : 'Race', label: r.name, fn: () => go(r.id) };

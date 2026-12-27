@@ -199,7 +199,7 @@ function hall(L) {
 }
 
 export const prompt = {
-  id: 'prompt', name: 'Step Inside the Prompt', kind: 'AI film', color: '#35f0ff', set: 'prompt',
+  id: 'prompt', name: 'Step Inside the Prompt', kind: 'AI film', thing: 'AI film', skills: ['eye', 'charm'], color: '#35f0ff', set: 'prompt',
   line: 'Say what’s in the scene and it builds itself around you. Then catch everything the machine got wrong, before the picture melts.',
   async play(m) {
     const { env, C, state } = m;

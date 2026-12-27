@@ -4,6 +4,8 @@ import * as THREE from 'three';
 import { makePerson, giveProp, animate } from '../../characters.js';
 import { text, sign, matt, metal, stone, neon } from '../build.js';
 import { Model, scallop, canvas, MATS } from './model.js';
+import { MORE } from './places.js';
+import { buildWall } from './trade.js';
 
 const TAU = Math.PI * 2;
 
@@ -42,7 +44,7 @@ export const spot = (s, x, y, z) => {
   const [a, b] = s.at(x, z);
   return [a, s.y + y, b];
 };
-function model(C, s, m, x = 0, y = 0, z = 0, yaw = 0) {
+export function model(C, s, m, x = 0, y = 0, z = 0, yaw = 0) {
   const g = m.isObject3D ? m : m.done();
   const [a, b] = s.at(x, z);
   g.position.set(a, s.y + y, b);
@@ -51,7 +53,7 @@ function model(C, s, m, x = 0, y = 0, z = 0, yaw = 0) {
   C.world.add(g);
   return g;
 }
-const cast = (C, s, who) => Object.fromEntries(Object.entries(who).map(([k, d]) => {
+export const cast = (C, s, who) => Object.fromEntries(Object.entries(who).map(([k, d]) => {
   const { x, z, y = 0, yaw = 0, ...o } = d;
   const a = actor(o);
   const [wx, wz] = s.at(x, z);
@@ -199,7 +201,7 @@ function goldenSet(C) {
     },
   };
 }
-const world = (s, lx, lz) => {
+export const world = (s, lx, lz) => {
   const [x, z] = s.at(lx, lz);
   return { x, y: s.y, z };
 };
@@ -339,12 +341,12 @@ function promptSet(C) {
 
 export function buildSets(C) {
   const sets = {};
-  for (const [k, fn] of [['golden', goldenSet], ['edition', editionSet], ['prompt', promptSet]]) {
+  for (const [k, fn] of [['golden', goldenSet], ['edition', editionSet], ['prompt', promptSet], ...MORE]) {
     sets[k] = fn(C);
     // a ring to stand in
     const S = sets[k];
     const g = new THREE.Group();
-    const c = new THREE.Color({ golden: '#ffb02e', edition: '#ff4f9e', prompt: '#35f0ff' }[k]).multiplyScalar(1.5);
+    const c = new THREE.Color(S.color || { golden: '#ffb02e', edition: '#ff4f9e', prompt: '#35f0ff' }[k]).multiplyScalar(1.5);
     const ring = new THREE.Mesh(new THREE.RingGeometry(1.0, 1.2, 48).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: 0.9, depthWrite: false }));
     const beam = new THREE.Mesh(new THREE.CylinderGeometry(1.1, 1.1, 5, 40, 1, true).translate(0, 2.5, 0), new THREE.ShaderMaterial({
       transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, uniforms: { c: { value: c } },
@@ -358,5 +360,6 @@ export function buildSets(C) {
     S.ring = g;
   }
   void MATS;
+  Object.defineProperty(sets, 'hang', { value: buildWall(C) }); // (not a set: where the finished work hangs)
   return sets;
 }

@@ -236,7 +236,7 @@ function door(i) {
 }
 
 export const edition = {
-  id: 'edition', name: 'First Edition', kind: 'Print', color: '#ff4f9e', set: 'edition',
+  id: 'edition', name: 'First Edition', kind: 'Print', thing: 'front page', skills: ['story', 'nerve'], color: '#ff4f9e', set: 'edition',
   line: 'Argue out a front page with the night editor, get four inks to land in one place, then throw it at every door in town before sunrise.',
   async play(m) {
     const { env, C, state } = m;

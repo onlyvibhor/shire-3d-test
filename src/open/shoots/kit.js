@@ -19,7 +19,11 @@ export const mix = (a, b, u) => a + (b - a) * u;
 const reading = (s) => 1.1 + String(s).split(/\s+/).length * 0.27;
 
 export function createKit(env) {
-  const { C, state, sfx, sting, setSky, ui } = env;
+  const { C, state, sfx, sting, setSky, ui, stick } = env;
+  // what's being held down: scripts with a machine to work read it, even while the camera's theirs
+  const down = new Set();
+  addEventListener('keyup', (e) => down.delete(e.key.toLowerCase()), true);
+  addEventListener('blur', () => down.clear());
   const talk = el('ctalk', '<b></b><p></p><kbd>E</kbd>');
   const ask = el('cask');
   const hud = el('chud', '<div class="ch__a"><b></b><span></span></div><div class="ch__m"></div>');
@@ -27,6 +31,7 @@ export function createKit(env) {
   const doing = el('cdo');
   const view = el('cview');
   const end = el('cend');
+  const name = el('cname', '<b></b><span></span>');
   const halt = el('chalt');
   let run = null;
   let halted = false;
@@ -57,6 +62,19 @@ export function createKit(env) {
       },
       music: (id, energy = 0.5) => (R.music = { id, energy }),
       sting,
+      // left/right and up/down, from whatever you play with: 1 is right, 1 is up
+      axis() {
+        const on = (...k) => (k.some((q) => down.has(q)) ? 1 : 0);
+        const c = (v) => clamp(v, -1, 1);
+        return {
+          x: c(on('d', 'arrowright') - on('a', 'arrowleft') + pad.lx + (stick.active ? stick.x : 0)),
+          y: c(on('w', 'arrowup') - on('s', 'arrowdown') + pad.ly + (stick.active ? stick.y : 0)),
+        };
+      },
+      held: (...k) => k.some((q) => down.has(q)),
+      // what you've learned on the way here (career.js)
+      skill: (id) => env.skill(id),
+      more: (id, k = 0.06) => 1 + (env.skill(id) - 1) * k,
       // ----- the camera -----
       // shot(u, t): { pos, look, fov }, held until the next one or free()
       cut(shot, secs = 1) {
@@ -69,6 +87,12 @@ export function createKit(env) {
           const l = (p, q) => p.map((v, i) => mix(v, q[i], e));
           return { pos: l(a.pos, b.pos || a.pos), look: l(a.look, b.look || a.look), fov: mix(a.fov || 45, b.fov || a.fov || 45, e) };
         }, secs);
+      },
+      // the script has the camera, and you've still got something to do: no black bars
+      rig(shot) {
+        R.cam = { shot, t: 0, secs: 1, open: true };
+        document.body.classList.remove('is-cine');
+        document.body.classList.add('is-film');
       },
       free() {
         R.cam = null;
@@ -117,6 +141,7 @@ export function createKit(env) {
           if (i >= 0 && i < cards.length) got = i;
         };
         cards.forEach((c, i) => ((c.onclick = () => take(i)), (c.onpointerenter = () => at !== i && (look(i), sfx('hover')))));
+        secs *= m.more('charm', 0.08);
         if (options.length && !secs) look(0);
         R.ask = {
           key(k) {
@@ -153,6 +178,7 @@ export function createKit(env) {
       },
       // who comes along: a table of people, what each costs, what each is good for
       async team({ q, sub, budget, stats, people }) {
+        if (env.skill('charm') > 3) budget++;
         const on = new Set();
         const sum = (k) => people.reduce((s, p, i) => s + (on.has(i) ? p.gives[k] || 0 : 0), 0);
         const spent = () => people.reduce((s, p, i) => s + (on.has(i) ? p.cost : 0), 0);
@@ -273,12 +299,15 @@ export function createKit(env) {
         hush();
         const old = env.save.camps?.[def.id] || { stars: 0, runs: 0 };
         const up = Math.max(0, stars - old.stars);
+        const was = env.skills();
         (env.save.camps ||= {})[def.id] = { stars: Math.max(old.stars, stars), runs: old.runs + 1 };
         env.keep(true);
+        const grew = env.skills().filter((q, i) => q.points > was[i].points);
         end.style.setProperty('--c', def.color);
         end.innerHTML = `<div class="ce"><div class="ce__s" aria-label="${stars} of 3 stars">${[0, 1, 2].map((i) => `<i class="${i < stars ? 'is-on' : ''}" style="--i:${i}"></i>`).join('')}</div>
           <h2>${esc(title)}</h2><p class="ce__t">${esc(text)}</p>
           <ul>${rows.map(([a, b, good]) => `<li class="${good ? 'is-good' : ''}"><span>${esc(a)}</span><b>${esc(b)}</b></li>`).join('')}</ul>
+          ${grew.length ? `<div class="ce__k">${grew.map((q) => `<div class="${q.level > was.find((w) => w.id === q.id).level ? 'is-up' : ''}"><b>${esc(q.name)} ${q.level}</b><u><s style="--a:${(was.find((w) => w.id === q.id).points / q.max).toFixed(2)};--b:${(q.points / q.max).toFixed(2)}"></s></u></div>`).join('')}</div>` : ''}
           ${real ? `<button class="ce__r" data-do="real"><img src="${esc(real.img)}" alt=""><span><em>${esc(real.say)}</em><b>${esc(real.title)}</b></span></button>` : ''}
           <div class="gd__b"><button class="btn" data-do="done">Back to the city <kbd>E</kbd></button><button class="btn btn--ghost" data-do="again">Make another</button>${extra.map((x) => `<button class="btn btn--ghost" data-do="${x.id}">${esc(x.name)}</button>`).join('')}</div></div>`;
         end.classList.add('is-on');
@@ -336,6 +365,14 @@ export function createKit(env) {
     halted = false;
     document.body.classList.add('is-shoot');
     talk.className = ask.className = '';
+    down.clear();
+    // its name, over the first shot
+    name.style.setProperty('--c', def.color);
+    name.children[0].textContent = def.name;
+    name.children[1].textContent = def.kind;
+    name.className = '';
+    void name.offsetWidth;
+    name.className = 'is-on';
     let again = false;
     try {
       again = (await def.play(m)) === 'again';
@@ -364,7 +401,7 @@ export function createKit(env) {
     state.shot = null;
     state.glance = state.lift = 0;
     if (R.sky) setSky(null);
-    for (const e of [talk, ask, hud, word, doing, view, end, halt]) e.className = '';
+    for (const e of [talk, ask, hud, word, doing, view, end, halt, name]) e.className = '';
     view.innerHTML = '';
     document.body.classList.remove('is-shoot', 'is-cine', 'is-film');
     if (run === R) run = null;
@@ -380,6 +417,7 @@ export function createKit(env) {
   function pause(on = !halted) {
     if (!run) return;
     halted = on;
+    down.clear();
     halt.className = on ? 'is-on' : '';
     if (!on) return;
     halt.innerHTML = `<div><h2>${esc(run.def.name)}</h2><p>Paused.</p><div class="gd__b"><button class="btn" data-k="on">Keep going <kbd>E</kbd></button><button class="btn btn--ghost" data-k="again">Start over <kbd>R</kbd></button><button class="btn btn--ghost" data-k="out">Leave <kbd>X</kbd></button></div></div>`;
@@ -395,6 +433,7 @@ export function createKit(env) {
   // ---------- keys ----------
   function key(k) {
     if (!run) return false;
+    down.add(k);
     if (halted) {
       if (k === 'e' || k === 'enter' || k === 'escape') halting('on');
       else if (k === 'r') halting('again');
@@ -449,9 +488,9 @@ export function createKit(env) {
     play, stop, pause, key, update,
     get run() { return run; },
     get hold() { return !!run && (halted || !!run.cam || !!run.hold || !!run.ask); },
-    get film() { return !!run?.cam; },
+    get film() { return !!run?.cam && !run.cam.open; },
     get music() { return run?.music || null; },
     get halted() { return halted; },
-    get screen() { return (!run?.cam && run?.screen) || null; },
+    get screen() { return ((!run?.cam || run.cam.open) && run?.screen) || null; },
   };
 }
