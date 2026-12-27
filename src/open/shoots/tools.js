@@ -156,3 +156,29 @@ export const nearest = (list, p, most) => {
   }
   return best;
 };
+// a cue on the beat: a ring that closes on a key. Gives back how close you were, 0 to 1
+export async function cue(m, { key, label, secs = 1.5, color = '#ffcf4a', slack = 0.24, tick }) {
+  const v = m.view(`<div class="cring" style="--c:${color}"><i></i><b>${key[0]}</b><span>${label}</span></div>`);
+  const el = v.firstChild;
+  const ring = el.firstChild;
+  const win = slack * m.more('eye', 0.07);
+  let t = 0;
+  let hit = null;
+  const press = () => (hit ??= Math.abs(t - secs) < win ? 1 - (Math.abs(t - secs) / win) * 0.6 : 0);
+  for (const k of key[1]) m.key(k, press);
+  el.onpointerdown = press;
+  await m.until((dt) => {
+    t += dt;
+    tick?.(t / secs, dt);
+    ring.style.transform = `scale(${Math.max(0.6, 1 + (secs - t) * 1.5).toFixed(3)})`;
+    el.classList.toggle('is-now', Math.abs(t - secs) < win);
+    return hit !== null || t > secs + win;
+  });
+  for (const k of key[1]) m.key(k, null);
+  hit ??= 0;
+  el.className = `cring ${hit ? 'is-hit' : 'is-miss'}`;
+  m.sfx(hit ? 'goal' : 'bump');
+  if (hit) m.rumble(0.5, 90);
+  return hit;
+}
+export const ARROWS = [['←', ['a', 'arrowleft']], ['↑', ['w', 'arrowup']], ['→', ['d', 'arrowright']], ['↓', ['s', 'arrowdown']]];

@@ -89,8 +89,9 @@ export function createKit(env) {
         }, secs);
       },
       // the script has the camera, and you've still got something to do: no black bars
-      rig(shot) {
-        R.cam = { shot, t: 0, secs: 1, open: true };
+      // (and with `walk`, it's you on your own two feet in front of it)
+      rig(shot, walk = false) {
+        R.cam = { shot, t: 0, secs: 1, open: true, walk };
         document.body.classList.remove('is-cine');
         document.body.classList.add('is-film');
       },
@@ -446,7 +447,7 @@ export function createKit(env) {
     if (talk.classList.contains('is-key') && (k === 'e' || k === 'enter' || k === ' ')) return (run.skip = true), true;
     if (run.keys[k]) return run.keys[k](), true;
     // (none of the city's other keys while you're working: getting out, the map, the time of day…)
-    return !['w', 'a', 's', 'd', ' ', 'shift', 'c', 'v', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright', 'r'].includes(k) || !!run.cam;
+    return !['w', 'a', 's', 'd', ' ', 'shift', 'c', 'v', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright', 'r'].includes(k) || (!!run.cam && !run.cam.walk);
   }
   talk.onclick = () => run && (run.skip = true);
 
@@ -487,7 +488,7 @@ export function createKit(env) {
   return {
     play, stop, pause, key, update,
     get run() { return run; },
-    get hold() { return !!run && (halted || !!run.cam || !!run.hold || !!run.ask); },
+    get hold() { return !!run && (halted || (!!run.cam && !run.cam.walk) || !!run.hold || !!run.ask); },
     get film() { return !!run?.cam && !run.cam.open; },
     get music() { return run?.music || null; },
     get halted() { return halted; },

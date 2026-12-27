@@ -1914,7 +1914,9 @@ function frame() {
   renderer.info.render.frame++;
   if (window.DRAW !== 0) {
     renderer.render(scene, camera);
-    if (game?.shoots?.screen) monitor(game.shoots.screen);
+    const Q = game?.shoots?.screen;
+    if (Q?.cams) filmTo(Q.cams[(Q.n = (Q.n + 1) % Q.cams.length)], Q.to[Q.n]);
+    else if (Q) monitor(Q);
   }
   if (window.DRAW > 0) window.DRAW--;
 }
@@ -1941,6 +1943,17 @@ function monitor({ cam, el, off }) {
   renderer.setViewport(0, 0, innerWidth, innerHeight);
   renderer.autoClear = true;
   off.visible = true;
+}
+// the same city from somewhere else, onto a screen that's standing in it
+function filmTo(cam, target) {
+  const auto = renderer.shadowMap.autoUpdate;
+  renderer.shadowMap.autoUpdate = false;
+  cam.updateMatrixWorld();
+  renderer.setRenderTarget(target);
+  renderer.clear();
+  renderer.render(scene, cam);
+  renderer.setRenderTarget(null);
+  renderer.shadowMap.autoUpdate = auto;
 }
 function resize() {
   renderer.setPixelRatio(pixelRatio(innerWidth, innerHeight) * pace.step.sharp);
@@ -1997,6 +2010,7 @@ C.B.update(camera.position.x, camera.position.z);
 tick(0.016);
 await finishLoading({ renderer, scene, camera, render: () => renderer.render(scene, camera) });
 game.attach(createShoots({
+  filmTo,
   C, ui, state, driver, player, camera, world, projects: PROJECTS, sets, sfx: say, sting, fx, setSky, goSet, light: lightSet, getIn, getOut, putAt, leaveRoom,
   G: game.lend, spec: (id) => [...CARS, MOTO].find((q) => q.id === id), sun: () => sunDir, img: (n) => n,
   backdrop: (c) => state.indoor && (scene.background ||= new THREE.Color()).copy(c),
