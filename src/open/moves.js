@@ -25,7 +25,7 @@ export function createMoves(C, state, sfx) {
     let best = null;
     let bt = reach + 0.36;
     for (const b of wallsNear(P.x + dx * 0.5, P.z + dz * 0.5)) {
-      if (!b.on || b.soft || b.y1 < P.y + 0.58 || b.y0 > P.y + 1.6 || b.r < 0.7) continue;
+      if (!b.on || b.soft || b.y1 < P.y + 0.58 || b.y0 > P.y + 1.6 || b.r < 0.2 || (b.r < 0.7 && b.y1 > P.y + 2.3)) continue;
       const ox = P.x - b.x;
       const oz = P.z - b.z;
       let t;
@@ -73,18 +73,21 @@ export function createMoves(C, state, sfx) {
         break;
       }
     }
-    for (const d of [0.7, 1.1, 1.6]) {
+    for (const d of [0.7, 1.1, 1.6, 2.1]) {
       const px = x - nx * d;
       const pz = z - nz * d;
       if (within(best.b, px, pz)) continue;
       const o = collide(px, pz, 0.34, P.y, 1.7, 0.58);
       if (o.hit && Math.hypot(o.x - px, o.z - pz) > 0.25) continue;
+      if (someone(px, pz)) continue;
       const f = floorAt(px, pz, P.y + 0.6, 0);
       if (f > -40) s.over = [px, f, pz];
       break;
     }
     return s;
   }
+  // (nobody sitting where you'd land)
+  const someone = (x, z) => C.npcs?.some((p) => Math.abs(p.x - x) < 0.6 && Math.abs(p.z - z) < 0.6 && Math.abs(p.y - P.y) < 1.2);
   const within = (b, x, z) => {
     const dx = x - b.x;
     const dz = z - b.z;
@@ -120,6 +123,11 @@ export function createMoves(C, state, sfx) {
       return go('vault', Math.max(0.42, 0.62 - state.speed * 0.022), [s.over[0], drop > 1.2 ? P.y : s.over[1], s.over[2]]);
     }
     if (s.h <= 2.7 && s.stand) return go('mantle', 0.32 + Math.max(0.3, s.h) * 0.2, s.stand);
+    // too thin to stand on, but not too high to go over
+    if (s.h <= 2.3 && s.over && P.y - s.over[1] < 1.2 && P.y - ground(P.x, P.z) > 3) {
+      sfx('jump', { gap: 0.2 });
+      return go('vault', 0.55 + s.h * 0.16, s.over);
+    }
     if (climb && s.h > 1.35 && s.stand) {
       go('climb', 0);
       M.climbed = 0;

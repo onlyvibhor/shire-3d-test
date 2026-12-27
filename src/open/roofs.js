@@ -3,7 +3,7 @@
 // from the street. Planned from what's really there: every way is only built where a body can get through.
 import * as THREE from 'three';
 import { ground, roadGap, rng } from './plan.js';
-import { addFloor, addWall, addPost, addBlock, floorAt, collide } from './phys.js';
+import { addFloor, addWall, addPost, addBlock, addTop, floorAt, collide } from './phys.js';
 import { Site } from './site.js';
 import { matt, metal, stone, neon, text, sign } from './build.js';
 import { createRopeway } from './ropeway.js';
@@ -28,6 +28,9 @@ export function roofNode({ x, z, yaw, w, d, y, key, rim, sides = [0, 1, 2, 3], h
   };
 }
 
+// (bridges are planned round whole shapes; what's really there, to climb on or walk under, follows)
+const later = [];
+export const onceJoined = (fn) => later.push(fn);
 // what stands on a house's roof, told to the physics
 export function solidStuff(b, x, y, z, yaw) {
   const c = Math.cos(yaw);
@@ -41,7 +44,35 @@ export function solidStuff(b, x, y, z, yaw) {
       addFloor(px, pz, 6.4 * q.k, 4.4 * q.k, yaw, Y + 0.35 * q.k);
       for (const [cx, cz] of [...[-3, -1.8, -0.6, 0.6, 1.8, 3].flatMap((u) => [[u, 2], [u, -2]]), [3, 0.7], [3, -0.7], [-3, 0.7], [-3, -0.7]]) addPost(...at(q.x + cx * q.k, q.z + cz * q.k), 0.13 * q.k, Y, Y + 3.3 * q.k);
     } else if (q.r) addPost(px, pz, q.r, Y, Y + q.h);
-    else addWall(px, pz, q.w, q.d, yaw, Y, Y + q.h);
+    else {
+      const w = addWall(px, pz, q.w, q.d, yaw, Y, Y + q.h);
+      const put = (lx, lz, wide, deep, y0, y1) => addWall(...at(q.x + lx, q.z + lz), wide, deep, yaw, Y + y0, Y + y1);
+      if (q.top) onceJoined(() => {
+        // a pipe: only as high as it is, and flat enough to stand on
+        w.y1 = Y + q.top;
+        addFloor(px, pz, q.w, q.d, yaw, Y + q.top);
+      });
+      if (q.tilt) onceJoined(() => {
+        // a solar panel: run up it
+        w.on = false;
+        const up = (lz) => 1.55 - Math.tan(q.tilt) * lz;
+        for (let i = 0; i < 5; i++) put(0, ((i + 0.5) / 5 - 0.5) * q.d, q.w, q.d / 5, 0, up(((i + 1) / 5 - 0.5) * q.d) - 0.05);
+        addFloor(px, pz, q.w, q.d, yaw, (lx, lz) => Y + up(lz));
+      });
+      if (q.frame) onceJoined(() => {
+        // a hoarding: walk underneath, between its legs, or over the struts behind
+        w.on = false;
+        put(0, 1.2, q.w, 0.4, 1.86, q.h);
+        for (const e of [-0.36, 0, 0.36]) {
+          put(e * q.w, 0.85, 0.24, 0.24, 0, q.h);
+          for (let i = 0; i < 4; i++) {
+            const t = (i + 0.5) / 4;
+            const y1 = 0.45 + t * (q.h - 2);
+            put(e * q.w, -1.85 + t * 2.6, 0.18, 0.65, Math.max(0, y1 - 1.3), y1);
+          }
+        }
+      });
+    }
   }
 }
 
@@ -121,7 +152,7 @@ export function buildRoofs(C, nodes) {
   }
   const spot = (n, k) => n.at(...n.of(k % n.nx, Math.floor(k / n.nx)));
   // the way over a roof from one square to any of some others, straightened
-  function way(n, from, goals) {
+  function way(n, from, goals, wide = false) {
     const dist = new Float32Array(n.free.length).fill(1e9);
     const prev = new Int32Array(n.free.length).fill(-1);
     const open = [from];
@@ -137,7 +168,7 @@ export function buildRoofs(C, nodes) {
       }
       for (const m of around(n, k)) {
         if (!n.free[m] && !goals.has(m)) continue;
-        const d = dist[k] + (m % n.nx === k % n.nx || Math.floor(m / n.nx) === Math.floor(k / n.nx) ? 1 : 1.414) + (around(n, m).some((q) => !n.free[q]) ? 0.6 : 0);
+        const d = dist[k] + (m % n.nx === k % n.nx || Math.floor(m / n.nx) === Math.floor(k / n.nx) ? 1 : 1.414) + (around(n, m).some((q) => !n.free[q]) ? (wide ? 1.6 : 0.6) : 0);
         if (d < dist[m] - 1e-4) {
           if (dist[m] > 1e8) open.push(m);
           dist[m] = d;
@@ -627,6 +658,8 @@ export function buildRoofs(C, nodes) {
     C.act({ kind: 'call', verb: 'Slide down', label: 'the rope', r: 1.9, x: A.x, y: a.y, z: A.z, fn: () => C.play({ dur: l.dur, pose: 'zip', drop: 13, rope: true, free: true, path: l.path }) });
   }
 
+  for (const fn of later.splice(0)) fn();
+
   // ---------- a paved way over every roof, and things to do on it ----------
   for (const n of nodes) {
     if (!n.links.length) continue;
@@ -663,9 +696,40 @@ export function buildRoofs(C, nodes) {
         }
       }
     }
+    if (n.house) round(n);
     pave(n);
     const busy = live(n);
     furnish(n, busy ? 1 : 2);
+  }
+  // and a walk all the way round, just inside the wall
+  function round(n) {
+    const [ex, ez] = [n.w / 2 - 1.6, n.d / 2 - 1.6];
+    const slim = Math.min(ex, ez) < 1.5;
+    const at = slim ? (ex > ez ? [[-ex, 0], [ex, 0]] : [[0, -ez], [0, ez]]) : [[-ex, -ez], [ex, -ez], [ex, ez], [-ex, ez]];
+    const stops = at.map(([x, z]) => {
+      let best = -1;
+      let bd = 3.4 ** 2;
+      for (let k = 0; k < n.main.length; k++) {
+        if (!n.main[k] || !n.free[k]) continue;
+        const [a, b] = n.of(k % n.nx, Math.floor(k / n.nx));
+        const d = (a - x) ** 2 + (b - z) ** 2 + (around(n, k).some((q) => !n.free[q]) ? 1 : 0);
+        if (d < bd) (bd = d), (best = k);
+      }
+      return best;
+    }).filter((k) => k >= 0);
+    n.loop = [];
+    n.walk = [];
+    const add = (w) => {
+      if (!w) return;
+      for (const c of w.cells) if (!n.swept.has(c) && !n.paved.has(c)) n.swept.add(c), n.walk.push(c);
+      n.loop.push(w.pts);
+    };
+    stops.forEach((k, i) => {
+      const to = stops[(i + 1) % stops.length];
+      if (to !== k && (stops.length > 2 || !i)) add(way(n, k, new Set([to]), true));
+    });
+    // (and joined to the ways in)
+    if (stops.length) add(way(n, stops[0], n.paved));
   }
   // squares laid to the roof's own grid wherever the ways go, with a strip of brass or light down both sides
   function pave(n) {
@@ -704,7 +768,8 @@ export function buildRoofs(C, nodes) {
   // people with something to do, on the floor that's left
   function live(n) {
     if (!n.house) return false;
-    const clearOf = [...new Set([...n.paved, ...n.swept])].map((k) => [k % n.nx, Math.floor(k / n.nx)]);
+    const walk = (n.walk || []).map((k) => [k % n.nx, Math.floor(k / n.nx)]);
+    const clearOf = [...new Set([...n.paved, ...n.swept])].filter((k) => !n.walk?.includes(k)).map((k) => [k % n.nx, Math.floor(k / n.nx)]);
     const doors = n.links.map((l) => (l.p.n === n ? l.p : l.q)).map((P) => [P.ix, P.iz]);
     for (const s of net.ropeway?.stops || []) if (s.n === n) doors.push([s.px, s.pz]);
     const ok = (k) => {
@@ -712,6 +777,7 @@ export function buildRoofs(C, nodes) {
       const i = k % n.nx;
       const j = Math.floor(k / n.nx);
       if (clearOf.some(([a, b]) => Math.max(Math.abs(a - i), Math.abs(b - j)) < 2)) return false;
+      if (walk.some(([a, b]) => a === i && b === j)) return false;
       const [x, z] = spot(n, k);
       return !doors.some(([a, b]) => Math.hypot(a - x, b - z) < 1.7) && Math.abs(floorAt(x, z, n.y + 0.6, 0) - n.y) < 0.3;
     };

@@ -2,8 +2,8 @@
 // havelis are open: walk in, take the stairs, come out on the roof.
 import * as THREE from 'three';
 import { DISTRICTS, inPoly, roadGap, nearRoad, riverDist, coastZ, ground, rng } from './plan.js';
-import { addBlock, addWall, addPost } from './phys.js';
-import { roofNode, solidStuff, buildRoofs } from './roofs.js';
+import { addBlock, addWall, addPost, addTop } from './phys.js';
+import { roofNode, solidStuff, buildRoofs, onceJoined } from './roofs.js';
 import { roseBlock, rosePart } from '../rose.js';
 import { matt, metal, stone, neon, glass, wallTile, tint, M, frameAt, text, sign } from './build.js';
 import { skywalks } from './skywalk.js';
@@ -101,9 +101,12 @@ export function wire(B, F, w, d, h, r, names, { roof = true, dense = 1, tiers = 
   if (!roof) return c;
   const T = tiers.at(-1);
   const H = T.y + (stuff.length || tiers.length > 1 ? 0.08 : 0);
-  const solid = (r0, x, z, y0, y1) => {
+  const solid = (r0, x, z, y0, y1, top = 0) => {
     p.set(x, H, z).applyMatrix4(F);
-    addPost(p.x, p.z, r0, p.y + y0, p.y + y1);
+    const post = addPost(p.x, p.z, r0, p.y + y0, p.y + y1);
+    if (top < 0) return onceJoined(() => (post.y1 += top));
+    const [px, pz, py] = [p.x, p.z, p.y + y1];
+    if (top) onceJoined(() => addTop(px, pz, r0, py));
   };
   // somewhere up there with nothing on it yet
   const mine = [];
@@ -125,13 +128,13 @@ export function wire(B, F, w, d, h, r, names, { roof = true, dense = 1, tiers = 
   };
   // up on top: a tank, a mast, a dish, a halo
   const t1 = spot(1.1, [[-0.28, -0.2], [-0.36, -0.34], [0.36, -0.34], [-0.36, 0.05], [0.36, 0.05], [0.3, 0.3], [-0.3, 0.3]]);
-  if (t1) tank(B, F, t1[0], H, t1[1], copper ? '#c98a63' : '#5fa592'), solid(0.98, ...t1, 0, 2.2);
+  if (t1) tank(B, F, t1[0], H, t1[1], copper ? '#c98a63' : '#5fa592'), solid(0.98, ...t1, 0, 2.2, 1);
   const tall = 4 + r() * 5;
   const m1 = spot(0.35, [[0.3, -0.25], [0.42, -0.4], [-0.42, -0.4], [0.42, 0.1], [-0.42, 0.1]]);
   if (m1) mast(B, F, m1[0], H, m1[1], tall), solid(0.14, ...m1, 0, 4);
   if (r() < 0.6) {
     const q = spot(0.8, [[0.05, -0.28], [0.12, -0.38], [-0.1, -0.38], [0.38, -0.1], [-0.38, -0.1], [0.38, 0.3]]);
-    if (q) dish(B, F, q[0], H, q[1]), solid(0.5, ...q, 0, 2.4);
+    if (q) dish(B, F, q[0], H, q[1]), solid(0.5, ...q, 0, 2.4, -0.5);
   }
   if (r() < 0.4) {
     // held up by four arms from the corners of the wall

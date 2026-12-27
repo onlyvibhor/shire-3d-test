@@ -458,7 +458,7 @@ export function roseBlock(B, frame, w, d, H, rand, { near = 2, skirt = 1.6, land
     }
     boards.push({ x: 0, y: y + 1.9 + bh / 2, z: bz, yaw: 0, w: bw, h: bh, kind: 'roof' });
     part(B, 'cupola', -cw / 2 + 1.4, y, cz - cd / 2 + 1.4, 0, 1.1, frame);
-    stuff.push({ x: 0, z: bz - 1.2, w: bw, d: 3, h: bh + 2 }, { x: -cw / 2 + 1.4, z: cz - cd / 2 + 1.4, r: 1.2, h: 3 });
+    stuff.push({ x: 0, z: bz - 1.2, w: bw, d: 3, h: bh + 2, frame: 1 }, { x: -cw / 2 + 1.4, z: cz - cd / 2 + 1.4, r: 1.2, h: 3 });
   } else if (roof < 0.3) {
     // a sun-wheel or an observatory dial on its mast
     const k = landmark ? 2.3 : 1 + rand() * 0.55;
@@ -479,7 +479,7 @@ export function roseBlock(B, frame, w, d, H, rand, { near = 2, skirt = 1.6, land
       g.translate(i * cw * 0.29, y + 1.5, cz);
       B.put(m.panel, g, frame);
       box(B, m.iron, 0.14, 1.4, 0.14, i * cw * 0.29, y, cz, frame);
-      stuff.push({ x: i * cw * 0.29, z: cz, w: cw * 0.26, d: 1.9, h: 1.9 });
+      stuff.push({ x: i * cw * 0.29, z: cz, w: cw * 0.26, d: 1.9, h: 1.9, tilt: 0.5 });
     }
     part(B, 'cupola', cw / 2 - 1.6, y, cz - cd / 2 + 1.5, 0, 1.1, frame);
     stuff.push({ x: cw / 2 - 1.6, z: cz - cd / 2 + 1.5, r: 1.2, h: 3 });
@@ -513,15 +513,15 @@ export function roseBlock(B, frame, w, d, H, rand, { near = 2, skirt = 1.6, land
         const xe = i > 1 ? x0 - s * 1.2 : tur ? s * (w / 2 - 2.2 - r) : x0 - s * 0.9;
         const zf = d / 2 + (tur ? 0.45 : 0) + r + 0.14;
         const zi = d / 2 - 0.55 - r;
-        if (over) stuff.push({ x: xe, z: d / 2 - 0.3, w: r * 2.6 + 0.2, d: 1.7, h: 1.9 });
-        kit.pipe(B, frame, [[x0, 0.02, zo], [x0, SHOP + 1, zo], [x0, SHOP + 1, zf], [x0, y1 + 1.2, zf], [xe, y1 + 1.2, zf], [xe, flat + 1.75, zf], [xe, flat + 1.75, zi], [xe, flat, zi]], r, mat === m.patina, { dir: [0, 0, -1], gap: zf - d / 2 });
+        if (over) stuff.push({ x: xe, z: d / 2 - 0.3, w: r * 2.6 + 0.2, d: 1.7, h: 1.9, top: 1.2 + r * 2 });
+        kit.pipe(B, frame, [[x0, 0.02, zo], [x0, SHOP + 1, zo], [x0, SHOP + 1, zf], [x0, y1 + 1.2, zf], [xe, y1 + 1.2, zf], [xe, flat + 1.2 + r, zf], [xe, flat + 1.2 + r, zi], [xe, flat, zi]], r, mat === m.patina, { dir: [0, 0, -1], gap: zf - d / 2 });
       } else {
         const gap = r + 0.14;
         const sx = s * (w / 2 + gap);
         const zp = -d * 0.3 - (i > 1 ? 0.9 : 0);
         const xi = s * (w / 2 - 0.55 - r);
-        if (over) stuff.push({ x: s * (w / 2 - 0.3), z: zp, w: 1.7, d: r * 2.6 + 0.2, h: 1.9 });
-        kit.pipe(B, frame, [[sx, 0.02, zp], [sx, flat + 1.75, zp], [xi, flat + 1.75, zp], [xi, flat, zp]], r, mat === m.patina, { dir: [-s, 0, 0], gap });
+        if (over) stuff.push({ x: s * (w / 2 - 0.3), z: zp, w: 1.7, d: r * 2.6 + 0.2, h: 1.9, top: 1.2 + r * 2 });
+        kit.pipe(B, frame, [[sx, 0.02, zp], [sx, flat + 1.2 + r, zp], [xi, flat + 1.2 + r, zp], [xi, flat, zp]], r, mat === m.patina, { dir: [-s, 0, 0], gap });
       }
       continue;
     }

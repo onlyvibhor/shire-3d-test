@@ -219,7 +219,7 @@ const SCENES = {
     const L = Math.min(w - 0.7, 4.6);
     s.box(matt('#b97648'), L, 0.07, 0.86, 0, 0.68, 0, { solid: false });
     B.box(matt(CLOTH[Math.floor(r() * 5)]), L + 0.03, 0.02, 0.34, 0, 0.75, 0, s.F);
-    s.block(L, 0.8, 0, 0, 0.78, 0);
+    s.block(L, 0.8, 0, 0, 0.78, 0), s.slabTop(L, 0.8, 0, 0.78, 0);
     for (const x of [-L / 2 + 0.2, L / 2 - 0.2]) for (const z of [-0.33, 0.33]) B.box(matt('#8d5433'), 0.09, 0.68, 0.09, x, 0, z, s.F);
     const n = Math.max(2, Math.floor(L / 0.95));
     for (const e of [-1, 1]) {
@@ -294,7 +294,7 @@ const SCENES = {
     const n = Math.max(1, Math.floor(w / 1.75));
     for (let i = 0; i < n; i++) {
       const x = -w / 2 + ((i + 0.5) * w) / n;
-      s.block(1.35, 0.66, x, 0, 0.76, zr);
+      s.block(1.35, 0.66, x, 0, 0.76, zr), s.slabTop(1.35, 0.66, x, 0.76, zr);
       B.box(matt('#d9a06b'), 1.35, 0.05, 0.66, x, 0.7, zr, s.F);
       for (const e of [-0.58, 0.58]) for (const f of [-0.25, 0.25]) B.box(metal('#4b3a55'), 0.05, 0.7, 0.05, x + e, 0, zr + f, s.F);
       // a laptop, lit
@@ -337,7 +337,7 @@ const SCENES = {
     if (d > 2.2) {
       // a raised bed
       const L = Math.min(w - 0.6, 3.4);
-      s.box(stone('#c8745c'), L, 0.42, 0.7, 0, 0, d / 2 - 0.55, { top: false });
+      s.box(stone('#c8745c'), L, 0.42, 0.7, 0, 0, d / 2 - 0.55);
       B.box(matt('#5b3a2a'), L - 0.14, 0.03, 0.56, 0, 0.41, d / 2 - 0.55, s.F);
       for (let i = 0; i < Math.floor(L / 0.3); i++) {
         const x = -L / 2 + 0.2 + i * 0.3;
@@ -449,8 +449,8 @@ export function roofLife(C, n, ok, level, r, many = 2) {
     const lz = -n.d / 2 + (j + b / 2) * cd;
     const turned = d > w;
     if (turned) [w, d] = [d, w];
-    w = Math.min(w, 6.4);
-    d = Math.min(d, 5);
+    w = Math.min(w, 5.6);
+    d = Math.min(d, 4.4);
     // (each quarter takes turns at what it likes)
     const likes = LIKES[n.key] || LIKES.plaza;
     const t = (done[n.key] = (done[n.key] ?? -1) + 1);

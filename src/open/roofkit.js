@@ -195,9 +195,10 @@ export function tank(B, F, x, y, z, col = '#5fa592') {
   duct(B, F, [[x + 0.72, y + 0.92, z], [x + 1.08, y + 0.92, z], [x + 1.08, y, z]], 0.06, { sides: 8 });
 }
 export function dish(B, F, x, y, z) {
+  y -= 0.5; // (low enough to hop)
   const iron = metal('#4b3a55');
-  B.cyl(iron, 0.24, 0.24, 0.06, x, y, z, F, 12);
-  B.cyl(iron, 0.06, 0.06, 1.55, x, y, z, F, 8);
+  B.cyl(iron, 0.24, 0.24, 0.06, x, y + 0.5, z, F, 12);
+  B.cyl(iron, 0.06, 0.06, 1.05, x, y + 0.5, z, F, 8);
   for (const back of [0, 1]) {
     const g = new THREE.SphereGeometry(1, 18, 5, 0, Math.PI * 2, 0, 0.72);
     if (back) for (let i = 0, q = g.index.array; i < q.length; i += 3) [q[i], q[i + 1]] = [q[i + 1], q[i]];

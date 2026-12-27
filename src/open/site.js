@@ -47,6 +47,11 @@ export class Site {
     const [wx, wz] = this.at(x, z);
     return addFloor(wx, wz, w, d, this.yaw, this.y + y);
   }
+  // (unseen) a top to stand on
+  slabTop(w, d, x, y, z) {
+    const [wx, wz] = this.at(x, z);
+    return addFloor(wx, wz, w, d, this.yaw, this.y + y);
+  }
   // (unseen) something to bump into
   block(w, d, x, y0, y1, z, yaw = 0) {
     const [wx, wz] = this.at(x, z);

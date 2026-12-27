@@ -52,6 +52,10 @@ export function addPost(x, z, r, y0, y1) {
   spread(walls, b, r + 1.5, r + 1.5);
   return note(b);
 }
+// a round top to stand on
+export function addTop(x, z, r, y) {
+  return addFloor(x, z, r * 2, r * 2, 0, (lx, lz) => (lx * lx + lz * lz < r * r ? y : null));
+}
 // solid, with a top you can stand on
 export function addBlock(x, z, w, d, yaw, y0, y1) {
   addWall(x, z, w, d, yaw, y0, y1);
