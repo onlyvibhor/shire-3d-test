@@ -6,6 +6,7 @@ import { addBlock, addWall, addPost } from './phys.js';
 import { roofNode, solidStuff, buildRoofs } from './roofs.js';
 import { roseBlock, rosePart } from '../rose.js';
 import { matt, metal, stone, neon, glass, wallTile, tint, M, frameAt, text, sign } from './build.js';
+import { skywalks } from './skywalk.js';
 import { roofWall, wallRun, cornerPier, gatePier, wallColours, duct, tank, dish, mast, COPPER, VERDI } from './roofkit.js';
 
 export const NEON = ['#ff4f9e', '#22e0ee', '#ffb02e', '#a56bff', '#4dffb0'];
@@ -407,16 +408,16 @@ export function fillStreets(Ctx) {
         const t = b.tiers.at(-1);
         solidStuff(b, x, y, z, yaw);
         wire(B, F, w, d, Math.min(H, b.top), r, names, { tiers: b.tiers, stuff: b.stuff, turrets: b.turrets });
-        const q = { x, z, yaw, w, d, H: b.top, y, key: D.key, front: b.front };
+        const q = { x, z, yaw, w, d, H: b.top, y, key: D.key, front: b.front, tiers: b.tiers };
         made.push(q);
         roofs.push(roofNode({ x: x + Math.sin(yaw) * t.z, z: z + Math.cos(yaw) * t.z, yaw, w: t.w, d: t.d, y: y + t.y + 0.08, key: D.key, rim: b.rim, house: q }));
       }
     }
   }
+  Ctx.roofTone = TONE;
   const net = buildRoofs(Ctx, roofs);
-  const joined = new Set(net.links.map((l) => `${l.a.house?.x},${l.b.house?.x}`));
-  // cables of light between neighbours, and glass bridges between the tall ones
-  let bridges = 0;
+  skywalks(Ctx, made, boards);
+  // cables of light between neighbours
   for (let i = 0; i < made.length; i++)
     for (let j = i + 1; j < made.length; j++) {
       const a = made[i];
@@ -426,15 +427,12 @@ export function fillStreets(Ctx) {
       const h = Math.min(a.H, b.H);
       const gap = L - (Math.hypot(a.w, a.d) + Math.hypot(b.w, b.d)) * 0.36;
       if (gap < 3) continue;
-      const met = joined.has(`${a.x},${b.x}`) || joined.has(`${b.x},${a.x}`);
       const ux = (b.x - a.x) / L;
       const uz = (b.z - a.z) / L;
       const ra = Math.min(a.w, a.d) / 2 - 0.3;
       const rb = Math.min(b.w, b.d) / 2 - 0.3;
-      if (h > 13 && bridges < 26 && L < 52 && r() < 0.4) {
-        bridges++;
-        if (!met) skyBridge(B, [a.x + ux * ra, 0, a.z + uz * ra], [b.x - ux * rb, 0, b.z - uz * rb], a.y + h * (0.55 + r() * 0.2), NEON[bridges % 5]);
-      } else if (r() < 0.45) {
+      const [mx, mz] = [(a.x + b.x) / 2, (a.z + b.z) / 2];
+      if (r() < 0.45 && !Ctx.skywalks.some((s) => Math.hypot(s.x - mx, s.z - mz) < s.L / 2 + 9)) {
         const y = Math.max(a.y, b.y) + Math.max(9.6, h * 0.82);
         if (y > Math.max(a.y, b.y) + h - 0.5) continue;
         for (let k = 0; k < 2; k++) B.cable(k ? neon(NEON[(i + j) % 5]) : matt('#2b2230'), [a.x + ux * ra, y - k, a.z + uz * ra], [b.x - ux * rb, y - 1 - k, b.z - uz * rb], 1.4 + k, k ? 0.045 : 0.06);
@@ -443,14 +441,4 @@ export function fillStreets(Ctx) {
   return { made, boards, net };
 }
 
-// an enclosed glass bridge high between two buildings (to look at)
-export function skyBridge(B, a, b, y, c) {
-  const L = Math.hypot(b[0] - a[0], b[2] - a[2]);
-  const F = frameAt((a[0] + b[0]) / 2, y, (a[2] + b[2]) / 2, -Math.atan2(b[2] - a[2], b[0] - a[0]));
-  B.box(stone('#e6a594'), L, 0.5, 3, 0, 0, 0, F);
-  B.box(stone('#ffc9b4'), L, 0.3, 3.4, 0, 3.2, 0, F);
-  B.box(tint(M.tower, '#d9f4ff', 1.2), L, 2.7, 2.6, 0, 0.5, 0, F);
-  for (let x = -L / 2; x <= L / 2; x += 3) for (const s of [-1, 1]) B.box(stone('#c67865'), 0.3, 2.7, 0.3, x, 0.5, s * 1.35, F);
-  for (const s of [-1, 1]) B.box(neon(c), L, 0.12, 0.1, 0, 0.1, s * 1.56, F);
-}
 export { addWall, coastZ, riverDist, roadGap };

@@ -8,6 +8,7 @@ import { Site } from './site.js';
 import { matt, metal, stone, neon, text, sign } from './build.js';
 import { createRopeway } from './ropeway.js';
 import { roofLife } from './rooflife.js';
+import { openWalk } from './skywalk.js';
 
 const NEON = ['#ff4f9e', '#22e0ee', '#ffb02e', '#a56bff', '#4dffb0'];
 const CLOTH = ['#ff7eb0', '#ffd34d', '#4fc4c0', '#ff8a4c', '#c98bff', '#ffffff'];
@@ -532,59 +533,20 @@ export function buildRoofs(C, nodes) {
     l.down = { dur: 0.7 + H / 6, pose: 'zip', free: true, path: down };
     C.act({ kind: 'call', verb: 'Slide down', label: 'the ladder', r: 1.6, x: l.head[0], y: b.y, z: l.head[1], fn: () => C.play({ ...l.down }) });
   }
-  // stone and neon, with steps in it if one end is higher
+  // stone and glass, with steps in it if one end is higher (skywalk.js); what you bump into is told here
   function bridge(s, l, L, ya, yb, dh, lap, color, bare = false) {
     const LL = L + lap * 2;
     const y = (z) => ya + dh * Math.max(0, Math.min(1, z / L + 0.5));
     const flat = Math.abs(dh) < 0.75;
-    const deck = r() < 0.5 ? stone('#f0c3ad') : wood2;
-    if (flat) {
-      const g = new THREE.BoxGeometry(WIDE, 0.34, LL);
-      g.rotateX(Math.atan2(-dh, L));
-      g.translate(0, (ya + yb) / 2 - 0.17, 0);
-      B.put(deck, g, s.F);
-    } else {
-      const n = Math.ceil(Math.abs(dh) / 0.19);
-      for (let i = 0; i < n; i++) B.box(deck, WIDE, 0.3, L / n + 0.05, 0, ya + (dh * (i + (dh > 0 ? 1 : 0.5))) / n - 0.26, -L / 2 + ((i + 0.5) * L) / n, s.F);
-      for (const e of [-1, 1]) {
-        B.box(deck, WIDE, 0.3, lap, 0, (e < 0 ? ya : yb) - 0.3, e * (L / 2 + lap / 2), s.F);
-        B.bar(iron, [e * (WIDE / 2 - 0.1), ya - 0.35, -L / 2], [e * (WIDE / 2 - 0.1), yb - 0.35, L / 2], 0.13, s.F);
-      }
-    }
+    l.style = openWalk(B, s.F, { L, W: WIDE, y, dh, lap, color, tone: C.roofTone?.[l.a.key], r, bare });
     addFloor(s.x, s.z, WIDE, LL, s.yaw, flat && Math.abs(dh) < 0.05 ? ya : (lx, lz) => y(lz));
     for (const e of [-1, 1]) {
       const x = e * (WIDE / 2 - 0.05);
-      const P = (z, up) => [x, y(z) + up, z];
-      const m = Math.max(1, Math.round(L / 2.2));
-      B.bar(metal('#7a5a4c'), P(-L / 2, 1.02), P(L / 2, 1.02), 0.055, s.F);
-      B.bar(neon(color), P(-L / 2, 0.55), P(L / 2, 0.55), 0.035, s.F, 4);
-      for (let i = 0; i <= m; i++) B.bar(metal('#5e463f'), P(-L / 2 + (L * i) / m, 0), P(-L / 2 + (L * i) / m, 1.02), 0.045, s.F, 4);
       const parts = flat ? 1 : Math.ceil(Math.abs(dh) / 0.8);
       for (let i = 0; i < parts; i++) {
         const z0 = -L / 2 + (L * i) / parts;
         const z1 = z0 + L / parts;
-        s.block(0.14, L / parts, x, Math.min(y(z0), y(z1)) - 0.25, Math.max(y(z0), y(z1)) + 1, (z0 + z1) / 2);
-      }
-      // brackets out of the walls
-      const by = e < 0 ? ya : yb;
-      for (const w of [-0.75, 0.75]) B.bar(iron, [w, by - 2.3, (e * L) / 2], [w, by - 0.3, e * (L / 2 - Math.min(2.6, L * 0.32))], 0.08, s.F);
-    }
-    // cloth overhead, or hoops of light
-    const hoops = bare ? 0 : Math.floor(L / 3.4);
-    const cloth = r() < 0.5;
-    for (let i = 0; i < hoops; i++) {
-      const z = -L / 2 + ((i + 0.5) * L) / hoops;
-      if (cloth) {
-        for (const e of [-1, 1]) B.bar(iron, [e * (WIDE / 2 - 0.05), y(z), z], [e * (WIDE / 2 - 0.05), y(z) + 3.65, z], 0.045, s.F, 4);
-        const g = new THREE.BoxGeometry(WIDE + 0.3, 0.05, (L / hoops) * 0.82);
-        g.rotateX(Math.atan2(-dh, L));
-        g.translate(0, y(z) + 3.7, z);
-        B.put(matt(CLOTH[(i + Math.floor(l.p.u + 9)) % CLOTH.length]), g, s.F);
-      } else {
-        const g = new THREE.TorusGeometry(WIDE / 2, 0.055, 5, 16, Math.PI);
-        g.translate(0, y(z) + 1.7, z);
-        B.put(neon(color), g, s.F);
-        for (const e of [-1, 1]) B.bar(iron, [(e * WIDE) / 2, y(z), z], [(e * WIDE) / 2, y(z) + 1.7, z], 0.05, s.F, 4);
+        s.block(0.2, L / parts, x, Math.min(y(z0), y(z1)) - 0.25, Math.max(y(z0), y(z1)) + 1.1, (z0 + z1) / 2);
       }
     }
   }

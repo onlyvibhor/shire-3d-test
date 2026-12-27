@@ -4,7 +4,7 @@ import { H, G, roadGap, NODES, NODE_Y, ISLE, ground, coastZ, rng, SEA } from './
 import { addFloor, addWall, addPost, addPit } from './phys.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { Site } from './site.js';
-import { haveli, cafe, tower, NEON, skyBridge } from './houses.js';
+import { haveli, cafe, tower, NEON } from './houses.js';
 import { matt, metal, stone, neon, glass, wallTile, frameAt, text, sign, keep, tint, M } from './build.js';
 import { rosePart, roseGate } from '../rose.js';
 import { razorpayLogo, grofersLogo } from '../logo3d.js';
@@ -1185,5 +1185,5 @@ export function buildPlaces(C) {
   }
   C.eggs = eggs.map((e) => ({ ...e, y: e.y ?? ground(e.x, e.z) }));
   C.golden = [[...near('art', 2.2, 19), null], [C.big.x + 9, C.big.z + 9, C.big.y - 3], [NODES.dunes[0] + 40, NODES.dunes[1] - 60, null], [ISLE.x - 26, ISLE.z + 18, null]].map(([x, z, y]) => [x, y ?? ground(x, z), z]);
-  C.places = { skyBridge, SEA };
+  C.places = { SEA };
 }
