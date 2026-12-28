@@ -13,5 +13,5 @@ import { diya } from './shoots/diya.js';
 // in the order a career meets them
 export const MISSIONS = [edition, diya, golden, frame, wall, always, thursday, toss, prompt, doors];
 // the ones the loading screen shows (index.html), and for how long each
-export const SHOW = ['golden', 'doors', 'prompt', 'edition'];
+export const SHOW = ['golden', 'toss', 'doors', 'prompt'];
 export const cover = (id, small) => `shots/${id}${small ? '-s' : ''}.webp`;
