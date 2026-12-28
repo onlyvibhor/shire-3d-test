@@ -6,6 +6,7 @@ import { TEXTURE_CAP } from '../compat.js';
 import list from '../content/open-boards.json';
 import { PROJECTS } from '../data.js';
 import { canvasTexture } from '../materials.js';
+import { once } from './lean.js';
 import { keep, matt, metal, neon, sign, text, frameAt } from './build.js';
 
 const files = import.meta.glob('../content/slots/*.{jpg,jpeg,png,webp,JPG,JPEG,PNG,WEBP}', { eager: true, query: '?url', import: 'default' });
@@ -15,7 +16,7 @@ for (const [path, url] of Object.entries(files)) {
   if (m) MINE[+m[1]] = { url, title: m[2].trim() };
 }
 export const SLOTS = 48; // placeholder boards in the city
-const MAX = 44; // full pictures held at once
+const MAX = 30; // full pictures held at once
 
 export function createBoards(scene, C) {
   const boards = [];
@@ -54,6 +55,7 @@ export function createBoards(scene, C) {
       c.fillText('YOUR IMAGE', x + 160, y + 146);
     }
   });
+  once(wait);
   const waitMat = keep(new THREE.MeshBasicMaterial({ map: wait }));
 
   const uvs = (g, u0, u1, v0, v1) => {
@@ -185,6 +187,7 @@ export function createBoards(scene, C) {
       else if (a > f) (t.repeat.x = f / a), (t.offset.x = (1 - f / a) / 2);
       else (t.repeat.y = a / f), (t.offset.y = (1 - a / f) / 2);
       t.needsUpdate = true;
+      once(t);
       b.tex = t;
       b.mesh.material = keep(new THREE.MeshBasicMaterial({ map: t, color: farMat.color }));
       b.mesh.geometry = b.fit ? new THREE.PlaneGeometry(Math.min(b.w, b.h * a), Math.min(b.h, b.w / a)) : new THREE.PlaneGeometry(b.w, b.h);

@@ -2,11 +2,69 @@
 // material, so each square is a few meshes. Its big shapes show from anywhere; its carving, planting and
 // street things only near you.
 import * as THREE from 'three';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { once } from './lean.js';
 import { tileUV, artGeo, artKitMat, art, artReady, hasArt } from '../cityart.js';
 import { nightGlow, canvasTexture } from '../materials.js';
 
 const CELL = 88;
+
+// ---------- small numbers ----------
+// Seven million corners, so every byte of one counts. A colour goes in four bytes: the square root of half of it,
+// which keeps the darks true and leaves room for twice as bright as white; the shader squares it again. (Only this
+// file's meshes carry four numbers to a colour, which is what the shader goes by.)
+const packed = (c) => Math.round(Math.sqrt(Math.min(2, Math.max(0, c)) / 2) * 255);
+THREE.ShaderChunk.color_vertex = THREE.ShaderChunk.color_vertex.replace('vColor *= color;', 'vColor.rgb *= color.rgb * color.rgb * 2.0;');
+
+// One piece, as small as it goes: corners in the same place, facing the same way with the same bit of picture, are
+// one corner. (A round thing out of three.js has its seam, its poles and the middle of its lids many times over.)
+let table = new Int32Array(1 << 12);
+const flo = new Float32Array(2);
+const int = new Int32Array(flo.buffer);
+function piece(g, c, tag) {
+  const { position: p, normal: q, uv } = g.attributes;
+  const n = p.count;
+  const from = g.index;
+  const P = new Float32Array(n * 3);
+  const N = new Int8Array(n * 4);
+  const U = uv ? new Float32Array(n * 2) : null;
+  const to = new Uint32Array(n);
+  let size = 64;
+  while (size < n * 2) size *= 2;
+  if (table.length < size) table = new Int32Array(size);
+  table.fill(0, 0, size);
+  let m = 0;
+  for (let i = 0; i < n; i++) {
+    const [x, y, z] = [p.getX(i), p.getY(i), p.getZ(i)];
+    const [a, b, d] = [Math.round(q.getX(i) * 127), Math.round(q.getY(i) * 127), Math.round(q.getZ(i) * 127)];
+    if (U) (flo[0] = uv.getX(i)), (flo[1] = uv.getY(i));
+    const [X, Y1, Z] = [Math.round(x * 4096), Math.round(y * 4096), Math.round(z * 4096)];
+    let h = Math.imul(X, 73856093) ^ Math.imul(Y1, 19349663) ^ Math.imul(Z, 83492791) ^ Math.imul((a + 128) | ((b + 128) << 8) | ((d + 128) << 16), 2654435761 | 0);
+    if (U) h ^= Math.imul(int[0], 40503) ^ Math.imul(int[1], 65599);
+    h = (h ^ (h >>> 15)) & (size - 1);
+    let k;
+    while ((k = table[h])) {
+      k--;
+      if (N[k * 4] === a && N[k * 4 + 1] === b && N[k * 4 + 2] === d && Math.round(P[k * 3] * 4096) === X && Math.round(P[k * 3 + 1] * 4096) === Y1 && Math.round(P[k * 3 + 2] * 4096) === Z && (!U || (U[k * 2] === flo[0] && U[k * 2 + 1] === flo[1]))) break;
+      h = (h + 1) & (size - 1);
+    }
+    if (!table[h]) {
+      k = m++;
+      table[h] = k + 1;
+      (P[k * 3] = x), (P[k * 3 + 1] = y), (P[k * 3 + 2] = z);
+      (N[k * 4] = a), (N[k * 4 + 1] = b), (N[k * 4 + 2] = d);
+      if (U) (U[k * 2] = flo[0]), (U[k * 2 + 1] = flo[1]);
+    }
+    to[i] = k;
+  }
+  const L = from ? from.count : n;
+  const I = m < 65536 ? new Uint16Array(L) : new Uint32Array(L);
+  let w = 0;
+  for (let i = 0; i + 2 < L; i += 3) {
+    const [a, b, d] = from ? [to[from.getX(i)], to[from.getX(i + 1)], to[from.getX(i + 2)]] : [to[i], to[i + 1], to[i + 2]];
+    if (a !== b && b !== d && a !== d) (I[w++] = a), (I[w++] = b), (I[w++] = d); // (no slivers with nothing in them)
+  }
+  return { n: m, P: m < n ? P.slice(0, m * 3) : P, N: m < n ? N.slice(0, m * 4) : N, U: U && (m < n ? U.slice(0, m * 2) : U), I: w < L ? I.slice(0, w) : I, c, tag };
+}
 const keep = (m) => ((m.userData.looked = true), m);
 const Y = new THREE.Vector3(0, 1, 0);
 const CARVED = /^(bay|balcony|pavilion|cupola|chhatri)/;
@@ -134,17 +192,10 @@ export class Builder {
     const n = g.attributes.position.count;
     if (!plain && !g.attributes.uv) g.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(n * 2), 2));
     if (!g.attributes.normal) g.computeVertexNormals();
-    if (base.vertexColors) {
-      const c = mat.userData.c || WHITE;
-      const a = new Float32Array(n * 3);
-      for (let i = 0; i < n; i++) (a[i * 3] = c.r), (a[i * 3 + 1] = c.g), (a[i * 3 + 2] = c.b);
-      g.setAttribute('color', new THREE.BufferAttribute(a, 3));
-    }
     g.computeBoundingBox();
     box.copy(g.boundingBox);
     box.getCenter(v);
     box.getSize(S);
-    if (this.tag) g.userData.tag = this.tag;
     const cell = this.cell(v.x, v.z);
     // (outlines of the larger boxes, kept for whoever climbs over them)
     if (geo.type === 'BoxGeometry' && Math.max(S.x, S.y, S.z) > 1.4 && Math.max(S.x, S.y, S.z) < 60) {
@@ -153,7 +204,8 @@ export class Builder {
     }
     const map = small ?? Math.max(S.x, S.y, S.z) < 4.2 ? cell.small : cell.big;
     if (!map.has(base)) map.set(base, []);
-    map.get(base).push(g);
+    const c = mat.userData.c || WHITE;
+    map.get(base).push(piece(g, base.vertexColors ? [packed(c.r), packed(c.g), packed(c.b)] : null, this.tag));
   }
   model(name, matrix) {
     if (!kitOf(name)) return;
@@ -215,33 +267,36 @@ export class Builder {
     this.root = root;
     const list = [];
     this.bytes = 0;
-    // one mesh from many pieces, in compact numbers; its copy in main memory goes once the card has it
-    const fuse = (geos, mat) => {
-      // (which stretch of it belongs to anything that can be broken)
-      const cuts = [];
+    // one mesh from many pieces; its copy in main memory goes once the card has it
+    const fuse = (list, mat) => {
+      let n = 0;
+      let l = 0;
+      for (const q of list) (n += q.n), (l += q.I.length);
+      const P = new Float32Array(n * 3);
+      const N = new Int8Array(n * 4);
+      const K = list[0].c && new Uint8Array(n * 4).fill(255);
+      const U = list[0].U && new Float32Array(n * 2);
+      const I = n < 65536 ? new Uint16Array(l) : new Uint32Array(l);
+      const cuts = []; // (which stretch of it belongs to anything that can be broken)
       let at = 0;
-      for (const q of geos) {
-        const n = (q.index || q.attributes.position).count;
-        if (q.userData.tag) cuts.push([q.userData.tag, at, n]);
-        at += n;
+      let v0 = 0;
+      for (const q of list) {
+        P.set(q.P, v0 * 3);
+        N.set(q.N, v0 * 4);
+        if (U && q.U) U.set(q.U, v0 * 2);
+        if (K) for (let i = v0; i < v0 + q.n; i++) (K[i * 4] = q.c[0]), (K[i * 4 + 1] = q.c[1]), (K[i * 4 + 2] = q.c[2]);
+        for (let i = 0; i < q.I.length; i++) I[at + i] = q.I[i] + v0;
+        if (q.tag) cuts.push([q.tag, at, q.I.length]);
+        at += q.I.length;
+        v0 += q.n;
       }
-      const g = mergeGeometries(geos);
-      geos.length = 0;
-      const n = g.attributes.normal;
-      const a = new Int8Array(n.count * 4);
-      for (let i = 0; i < n.count; i++) {
-        a[i * 4] = Math.round(n.getX(i) * 127);
-        a[i * 4 + 1] = Math.round(n.getY(i) * 127);
-        a[i * 4 + 2] = Math.round(n.getZ(i) * 127);
-      }
-      g.setAttribute('normal', new THREE.BufferAttribute(a, 4, true));
-      if (g.attributes.color) {
-        const c = g.attributes.color.array;
-        const h = new Uint16Array(n.count * 4);
-        for (let i = 0; i < n.count; i++) for (let k = 0; k < 3; k++) h[i * 4 + k] = THREE.DataUtils.toHalfFloat(c[i * 3 + k]);
-        for (let i = 0; i < n.count; i++) h[i * 4 + 3] = 0x3c00;
-        g.setAttribute('color', new THREE.Float16BufferAttribute(h, 4));
-      }
+      list.length = 0;
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.BufferAttribute(P, 3));
+      g.setAttribute('normal', new THREE.BufferAttribute(N, 4, true));
+      if (K) g.setAttribute('color', new THREE.BufferAttribute(K, 4, true));
+      if (U) g.setAttribute('uv', new THREE.BufferAttribute(U, 2));
+      g.setIndex(new THREE.BufferAttribute(I, 1));
       g.computeBoundingSphere();
       g.computeBoundingBox();
       for (const k in g.attributes) {
@@ -352,6 +407,12 @@ const sheets = [];
 let cur = null;
 // text drawn once on a shared sheet; returns { mat, uv, aspect } for sign()
 const texts = new Map();
+// the city's signs are all painted: anything written after this goes on a small sheet of its own
+let shut = false;
+export function shutSheets() {
+  shut = true;
+  for (const s of sheets) (s.shut = true), (s.c = null), once(s.tex);
+}
 export function text(str, { fg = '#fff', bg = null, weight = 800, glow = true, sub = '' } = {}) {
   const id = [str, fg, bg, weight, glow, sub].join('|');
   if (texts.has(id)) return texts.get(id);
@@ -359,12 +420,13 @@ export function text(str, { fg = '#fff', bg = null, weight = 800, glow = true, s
   const font = `${weight} 42px "Bricolage Grotesque", "Inter Tight", system-ui, sans-serif`;
   probe.font = font;
   const w = Math.min(SHEET, Math.ceil(probe.measureText(str).width) + 40);
-  let sh = sheets.find((s) => s.glow === glow && (s.x + w <= SHEET || s.y + RH * 2 <= SHEET));
+  let sh = sheets.find((s) => !s.shut && s.glow === glow && (s.x + w <= SHEET || s.y + RH * 2 <= s.h));
   if (!sh) {
-    const tex = canvasTexture(SHEET, SHEET, (c) => c.clearRect(0, 0, SHEET, SHEET));
+    const H = shut ? SHEET / 8 : SHEET;
+    const tex = canvasTexture(SHEET, H, (c) => c.clearRect(0, 0, SHEET, H));
     const mat = glow ? new THREE.MeshBasicMaterial({ map: tex, transparent: true, alphaTest: 0.05, toneMapped: false }) : new THREE.MeshStandardMaterial({ map: tex, transparent: true, alphaTest: 0.05, roughness: 0.8 });
     if (glow) mat.color.setScalar(1.25);
-    sh = { tex, mat: keep(mat), glow, x: 0, y: 0, c: tex.image.getContext('2d') };
+    sh = { tex, mat: keep(mat), glow, h: H, x: 0, y: 0, c: tex.image.getContext('2d') };
     sheets.push(sh);
   }
   if (sh.x + w > SHEET) (sh.x = 0), (sh.y += RH);
@@ -380,7 +442,7 @@ export function text(str, { fg = '#fff', bg = null, weight = 800, glow = true, s
   c.fillStyle = fg;
   c.fillText(str, sh.x + w / 2, sh.y + RH / 2 + 2, w - 16);
   c.shadowBlur = 0;
-  const out = { mat: sh.mat, u0: (sh.x + 0.5) / SHEET, u1: (sh.x + w - 0.5) / SHEET, v0: 1 - (sh.y + RH - 0.5) / SHEET, v1: 1 - (sh.y + 0.5) / SHEET, aspect: w / RH };
+  const out = { mat: sh.mat, u0: (sh.x + 0.5) / SHEET, u1: (sh.x + w - 0.5) / SHEET, v0: 1 - (sh.y + RH - 0.5) / sh.h, v1: 1 - (sh.y + 0.5) / sh.h, aspect: w / RH };
   sh.x += w;
   sh.tex.needsUpdate = true;
   texts.set(id, out);

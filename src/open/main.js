@@ -19,7 +19,7 @@ import { PLACES as BASE } from '../mini/layout.js';
 import { hillFort, mirrorPalace } from './forts.js';
 import { spires, buildSpinners } from './towers.js';
 import { worldFor } from './worlds.js';
-import { loadCityArt, loadCityEnv } from '../cityart.js';
+import { loadCityArt, loadCityEnv, artKitMat } from '../cityart.js';
 import { loadPeople } from '../people.js';
 import { loadRides } from '../ridemodels.js';
 import { NIGHT_GLOWS } from '../materials.js';
@@ -36,7 +36,7 @@ import { pixelRatio, contextLost, LOW } from '../gfxmem.js';
 import { NODES, NODE_R, NODE_Y, DISTRICTS, ground, coastZ, roadGap, districtAt, nearRoad, BOUNDS, SEA } from './plan.js';
 import { floorAt, collide, inside, slabBetween, inWater, surface } from './phys.js';
 import * as phys from './phys.js';
-import { makeMats, registerKit, plainKits, M } from './build.js';
+import { makeMats, registerKit, plainKits, shutSheets, M } from './build.js';
 import { createCore } from './core.js';
 import { createVoices, createPartyMusic } from './voices.js';
 import { buildLand, buildSky, buildRoads, buildSigns, registerNature, plantLand } from './land.js';
@@ -51,6 +51,7 @@ import { createGarage, createDriver, createTraffic, createPeople } from './life.
 import { createCityMap } from './map.js';
 import { createGame } from './game.js';
 import { CARS, MOTO } from '../carspecs.js';
+import { slim, onceAll } from './lean.js';
 import { createBodies } from './bodies.js';
 import { createPace } from './pace.js';
 import { createShell } from './shell.js';
@@ -64,7 +65,9 @@ document.getElementById('map-title').textContent = 'Vibhor’s city';
 // ---------- renderer, scene, light ----------
 const canvas = document.getElementById('scene');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
-renderer.setPixelRatio(pixelRatio(innerWidth, innerHeight));
+// (a MacBook's screen has more points than the eye can tell apart in a moving city: two and a half million will do)
+const sharp = () => Math.min(pixelRatio(innerWidth, innerHeight), Math.sqrt(2.6e6 / Math.max(1, innerWidth * innerHeight)));
+renderer.setPixelRatio(sharp());
 renderer.setSize(innerWidth, innerHeight);
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -517,7 +520,7 @@ const pace = createPace({
   mode: Number(localStorage.getItem('shire-city-picture') || 0),
   save: (n) => sessionStorage.setItem(PACE, n),
   // (drawn again in the same frame, so the change itself is never seen)
-  apply: (s) => renderer.setPixelRatio(pixelRatio(innerWidth, innerHeight) * s.sharp),
+  apply: (s) => renderer.setPixelRatio(sharp() * s.sharp),
 });
 pace.skip(6);
 const nap = () => new Promise((r) => setTimeout(r));
@@ -2119,7 +2122,7 @@ function filmTo(cam, target) {
   renderer.shadowMap.autoUpdate = auto;
 }
 function resize() {
-  renderer.setPixelRatio(pixelRatio(innerWidth, innerHeight) * pace.step.sharp);
+  renderer.setPixelRatio(sharp() * pace.step.sharp);
   renderer.setSize(innerWidth, innerHeight);
   camera.aspect = innerWidth / innerHeight;
   camera.updateProjectionMatrix();
@@ -2164,6 +2167,9 @@ setTime(2); // the title screen, over the city by night
 await step('Hanging the pictures', 0.7);
 repairAllNormals(scene);
 await plainKits().catch((e) => console.warn(e)); // (without them everything is just drawn in full)
+shutSheets();
+slim(world);
+onceAll([...Object.values(M), artKitMat('bay1'), artKitMat('chhatri')]);
 C.B.update(camera.position.x, camera.position.z);
 tick(0.016);
 await finishLoading({ renderer, scene, camera, render: () => renderer.render(scene, camera) });
