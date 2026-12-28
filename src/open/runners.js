@@ -9,7 +9,7 @@ export const LEVELS = [
   { id: 1, name: 'Medium', skill: [0.82, 0.92], wait: 0.08, chase: 0.05 },
   { id: 2, name: 'Hard', skill: [0.94, 1.02], wait: 0.02, chase: 0.04 },
 ];
-const TOP = { run: 8.4, cross: 8.5, jump: 9.2, zip: 14 };
+const TOP = { run: 9.9, cross: 9.9, jump: 10.4, zip: 14, launch: 17 };
 
 // the line with its lengths, how fast each piece can be run, and the time a perfect run would take
 export function footLine(pts) {
@@ -39,9 +39,11 @@ export function footLine(pts) {
 const kindOf = (L, k) => (TOP[L.p[k].kind] ? L.p[k].kind : 'run');
 function pace(L, R, dt, skill) {
   const kind = kindOf(L, R.k);
-  const top = TOP[kind] * (kind === 'zip' ? 1 : skill);
+  const top = TOP[kind] * (kind === 'zip' || kind === 'launch' ? 1 : skill);
   R.u += Math.max(-20 * dt, Math.min((kind === 'zip' ? 9 : 11) * dt, top - R.u));
   if (kind === 'jump') R.u = Math.max(R.u, 7);
+  if (kind === 'launch') R.u = 17;
+  else if (kind === 'run') R.u = Math.min(R.u, 11);
   R.s = Math.min(L.len, R.s + R.u * dt);
   while (R.k < L.p.length - 2 && L.p[R.k + 1].s <= R.s) {
     R.k++;
@@ -49,37 +51,51 @@ function pace(L, R, dt, skill) {
   }
 }
 
+// how far round the main line a spot along any other line counts as
+export function along(L, k, s) {
+  const [a, b] = [L.p[k], L.p[k + 1] || L.p[k]];
+  return a.m + (b.m - a.m) * Math.max(0, Math.min(1, (s - a.s) / (b.s - a.s || 1)));
+}
+
 export function createRunners(C, { r, who, level, state, sfx }) {
-  const L = r.foot;
+  const L0 = r.foot;
   const lv = LEVELS[level] || LEVELS[1];
   const me = { me: true, D: { u: 0 }, s: 0, place: who.length + 1, home: 0 };
   const cars = who.map((d, i) => {
     const p = makePerson({ seed: (i * 0.37 + 0.13) % 1, noBag: true, style: 'streetwear', outer: null, top: d.paint, fem: i % 2 === 0 });
     C.scene.add(p.root);
     const base = lv.skill[0] + ((lv.skill[1] - lv.skill[0]) * (who.length - 1 - i)) / Math.max(1, who.length - 1);
-    return { d, p, base, s: 0, u: 0, k: 0, x: 0, y: 0, z: 0, h: 0, side: (i % 2 ? 1 : -1) * (0.45 + (i >> 1) * 0.35), D: { u: 0 }, home: 0, place: i + 1, pose: 'idle', trip: 0, t: 0 };
+    // (they don't all go the same way round)
+    const L = r.lines[(i * 2 + 1) % r.lines.length];
+    return { d, p, base, L, o: { s: 0, u: 0, k: 0 }, s: 0, u: 0, x: 0, y: 0, z: 0, h: 0, side: (i % 2 ? 1 : -1) * (0.45 + (i >> 1) * 0.35), D: { u: 0 }, home: 0, place: i + 1, pose: 'idle', trip: 0, t: 0 };
   });
   // on the grid: a little ahead of you, off the line
   cars.forEach((R, i) => {
-    R.s = Math.min(L.p[1].s * 0.6, 0.6 + (cars.length - i) * 0.55);
+    R.s = R.o.s = Math.min(L0.p[1].s * 0.6, 0.6 + (cars.length - i) * 0.55);
   });
   const order = [...cars, me];
+  const go = (R, dt, skill, t) => {
+    pace(R.L, R.o, dt, skill);
+    R.s = along(R.L, R.o.k, R.o.s);
+    R.u = R.o.u;
+    if (R.o.s >= R.L.len - 0.05) (R.home = t), (R.u = 0), (R.s = L0.len);
+  };
   const v = new THREE.Vector3();
   function stand(R, dt, t) {
-    const a = L.p[R.k];
-    const b = L.p[R.k + 1] || a;
-    const u = b === a ? 1 : Math.max(0, Math.min(1, (R.s - a.s) / (b.s - a.s || 1)));
-    const kind = kindOf(L, R.k);
+    const { L, o: at } = R;
+    const a = L.p[at.k];
+    const b = L.p[at.k + 1] || a;
+    const u = b === a ? 1 : Math.max(0, Math.min(1, (at.s - a.s) / (b.s - a.s || 1)));
+    const kind = kindOf(L, at.k);
     // out to one side of the line where there's room; on it where there isn't
     const room = kind === 'run' ? Math.min(1, u * (b.s - a.s), (1 - u) * (b.s - a.s)) : 0;
-    const o = R.side * Math.max(0, room) * (R.k < 1 ? 1 : 0.7);
+    const o = R.side * Math.max(0, room) * (at.k < 1 ? 1 : 0.7);
     let x = a.x + (b.x - a.x) * u + Math.cos(a.h) * o;
     let z = a.z + (b.z - a.z) * u - Math.sin(a.h) * o;
     let y;
     let pose = R.u > 0.3 ? 'walk' : 'idle';
-    if (kind === 'jump') {
-      const top = Math.max(1.1, b.y - a.y + 0.6);
-      y = a.y + (b.y - a.y) * u + top * 4 * u * (1 - u) * 0.9;
+    if (kind === 'jump' || kind === 'launch') {
+      y = a.y + (b.y - a.y) * u + a.lift * 4 * u * (1 - u);
       pose = u < 0.6 ? 'jump' : 'fall';
     } else if (kind === 'zip') {
       // (along the rope itself, which starts and ends a step inside the railings)
@@ -94,7 +110,7 @@ export function createRunners(C, { r, who, level, state, sfx }) {
       // over a low wall in the way
       if (R.y && y - R.y > 0.5) R.hop = 1;
       y = R.y && kind !== 'jump' ? R.y + (y - R.y) * Math.min(1, dt * 16) : y;
-      if (R.was === 'jump' || R.was === 'zip') R.roll = t;
+      if (R.was === 'jump' || R.was === 'zip' || R.was === 'launch') R.roll = t;
     }
     R.was = kind;
     R.x = x;
@@ -112,9 +128,9 @@ export function createRunners(C, { r, who, level, state, sfx }) {
     if (kind !== 'jump') R.said = false;
   }
   return {
-    cars, me, order, L, end: L.len, level: lv, foot: true,
+    cars, me, order, L: L0, end: L0.len, level: lv, foot: true,
     wait(dt, t) {
-      cars.forEach((R) => ((R.h ||= L.p[0].h), (R.y ||= L.p[0].y), stand(R, dt, t)));
+      cars.forEach((R) => ((R.h ||= L0.p[0].h), (R.y ||= L0.p[0].y), stand(R, dt, t)));
     },
     update(dt, t) {
       for (const R of cars) {
@@ -127,9 +143,8 @@ export function createRunners(C, { r, who, level, state, sfx }) {
         // brushing past you costs them a step
         const d = Math.hypot(R.x - state.pos.x, R.z - state.pos.z);
         const bumped = d < 0.6 && Math.abs(R.y - state.pos.y) < 1 && state.speed > R.u + 1;
-        pace(L, R, dt, bumped ? 0.6 : skill * (1 + Math.sin(t * 0.7 + R.side * 9) * 0.02));
+        go(R, dt, bumped ? 0.6 : skill * (1 + Math.sin(t * 0.7 + R.side * 9) * 0.02), t);
         R.D.u = R.u;
-        if (R.s >= L.len - 0.05) (R.home = t), (R.u = 0);
         stand(R, dt, t);
       }
       order.sort((a, b) => (a.home && b.home ? a.home - b.home : a.home ? -1 : b.home ? 1 : b.s - a.s));
@@ -141,8 +156,7 @@ export function createRunners(C, { r, who, level, state, sfx }) {
       let left = 0;
       for (const R of cars) {
         if (!R.home) {
-          pace(L, R, dt, R.base);
-          if (R.s >= L.len - 0.05) (R.home = t), (R.u = 0);
+          go(R, dt, R.base, t);
         }
         stand(R, dt, t);
         if (Math.hypot(R.x - state.pos.x, R.z - state.pos.z) < 45 && t < me.home + 40) left++;

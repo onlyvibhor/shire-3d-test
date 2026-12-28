@@ -9,11 +9,13 @@ import { matt, metal, stone, neon, text, sign } from './build.js';
 import { createRopeway } from './ropeway.js';
 import { roofLife } from './rooflife.js';
 import { openWalk } from './skywalk.js';
+import { planCircuits, courseOf, offLane, liftOf, ROUTES } from './circuits.js';
 
 const NEON = ['#ffb45e', '#8fd0cc', '#ffd08a', '#ff9a78', '#ffe0b0'];
 const CLOTH = ['#ff7eb0', '#ffd34d', '#4fc4c0', '#ff8a4c', '#c98bff', '#ffffff'];
 const CELL = 0.5;
-const WIDE = 2.1; // a bridge
+const WIDE = 2.1; // a rope walk, or a bridge where there's no room for more
+const WIDER = [4.4, 3.6, 2.9]; // … and where there is, the widest that fits
 const N = [[0, 1], [0, -1], [1, 0], [-1, 0]]; // the four sides of a roof: +z, -z, +x, -x
 const YAW = [0, Math.PI, Math.PI / 2, -Math.PI / 2];
 
@@ -278,11 +280,24 @@ export function buildRoofs(C, nodes) {
     boss.set(top(c.a), top(c.b));
     for (const P of [l.p, l.q]) {
       const half = (kind === 'bridge' || kind === 'rope' || kind === 'ladder' ? WIDE / 2 + 0.1 : 0.85) / l.e + 0.05;
-      P.n.gaps[P.k].push([P.u - half, P.u + half]);
+      const gap = [P.u - half, P.u + half];
+      gap.of = l;
+      P.n.gaps[P.k].push(gap);
     }
     return l;
   }
   const taken = (P, room = 3.1) => P.n.links.some((l) => [l.p, l.q].some((o) => o.n === P.n && o.k === P.k && Math.abs(o.u - P.u) < room));
+  // how high a way is, `t` along it (0 to 1)
+  const droop = (L) => 0.35 + L * 0.035;
+  const high = (kind, ya, yb, L, t) => (kind === 'ladder' ? Math.min(ya, yb) : ya + (yb - ya) * t) - (kind === 'rope' ? droop(L) * 4 * t * (1 - t) : 0) + (kind === 'zip' ? 1 : 0) + (kind === 'launch' ? liftOf(kind, L, yb - ya) * 4 * t * (1 - t) : 0);
+  // the circuits come first, while every roof is still open; the rest is joined up round them
+  net.plans = planCircuits(nodes, { around, clear, way });
+  for (const plan of net.plans) for (const h of plan.all) {
+    h.link = join({ a: h.p.n, b: h.q.n, dh: h.q.n.y - h.p.n.y }, { p: h.p, q: h.q, L: h.L, e: h.e, f: h.f }, h.kind);
+    h.link.run = plan.id;
+  }
+  // (a rope's gantry or a springboard would stand in a lane)
+  const inLane = (P, kind) => P.n.run && offLane(P.n, P.ix, P.iz) < (kind === 'zip' || kind === 'jump' ? 2 : 0.4);
   for (const c of cand) {
     const joined = top(c.a) === top(c.b);
     if (joined && (c.a.links.length > 2 || c.b.links.length > 2 || price(c) > 40 || hops(c.a, c.b, 3) < 4)) continue;
@@ -292,7 +307,7 @@ export function buildRoofs(C, nodes) {
       if (++tries > 14) break;
       const kind = kindOf(s.L, c.dh);
       if (!kind) continue;
-      if (taken(s.p) || taken(s.q) || net.links.some((l) => cross(s.p, s.q, l))) continue;
+      if (inLane(s.p, kind) || inLane(s.q, kind) || taken(s.p) || taken(s.q) || net.links.some((l) => cross(s.p, s.q, l))) continue;
       const zip = kind === 'zip';
       if (!clear(s.p, s.q, c.a.y + (zip ? 0.7 : 0), c.b.y + (zip ? 0.6 : 0), zip ? 0.9 : 1.3, zip ? 0.5 : 0.9, zip ? 0.5 : 0.9, zip ? 2.6 : kind === 'bridge' ? 3.7 : 2.5)) continue;
       join(c, s, kind);
@@ -301,7 +316,6 @@ export function buildRoofs(C, nodes) {
   }
 
   // ---------- whatever is still on its own: further, steeper, over and under ----------
-  const droop = (L) => 0.35 + L * 0.035;
   const ways = (L, dh) => {
     const a = Math.abs(dh);
     const k = [];
@@ -313,8 +327,6 @@ export function buildRoofs(C, nodes) {
     if (L <= 190 && a / L > 0.05 && a / L < 0.6) k.push('zip');
     return k;
   };
-  // how high a way is, `t` along it (0 to 1)
-  const high = (kind, ya, yb, L, t) => (kind === 'ladder' ? Math.min(ya, yb) : ya + (yb - ya) * t) - (kind === 'rope' ? droop(L) * 4 * t * (1 - t) : 0) + (kind === 'zip' ? 1 : 0);
   const tangled = (p, q, kind, L) => net.links.some((l) => {
     if (!cross(p, q, l)) return false;
     const dx = q.x - p.x;
@@ -382,7 +394,7 @@ export function buildRoofs(C, nodes) {
         if (taken(s.p, round > 1 ? 2.5 : 3.1) || taken(s.q, round > 1 ? 2.5 : 3.1)) continue;
         if (left-- < 0) break;
         for (const kind of ways(s.L, c.dh)) {
-          if (tangled(s.p, s.q, kind, s.L)) continue;
+          if (inLane(s.p, kind) || inLane(s.q, kind) || tangled(s.p, s.q, kind, s.L)) continue;
           if (kind === 'ladder') {
             if (Math.min(s.e, s.f) < 0.97) continue;
             const [P, Q] = c.dh > 0 ? [s.p, s.q] : [s.q, s.p];
@@ -401,6 +413,37 @@ export function buildRoofs(C, nodes) {
       }
     }
     if (!more && round > 1) break;
+  }
+
+  // ---------- more bridges: between neighbours you could only reach the long way round ----------
+  const next = (a, b) => a.links.some((l) => l.a === b || l.b === b);
+  let extra = 0;
+  for (const c of cand) {
+    if (extra >= 48) break;
+    if (next(c.a, c.b) || c.a.links.length > 5 || c.b.links.length > 5) continue;
+    let left = 30;
+    for (const s of c.list) {
+      if (left-- < 0) break;
+      if (s.L < 3.5 || s.L > 26 || Math.min(s.e, s.f) < 0.74 || Math.abs(c.dh) > s.L * 0.5) continue;
+      if ([s.p, s.q].some((P) => taken(P, 3.6) || (P.n.run && offLane(P.n, P.ix, P.iz) < 1.6)) || tangled(s.p, s.q, 'bridge', s.L)) continue;
+      if (!clear(s.p, s.q, c.a.y, c.b.y, 1.8, 0.9, 0.9, 3.7)) continue;
+      join(c, s, 'bridge').extra = true;
+      extra++;
+      break;
+    }
+  }
+  // ---------- and every bridge as wide as there's room for, the circuits' first ----------
+  for (const l of net.links.filter((o) => o.kind === 'bridge').sort((a, b) => !!b.run - !!a.run)) {
+    const ends = [l.p, l.q].map((P) => [P, P.n.gaps[P.k].find((g) => g.of === l), (P.k < 2 ? P.n.w : P.n.d) / 2]);
+    for (const W of WIDER) {
+      const half = (W / 2 + 0.1) / l.e + 0.05;
+      if ((W / 2) * Math.sqrt(1 / (l.e * l.e) - 1) > 1.3) continue;
+      if (ends.some(([P, g, side]) => Math.abs(P.u) + half > side - 0.25 || P.n.gaps[P.k].some((o) => o !== g && P.u + half > o[0] - 0.5 && P.u - half < o[1] + 0.5))) continue;
+      if (!clear(l.p, l.q, l.a.y, l.b.y, W / 2 + 0.2, 0.9, 0.9, 3.7)) continue;
+      l.wide = W;
+      for (const [P, g] of ends) (g[0] = P.u - half), (g[1] = P.u + half);
+      break;
+    }
   }
 
   // ---------- up from the street: a flight of stairs, or a ladder ----------
@@ -496,7 +539,7 @@ export function buildRoofs(C, nodes) {
     const { a, b, p, q, L, color } = l;
     const yaw = Math.atan2(l.ux, l.uz);
     const s = new Site(C, (p.x + q.x) / 2, (p.z + q.z) / 2, yaw, 0);
-    const lap = 0.4 + (WIDE / 2) * Math.sqrt(1 / (l.e * l.e) - 1);
+    const lap = 0.4 + ((l.wide || WIDE) / 2) * Math.sqrt(1 / (l.e * l.e) - 1);
     const dh = b.y - a.y;
     if (l.kind === 'bridge') bridge(s, l, L, a.y + 0.04, b.y + 0.04, dh, lap, color);
     else if (l.kind === 'rope') ropeWalk(s, l, L, a.y + 0.04, b.y + 0.04, lap, color);
@@ -540,7 +583,8 @@ export function buildRoofs(C, nodes) {
           B.put(matt(col), g, s.F);
         }
       }
-    } else if (l.kind === 'ladder') ladder(l, yaw, lap, color);
+    } else if (l.kind === 'launch') launch(l);
+    else if (l.kind === 'ladder') ladder(l, yaw, lap, color);
     else zip(l);
   }
   // a footbridge to a taller neighbour's wall, and a ladder up it
@@ -568,13 +612,14 @@ export function buildRoofs(C, nodes) {
   }
   // stone and glass, with steps in it if one end is higher (skywalk.js); what you bump into is told here
   function bridge(s, l, L, ya, yb, dh, lap, color, bare = false) {
+    const W = l.wide || WIDE;
     const LL = L + lap * 2;
     const y = (z) => ya + dh * Math.max(0, Math.min(1, z / L + 0.5));
     const flat = Math.abs(dh) < 0.75;
-    l.style = openWalk(B, s.F, { L, W: WIDE, y, dh, lap, color, tone: C.roofTone?.[l.a.key], r, bare });
-    addFloor(s.x, s.z, WIDE, LL, s.yaw, flat && Math.abs(dh) < 0.05 ? ya : (lx, lz) => y(lz));
+    l.style = openWalk(B, s.F, { L, W, y, dh, lap, color, tone: C.roofTone?.[l.a.key], r, bare });
+    addFloor(s.x, s.z, W, LL, s.yaw, flat && Math.abs(dh) < 0.05 ? ya : (lx, lz) => y(lz));
     for (const e of [-1, 1]) {
-      const x = e * (WIDE / 2 - 0.05);
+      const x = e * (W / 2 - 0.05);
       const parts = flat ? 1 : Math.ceil(Math.abs(dh) / 0.8);
       for (let i = 0; i < parts; i++) {
         const z0 = -L / 2 + (L * i) / parts;
@@ -623,6 +668,33 @@ export function buildRoofs(C, nodes) {
     }
     addFloor(s.x, s.z, 1.96, L + lap * 2, s.yaw, (lx, lz) => y(lz));
   }
+  // a drum on a spring at each end: run onto it and it throws you to the other
+  function launch(l) {
+    const { a, b, p, q, color } = l;
+    const L = Math.hypot(q.ix - p.ix, q.iz - p.iz);
+    const lift = liftOf('launch', L, b.y - a.y);
+    for (const [P, Q, n, o] of [[p, q, a, b], [q, p, b, a]]) {
+      const F = new THREE.Matrix4().makeRotationY(Math.atan2(Q.ix - P.ix, Q.iz - P.iz)).setPosition(P.ix, n.y, P.iz);
+      B.cyl(iron, 0.98, 0.98, 0.05, 0, 0.02, 0, F, 26);
+      B.cyl(brass, 0.9, 0.86, 0.09, 0, 0.07, 0, F, 26);
+      B.cyl(matt('#fff1dc'), 0.76, 0.76, 0.03, 0, 0.16, 0, F, 26);
+      for (let i = 0; i < 3; i++) for (const x of [-1, 1]) {
+        const g = new THREE.BoxGeometry(0.44, 0.03, 0.12);
+        g.rotateY(x * 0.7);
+        g.translate(x * 0.15, 0.205, -0.36 + i * 0.3);
+        B.put(i === 1 ? neon(color) : matt('#d9564a'), g, F);
+      }
+      C.act({ kind: 'call', verb: 'Launch', label: 'to the next roof', r: 1.2, x: P.ix, y: n.y, z: P.iz, fn: () => C.play(net.leap([P.ix, n.y, P.iz], [Q.ix, o.y, Q.iz], lift, 'launch')) });
+    }
+  }
+  // through the air from one spot to another, landing on your feet
+  net.leap = (from, to, lift, kind) => {
+    const L = Math.hypot(to[0] - from[0], to[2] - from[2]);
+    return {
+      dur: kind === 'jump' ? Math.max(0.34, L / 10.5) : 0.42 + L / 19, pose: 'jump', leap: kind, keep: kind === 'jump' ? 9 : 10,
+      path: (u, o) => o.set(from[0] + (to[0] - from[0]) * u, from[1] + (to[1] - from[1]) * u + lift * 4 * u * (1 - u), from[2] + (to[2] - from[2]) * u),
+    };
+  };
   // a rope to slide down
   function zip(l) {
     const { a, b, p, q, color } = l;
@@ -630,13 +702,14 @@ export function buildRoofs(C, nodes) {
     const D = new THREE.Vector3(q.ix, b.y + 2.95, q.iz);
     const len = A.distanceTo(D);
     const side = [l.uz, -l.ux];
+    const W = l.run ? 1.25 : 0.62; // (room to run through it on a circuit)
     for (const [P, y] of [[A, a.y], [D, b.y]]) {
-      for (const e of [-0.62, 0.62]) {
+      for (const e of [-W, W]) {
         B.bar(iron, [P.x + side[0] * e, y, P.z + side[1] * e], [P.x + side[0] * e, y + 3.3, P.z + side[1] * e], 0.085);
         addPost(P.x + side[0] * e, P.z + side[1] * e, 0.1, y, y + 3.2);
       }
-      B.bar(iron, [P.x - side[0] * 0.8, y + 3.2, P.z - side[1] * 0.8], [P.x + side[0] * 0.8, y + 3.2, P.z + side[1] * 0.8], 0.09);
-      B.bar(neon(color), [P.x - side[0] * 0.8, y + 3.36, P.z - side[1] * 0.8], [P.x + side[0] * 0.8, y + 3.36, P.z + side[1] * 0.8], 0.05);
+      B.bar(iron, [P.x - side[0] * (W + 0.18), y + 3.2, P.z - side[1] * (W + 0.18)], [P.x + side[0] * (W + 0.18), y + 3.2, P.z + side[1] * (W + 0.18)], 0.09);
+      B.bar(neon(color), [P.x - side[0] * (W + 0.18), y + 3.36, P.z - side[1] * (W + 0.18)], [P.x + side[0] * (W + 0.18), y + 3.36, P.z + side[1] * (W + 0.18)], 0.05);
     }
     const sag = len * 0.018;
     const at = (t, o) => o.set(A.x + (D.x - A.x) * t, A.y + (D.y - A.y) * t - sag * 4 * t * (1 - t), A.z + (D.z - A.z) * t);
@@ -698,6 +771,12 @@ export function buildRoofs(C, nodes) {
         }
       }
     }
+    if (n.run) {
+      // (a circuit goes over this one: nothing and nobody on it but the track)
+      pave(n);
+      track(n);
+      continue;
+    }
     // (a walk is held free while the people settle in, then found again round where they and their things are)
     const ways = new Set(n.swept);
     if (n.house) round(n);
@@ -756,6 +835,7 @@ export function buildRoofs(C, nodes) {
     for (const k of on) {
       const [i, j] = [k % tx, Math.floor(k / tx)];
       const [lx, lz] = at(i, j);
+      if (n.run && offLane(n, ...n.at(lx, lz)) < 0.95 + cw * 1.45) continue; // (the track's own floor)
       if (Math.abs(lx) > n.w / 2 - cw - 0.4 || Math.abs(lz) > n.d / 2 - cd - 0.4) continue;
       // (a scene has its own floor)
       const [wx, wz] = n.at(lx, lz);
@@ -780,6 +860,81 @@ export function buildRoofs(C, nodes) {
         B.box(lit ? neon(c) : brass, a ? 0.07 : cw * 2 - 0.05, 0.06, a ? cd * 2 - 0.05 : 0.07, lx + a * (cw + 0.01), y, lz + b * (cd + 0.01), F);
       }
     }
+  }
+  // the running track: a painted lane for each way over, chevrons down the middle
+  function track(n) {
+    const done = [];
+    const clay = matt('#b9524a');
+    const cream = matt('#fff1dc');
+    for (const { pts, route } of [...n.tracks].sort((a, b) => a.route - b.route)) {
+      // (round the corners, a point every 30 cm)
+      const line = [];
+      const put = (x, z) => line.push([x, z]);
+      const soft = pts.flatMap((p, i) => {
+        const [a, c] = [pts[i - 1], pts[i + 1]];
+        if (!a || !c) return [[p, p, p, 1]];
+        const k = (e) => Math.min(1.5, Math.hypot(e[0] - p[0], e[1] - p[1]) * 0.45) / Math.hypot(e[0] - p[0], e[1] - p[1]);
+        const on = (e, t) => [p[0] + (e[0] - p[0]) * t, p[1] + (e[1] - p[1]) * t];
+        return [[on(a, k(a)), p, on(c, k(c)), 7]];
+      });
+      let last = null;
+      for (const [a, m, c, many] of soft) {
+        if (last) {
+          const L = Math.hypot(a[0] - last[0], a[1] - last[1]);
+          const s = Math.ceil(L / 0.3);
+          for (let i = 1; i < s; i++) put(last[0] + ((a[0] - last[0]) * i) / s, last[1] + ((a[1] - last[1]) * i) / s);
+        }
+        for (let i = 0; i < many; i++) {
+          const t = many > 1 ? i / (many - 1) : 0;
+          put(...[0, 1].map((e) => a[e] * (1 - t) ** 2 + m[e] * 2 * t * (1 - t) + c[e] * t * t));
+        }
+        last = c;
+      }
+      // (never two coats of paint on the same floor)
+      let run = [];
+      const runs = [run];
+      for (const q of line) {
+        if (done.some((o) => Math.hypot(o[0] - q[0], o[1] - q[1]) < 1.92)) run.length && runs.push((run = []));
+        else run.push(q);
+      }
+      done.push(...line);
+      for (const l of runs) if (l.length > 3) {
+        ribbon(n, l, -0.86, 0.86, 0.05, route ? matt(ROUTES[route]) : clay);
+        for (const e of [-1, 1]) ribbon(n, l, e * 0.86 - 0.05, e * 0.86 + 0.05, 0.075, cream);
+        for (let i = 6; i < l.length - 5; i += 9) {
+          const [x, z] = l[i];
+          const F = new THREE.Matrix4().makeRotationY(Math.atan2(l[i + 1][0] - l[i - 1][0], l[i + 1][1] - l[i - 1][1])).setPosition(x, floorAt(x, z, n.y + 0.6, 0) + 0.062, z);
+          for (const s of [-1, 1]) {
+            const g = new THREE.BoxGeometry(0.52, 0.02, 0.13);
+            g.rotateY(s * 0.7);
+            g.translate(s * 0.18, 0.01, 0);
+            B.put(cream, g, F);
+          }
+        }
+      }
+    }
+  }
+  function ribbon(n, l, from, to, up, mat) {
+    const at = [];
+    const ix = [];
+    l.forEach(([x, z], i) => {
+      const [a, b] = [l[Math.max(0, i - 1)], l[Math.min(l.length - 1, i + 1)]];
+      const L = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
+      const [rx, rz] = [-(b[1] - a[1]) / L, (b[0] - a[0]) / L];
+      const y = floorAt(x, z, n.y + 0.6, 0) + up;
+      at.push(x + rx * from, y, z + rz * from, x + rx * to, y, z + rz * to);
+      if (i) ix.push(i * 2 - 2, i * 2, i * 2 - 1, i * 2 - 1, i * 2, i * 2 + 1);
+    });
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(at, 3));
+    g.setIndex(ix);
+    g.computeVertexNormals();
+    if (g.attributes.normal.getY(0) < 0) {
+      for (let i = 0; i < ix.length; i += 3) [ix[i + 1], ix[i + 2]] = [ix[i + 2], ix[i + 1]];
+      g.setIndex(ix);
+      g.computeVertexNormals();
+    }
+    B.put(mat, g, null);
   }
   // people with something to do, on the floor that's left
   function live(n) {
@@ -806,7 +961,7 @@ export function buildRoofs(C, nodes) {
   function strolls() {
     for (const n of nodes) {
       n.walks = [];
-      if (!n.links.length) continue;
+      if (!n.links.length || n.run) continue;
       sweep(n);
       const inn = n.links.filter((l) => l.kind === 'bridge' || l.kind === 'rope').map((l) => [l, l.p.n === n ? l.p : l.q]);
       if (n.stair) inn.push([null, { q: n.stair.cell }]);
@@ -925,7 +1080,7 @@ export function buildRoofs(C, nodes) {
   const talk = [['kitetug', 'Kite flyer', ['Pull, then let it go. Pull, then let it go.', 'The wind is better up here.', 'You can walk half the city without touching the street.']], ['phone', 'Rooftop regular', ['I never take the stairs any more. Bridges only.', 'That rope drops you right on the next roof.']], ['coffee', 'Neighbour', ['Mind the washing.', 'Sprint at the board and you clear it. Every time.', 'The string beds? Jump on one. You will see.']], ['wave', 'Runner', ['Race you to the last roof.', 'Hold Shift and the edges take care of themselves.']]];
   let who = 0;
   nodes.forEach((n, i) => {
-    if (!n.house || !n.links.length || n.life?.length || i % 2) return;
+    if (!n.house || n.run || !n.links.length || n.life?.length || i % 2) return;
     for (let t = 0; t < 14; t++) {
       const k = Math.floor(r() * n.main.length);
       const [x, z] = spot(n, k);
@@ -939,52 +1094,9 @@ export function buildRoofs(C, nodes) {
   strolls();
 
   // ---------- the runs ----------
-  // a line over roofs and across the ways between them, point by point: what the race follows
-  function line(from, links) {
-    const pts = [];
-    const add = (x, y, z, kind, link) => pts.push({ x, y, z, kind, link });
-    let at = from;
-    let cell = from.stair?.cell ?? [...from.paved][0];
-    links.forEach((l) => {
-      const out = l.p.n === at ? l.p : l.q;
-      const inn = out === l.p ? l.q : l.p;
-      sweep(at); // (round what's been put on it since)
-      const w = way(at, cell, new Set([out.q]));
-      for (const [x, z] of w?.pts || []) add(x, floorAt(x, z, at.y + 0.7, 0), z, 'run', null);
-      add(out.x, at.y, out.z, l.kind === 'jump' || l.kind === 'zip' ? l.kind : 'cross', l);
-      add(inn.x, inn.n.y, inn.z, 'run', null);
-      at = inn.n;
-      cell = inn.q;
-      add(...[inn.ix, at.y, inn.iz], 'gate', l);
-    });
-    const [x, z] = spot(at, cell);
-    add(x, at.y, z, 'run', null);
-    return pts;
-  }
-  net.route = (key, start, many = 9) => {
-    let best = null;
-    let steps = 0;
-    const here = nodes.filter((n) => n.key === key && n.links.length && n.house).sort((a, b) => Math.hypot(a.x - start[0], a.z - start[1]) - Math.hypot(b.x - start[0], b.z - start[1]));
-    const go = (n, seen, links, score) => {
-      if (steps++ > 16000) return;
-      if (links.length && (!best || score > best.score)) best = { score, links: [...links], from: seen[0] };
-      if (links.length >= many) return;
-      for (const l of n.links) {
-        const o = l.a === n ? l.b : l.a;
-        if (seen.includes(o) || !o.house || (o.key !== key && seen.filter((q) => q.key !== key).length > 1) || l.kind === 'ladder' || l.L > 80 || (l.kind === 'zip' && l.a !== n) || (l.kind === 'jump' && o.y > n.y + 0.8)) continue;
-        const again = links.filter((q) => q.kind === l.kind).length;
-        links.push(l);
-        seen.push(o);
-        go(o, seen, links, score + 10 + (l.kind === 'bridge' ? 1 : 7) - again * 2.2 + (l.kind === 'zip' ? 4 : 0));
-        links.pop();
-        seen.pop();
-      }
-    };
-    for (const n of here.slice(0, 26)) {
-      steps = 0;
-      go(n, [n], [], n.stair ? 6 : 0);
-    }
-    return best && { from: best.from, links: best.links, pts: line(best.from, best.links) };
+  net.course = (id) => {
+    const plan = net.plans.find((p) => p.id === id);
+    return plan && courseOf(plan);
   };
   C.net = net;
   return net;

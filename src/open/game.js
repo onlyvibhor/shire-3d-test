@@ -79,6 +79,8 @@ export function createGame({ C, ui, map, world, camera, renderer, scene, fx, own
   const title = el('gtitle');
   const raceEl = el('grace');
   const stand = el('gstand');
+  const course = el('gcourse');
+  const point = el('gturn', '', '<svg viewBox="0 0 48 48"><path d="M24 3 43 24H31v20H17V24H5z"/></svg><div></div>');
   const count = el('gcount');
   const spot = el('gspot');
   const card = el('gcard', 'modal');
@@ -294,7 +296,7 @@ export function createGame({ C, ui, map, world, camera, renderer, scene, fx, own
         ${road ? `<div class="gr__w"><button data-mode="versus" class="${versus() ? 'is-on' : ''}"><b>Race ${foot ? 'four' : 'five'} others</b><span>${cup?.place < 9 ? `Best finish ${nth(cup.place)}${cup.level >= 0 ? `, won on ${FIELDS[cup.level].name}` : ''}` : foot ? 'First to the last roof' : 'Start last, finish first'}</span></button><button data-mode="clock" class="${versus() ? '' : 'is-on'}"><b>Time trial</b><span>Alone with your ghost, for medals</span></button></div>` : ''}
         ${versus() ? `<div class="gr__o"><ul>${races.lineup(r).slice(0, foot ? 4 : 5).map((q) => `<li><i style="background:${q.paint}"></i><b>${esc(q.name)}</b><span>${foot ? 'On foot' : esc(short(q.car))}</span></li>`).join('')}</ul><div class="gr__l">${FIELDS.map((q) => `<button data-level="${q.id}" class="${q.id === (save.level ?? 1) ? 'is-on' : ''}">${q.name}</button>`).join('')}</div></div>` : ''}
         <ul class="gr__m"${r.duel || versus() ? ' hidden' : ''}>${[2, 1, 0].map((m) => `<li class="${(mine?.medal ?? -1) >= m ? 'is-won' : ''}">${medalDot(m)}<span>${MEDALS[m]}</span><b>${goalText(r, r.goals[m])}</b></li>`).join('')}</ul>
-        ${r.cars ? `<div class="gr__c">${r.cars.map((q) => `<button data-car="${q}" class="${q === car ? 'is-on' : ''}">${esc(carName(q))}</button>`).join('')}</div><p class="gr__t">${esc(sp.trait)}</p>` : '<p class="gr__t">Hold Shift to sprint: you leap the gaps and vault the walls on your own. E takes a rope.</p>'}
+        ${r.cars ? `<div class="gr__c">${r.cars.map((q) => `<button data-car="${q}" class="${q === car ? 'is-on' : ''}">${esc(carName(q))}</button>`).join('')}</div><p class="gr__t">${esc(sp.trait)}</p>` : '<p class="gr__t">Hold Shift to sprint. Leaps, launch pads and ropes take care of themselves, and the edges hold you. Where the track splits, every colour gets you there. Keep moving to go faster.</p>'}
         <div class="gd__b"><button class="btn" data-start>Start <kbd>E</kbd></button><button class="btn btn--ghost" data-ok>Not now <kbd>Esc</kbd></button></div></div>`, {
         car: (q) => ((car = q), draw()),
         side: (d) => r.cars && ((car = r.cars[(r.cars.indexOf(car) + d + r.cars.length) % r.cars.length]), sfx('click'), draw()),
@@ -390,7 +392,8 @@ export function createGame({ C, ui, map, world, camera, renderer, scene, fx, own
     const v = (q) => (score ? num(q) : clockTime(q));
     const target = d.medal < 2 ? r.goals[d.medal + 1] : null;
     const next = RACES[(RACES.indexOf(r) + 1) % RACES.length];
-    const splits = d.laps.length ? d.laps.map((l, i) => [`Lap ${i + 1}`, clockTime(l)]) : (d.splits || []).slice(-1 - 4, -1).map((s, i, a) => [`Gate ${d.splits.length - a.length + i}`, clockTime(s)]);
+    const treats = d.sweets ? [['Laddoos', `${d.sweets[0]} of ${d.sweets[1]}`]] : [];
+    const splits = d.sweets ? treats : d.laps.length ? d.laps.map((l, i) => [`Lap ${i + 1}`, clockTime(l)]) : (d.splits || []).slice(-1 - 4, -1).map((s, i, a) => [`Gate ${d.splits.length - a.length + i}`, clockTime(s)]);
     showCard(`<div class="gr gr--end" style="--c:${r.color}">
       <div class="gr__big" data-m="${d.medal}">${medalDot(d.medal)}<div><h2>${v(score ? d.score : d.time)}</h2><p>${d.medal >= 0 ? `${MEDALS[d.medal][0].toUpperCase()}${MEDALS[d.medal].slice(1)}, ${esc(r.name)}` : esc(r.name)}</p></div></div>
       <ul class="gr__s">
@@ -401,8 +404,42 @@ export function createGame({ C, ui, map, world, camera, renderer, scene, fx, own
       </ul>
       <div class="gd__b"><button class="btn" data-start>Again <kbd>E</kbd></button><button class="btn btn--ghost" data-race="${next.id}">Next: ${esc(next.name)}</button><button class="btn btn--ghost" data-ok>${r.kind === 'foot' ? 'Carry on' : 'Drive on'}</button></div></div>`, { enter: () => (closeCard(), races.start(r.id, d.car)) });
   }
+  // a rooftop race: the whole course and everybody on it, and an arrow for which way now
+  let you = null;
+  function drawCourse(run) {
+    const r = run?.r.foot ? run.r : null;
+    if ((you?.r || null) !== r) {
+      course.classList.toggle('is-on', !!r);
+      point.classList.toggle('is-on', !!r);
+      you = null;
+      if (r) {
+        const l = [...r.ways, r.foot];
+        const all = l.flatMap((w) => w.p);
+        const [x0, x1, z0, z1] = [Math.min(...all.map((p) => p.x)), Math.max(...all.map((p) => p.x)), Math.min(...all.map((p) => p.z)), Math.max(...all.map((p) => p.z))];
+        const k = Math.min(232 / (x1 - x0), 176 / (z1 - z0));
+        const f = (p) => [130 + (p.x - (x0 + x1) / 2) * k, 102 + (p.z - (z0 + z1) / 2) * k];
+        const d = (w) => `M${w.p.map((p) => f(p).map((v) => v.toFixed(1)).join(' ')).join('L')}`;
+        const s = f(r.start);
+        course.innerHTML = `<svg viewBox="0 0 260 204">${l.map((w) => `<path class="u" d="${d(w)}"/>`).join('')}${l.map((w) => `<path d="${d(w)}" style="stroke:${w.color}"/>`).join('')}<circle class="s" cx="${s[0]}" cy="${s[1]}" r="6"/><circle class="g" r="8"/>${(races.field?.cars || []).map((R) => `<circle class="o" r="4.6" style="fill:${R.d.paint}"/>`).join('')}<path class="y" d="M0-10 7.5 8 0 4-7.5 8z"/></svg>`;
+        const svg = course.firstChild;
+        you = { r, f, y: svg.querySelector('.y'), g: svg.querySelector('.g'), o: [...svg.querySelectorAll('.o')] };
+      }
+    }
+    if (!you) return;
+    const at = (e, p, rot = '') => e.setAttribute('transform', `translate(${you.f(p).map((v) => v.toFixed(1)).join(' ')})${rot}`);
+    at(you.y, state.pos, ` rotate(${(180 - (state.heading * 180) / Math.PI).toFixed(0)})`);
+    const g = races.target;
+    if (g) at(you.g, g);
+    races.field?.cars.forEach((R, i) => you.o[i] && at(you.o[i], R));
+    point.firstChild.style.transform = `rotate(${(((state.yaw + Math.PI - (run.turn ?? state.heading)) * 180) / Math.PI).toFixed(1)}deg)`;
+    const c = run.cue;
+    const word = run.count > 0 ? '' : run.saved !== undefined && run.t - run.saved < 1.6 ? 'Back on course' : c?.fork ? c.fork.map((w) => `<i style="background:${w.color}"></i>`).join('') + (c.fork.length > 2 ? 'Three ways, same finish' : 'Two ways, same finish') : c ? c.text : run.flow > 0.97 ? 'Flat out' : '';
+    if (point.lastChild.innerHTML !== word) point.lastChild.innerHTML = word;
+    point.style.setProperty('--f', (run.flow || 0).toFixed(2));
+  }
   function drawRace() {
     const run = races.run;
+    drawCourse(run);
     if (!run) {
       if (raceWas) (raceWas = ''), raceEl.classList.remove('is-on'), stand.classList.remove('is-on');
       return;
@@ -432,7 +469,7 @@ export function createGame({ C, ui, map, world, camera, renderer, scene, fx, own
     const left = score ? Math.max(0, r.secs - run.t) : run.t;
     q[0].children[0].textContent = clockTime(left);
     const n = r.gates?.length;
-    q[0].children[1].textContent = score ? `${num(run.score + driver.skill.points * driver.skill.chain)} points` : r.laps ? `Lap ${Math.min(r.laps, run.lap + 1)} of ${r.laps}` : `${run.i} of ${n}`;
+    q[0].children[1].textContent = score ? `${num(run.score + driver.skill.points * driver.skill.chain)} points` : r.laps ? `Lap ${Math.min(r.laps, run.lap + 1)} of ${r.laps}` : r.foot ? `${run.sweets || 0} laddoos` : `${run.i} of ${n}`;
     // against the ghost, and against the medal you're on course for
     const gapEl = q[1];
     if (score) {
@@ -757,13 +794,15 @@ export function createGame({ C, ui, map, world, camera, renderer, scene, fx, own
     const run = races.run;
     const on = (driver.S.on || !!run?.r.foot) && !state.indoor && !shoots?.run;
     if (run?.r.foot) {
-      const { p } = run.r.foot;
+      const L = run.on || run.r.foot;
+      // (past the join, the main way again)
+      const p = L === run.r.foot ? L.p : [...L.p, ...run.r.foot.p.slice(L.j + 1)];
       way = [];
       for (let i = Math.max(0, run.k - 1); i < p.length - 1 && way.length < 90; i++) {
         const l = p[i + 1].s - p[i].s;
         for (let d = 0; d < l; d += 1.1) {
           const u = d / l;
-          way.push([p[i].x + (p[i + 1].x - p[i].x) * u, p[i].z + (p[i + 1].z - p[i].z) * u, p[i].y + (p[i + 1].y - p[i].y) * u + (p[i].kind === 'jump' ? 4 * u * (1 - u) : 0)]);
+          way.push([p[i].x + (p[i + 1].x - p[i].x) * u, p[i].z + (p[i + 1].z - p[i].z) * u, p[i].y + (p[i + 1].y - p[i].y) * u + (p[i].kind === 'jump' || p[i].kind === 'launch' ? p[i].lift * 4 * u * (1 - u) : 0)]);
         }
       }
     } else if (run?.r.path) {
@@ -807,7 +846,7 @@ export function createGame({ C, ui, map, world, camera, renderer, scene, fx, own
       O.updateMatrix();
       arrows.setMatrixAt(n, O.matrix);
       // on a race the line tells you when to brake, as well as where to go
-      if (foot) col.set(run.r.color);
+      if (foot) col.set((run.on || run.r.foot).color);
       else if (run) {
         const j = way[i][4];
         const T = run.r.T;
@@ -1198,7 +1237,7 @@ export function createGame({ C, ui, map, world, camera, renderer, scene, fx, own
     },
     onPlace: () => check('place'),
     marks: () => marks,
-    way: () => (!shoots?.run && way.length > 4 && (driver.S.on || !races.run) ? way : null),
+    way: () => (races.run?.r.foot ? { lines: [...races.run.r.ways, races.run.r.foot] } : !shoots?.run && way.length > 4 && (driver.S.on || !races.run) ? way : null),
     wayColor: () => (races.run ? races.run.r.color : aimAt?.color || '#ff4f9e'),
     back: () => races.back(),
   };

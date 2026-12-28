@@ -427,6 +427,7 @@ function endPlay(done = false) {
     return;
   }
   if (p.drop) state.speed = 6.5;
+  if (p.keep) state.speed = p.keep;
   if (done || p.out) state.pos.y = floorAt(state.pos.x, state.pos.z, state.pos.y + 3, 3);
   state.vy = 0;
   state.air = 0;
@@ -1094,14 +1095,14 @@ function jump() {
   if (state.seat) return void (state.seat = null);
   if (moves.on) return void moves.leap();
   if (player.react) return;
-  if (!state.indoor && !state.swim) {
+  if (!state.indoor && !state.swim && !state.safe) {
     // facing something you can get over or up? then that
     const l = moves.look(state.heading, 1.05);
     if (l && l.h > 0.6 && (state.air < 0.12 || l.stand) && moves.start(l)) return;
   }
   if (state.air > 0.12 && !state.swim) return void (state.wantJump = C.time);
   // off an edge with somewhere to land: as hard as that takes
-  if (!state.swim && !state.indoor && state.speed > 4 && gapLeap(3.2)) return;
+  if (!state.swim && !state.indoor && !state.safe && state.speed > 4 && gapLeap(3.2)) return;
   state.vy = state.swim ? 4 : 6.6;
   state.air = 0.13;
   state.peak = state.pos.y;
@@ -1140,6 +1141,7 @@ function walk(dt) {
   // knocked down: nothing to do but get up
   if (player.react && player.react.type === 'fall') ix = iz = 0;
   const mag = Math.min(1, Math.hypot(ix, iz));
+  state.wants = mag > 0.3;
   if (mag > 0.1 && state.scope) state.scope = null;
   if (state.seat) {
     if (mag > 0.1) {
@@ -1162,7 +1164,13 @@ function walk(dt) {
   if (mag > 0.05) {
     const s = Math.sin(state.yaw);
     const c = Math.cos(state.yaw);
-    const want = Math.atan2(-s * iz + c * ix, -c * iz - s * ix);
+    let want = Math.atan2(-s * iz + c * ix, -c * iz - s * ix);
+    // (in a rooftop race a corner you're nearly taking right is taken right)
+    if (state.safe && state.guide !== null && state.guide !== undefined) {
+      const g = Math.atan2(Math.sin(state.guide - want), Math.cos(state.guide - want));
+      if (state.pull) want += g;
+      else if (Math.abs(g) < 0.75) want += g * 0.6;
+    }
     const diff = Math.atan2(Math.sin(want - state.heading), Math.cos(want - state.heading));
     if (!airborne && !state.skid && state.speed > 5.8 && Math.abs(diff) > 2.1) (state.skid = 0.3), sfx('land', { gap: 0.3 });
     const rate = airborne ? 2.6 : state.skid ? (state.skid < 0.14 ? 20 : 0) : Math.max(5, 13.5 - state.speed * 0.95);
@@ -1183,7 +1191,7 @@ function walk(dt) {
   let dx = Math.sin(state.heading) * state.speed * dt;
   let dz = Math.cos(state.heading) * state.speed * dt;
   // in your stride over what's low; and in the air, hands out for a ledge
-  if (!state.indoor && !state.swim && mag > 0.4 && !player.react) {
+  if (!state.indoor && !state.swim && !state.safe && mag > 0.4 && !player.react) {
     if (airborne) {
       const l = moves.scan(state.heading, 0.35);
       if (l && l.stand && state.vy < 4.5 && l.h > 0.5 && l.h < 2.5) return void moves.start(l);
@@ -1255,8 +1263,20 @@ function walk(dt) {
   const z0 = P.z;
   const n = Math.max(1, Math.ceil(Math.hypot(dx, dz) / 0.25));
   for (let i = 0; i < n; i++) {
-    const o = collide(P.x + dx / n, P.z + dz / n, 0.36, P.y, 1.7, state.air > 0.12 ? 0.2 : 0.58);
-    const gy = floorAt(o.x, o.z, P.y);
+    let o = collide(P.x + dx / n, P.z + dz / n, 0.36, P.y, 1.7, state.air > 0.12 ? (state.safe ? 0.35 : 0.2) : 0.58);
+    let gy = floorAt(o.x, o.z, P.y);
+    if (state.safe && gy < P.y - 2.6) {
+      // (in a race the edge holds you: along it, not over it)
+      let held = true;
+      for (const [ex, ez] of [[dx / n, 0], [0, dz / n]]) {
+        const q = collide(P.x + ex, P.z + ez, 0.36, P.y, 1.7, 0.35);
+        const y = floorAt(q.x, q.z, P.y);
+        if (y < P.y - 2.6) continue;
+        (o = { x: q.x, z: q.z }), (gy = y), (held = false);
+        break;
+      }
+      if (held) break;
+    }
     if (gy < -45 || (state.air < 0.1 && ground(o.x, o.z) > P.y + 1.2 && gy < P.y - 3)) break; // (never through the ground)
     P.x = o.x;
     P.z = o.z;
@@ -1726,11 +1746,16 @@ function aim(dt, t) {
       lag.x = near(lag.x, state.pos.x, 13);
       lag.z = near(lag.z, state.pos.z, 13);
       // over the shoulder, and swinging round behind you as you go
-      const wide = state.indoor || state.play || state.seat || state.swim ? 0 : 0.42;
+      const wide = state.indoor || state.play || state.seat || state.swim || state.safe ? 0 : 0.42;
       lag.side = near(lag.side, wide, 4);
       eye.set(lag.x + Math.cos(state.yaw) * lag.side, camY(state.stepY, dt) + (state.seat ? 1.15 : state.swim ? 1.5 : 1.6), lag.z - Math.sin(state.yaw) * lag.side);
       if (lag.side > 0.05 && inside(eye.x, eye.y, eye.z)) eye.set(lag.x, eye.y, lag.z);
-      if (t - looked > 1.1 && state.speed > 1.2 && !state.play && !state.scope) {
+      if (state.safe && t - looked > 0.8) {
+        // (a rooftop race: from higher up, over whatever's on the roofs, and round the corners with you)
+        const to = (state.play ? state.heading : (state.guide ?? state.heading)) + Math.PI - state.yaw;
+        state.yaw += Math.atan2(Math.sin(to), Math.cos(to)) * (1 - Math.exp(-dt * (0.6 + state.speed * 0.16)));
+        state.pitch = near(state.pitch, 0.38, 2.2);
+      } else if (t - looked > 1.1 && state.speed > 1.2 && !state.play && !state.scope) {
         const d = Math.atan2(Math.sin(state.heading + Math.PI - state.yaw), Math.cos(state.heading + Math.PI - state.yaw));
         if (Math.abs(d) < 2.3) state.yaw += d * (1 - Math.exp(-dt * (0.25 + state.speed * 0.045)));
         state.pitch = near(state.pitch, 0.17, 0.6);
@@ -1743,7 +1768,7 @@ function aim(dt, t) {
       lag.pull = near(lag.pull, run * 0.5, 3);
       fov = 58 + run * 7;
     }
-    const want = (state.indoor ? Math.min(4.6, state.dist) : state.play ? 7.5 : drive ? CARCAMS[carCam][1] + lag.pull : (moves.on?.kind === 'climb' ? Math.max(5.4, state.dist) : state.dist) + lag.pull);
+    const want = (state.indoor ? Math.min(4.6, state.dist) : state.safe ? Math.max(7.4, state.dist) + lag.pull : state.play ? 7.5 : drive ? CARCAMS[carCam][1] + lag.pull : (moves.on?.kind === 'climb' ? Math.max(5.4, state.dist) : state.dist) + lag.pull);
     const cp = Math.cos(state.pitch);
     const dir = tmp.set(Math.sin(state.yaw) * cp, Math.sin(state.pitch), Math.cos(state.yaw) * cp);
     // come in if something's in the way

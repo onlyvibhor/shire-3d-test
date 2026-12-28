@@ -233,7 +233,7 @@ export function createCityMap({ marks = () => [], places, stops, getState, onTra
     mini(s, marks, extra = [], way = null, wayColor = '#ff4f9e') {
       if (n++ % 4) return;
       const S = 200;
-      const k = s.fast ? 0.42 : 0.72;
+      const k = s.fast ? 0.42 : way?.lines ? 1.15 : 0.72;
       m.save();
       m.fillStyle = '#4db8cc';
       m.fillRect(0, 0, S, S);
@@ -243,7 +243,16 @@ export function createCityMap({ marks = () => [], places, stops, getState, onTra
       m.translate(-s.x, -s.z);
       m.drawImage(small, BOUNDS.x0, BOUNDS.z0, W, HH);
       // the way there, and what's about
-      if (way) for (const [w, col] of [[13, '#2a1838'], [8, wayColor]]) {
+      if (way?.lines) {
+        for (const pass of [0, 1]) for (const L of way.lines) {
+          m.strokeStyle = pass ? L.color : '#fff1dc';
+          m.lineWidth = pass ? 5 : 9;
+          m.lineJoin = m.lineCap = 'round';
+          m.beginPath();
+          L.p.forEach((p) => m.lineTo(p.x, p.z));
+          m.stroke();
+        }
+      } else if (way) for (const [w, col] of [[13, '#2a1838'], [8, wayColor]]) {
         m.strokeStyle = col;
         m.lineWidth = w;
         m.lineJoin = m.lineCap = 'round';

@@ -49,7 +49,7 @@ export function createRopeway(C, net) {
     const [bx, bz] = mids[(i + 1) % RING.length];
     let best = null;
     for (const n of net.nodes) {
-      if (n.key !== key || !n.house || !n.links.length) continue;
+      if (n.key !== key || !n.house || n.run || !n.links.length) continue;
       for (const k of n.sides) {
         const L = k < 2 ? n.w : n.d;
         if (L < 8.5 || (k === 0 && n.house.front)) continue; // (nor in front of a hoarding)

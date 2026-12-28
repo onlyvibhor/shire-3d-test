@@ -6,6 +6,7 @@ import { matt, metal, neon, glass, frameAt } from './build.js';
 import { ground, roadGap, rng } from './plan.js';
 import { addFloor, addPost, addWall, floorAt, collide } from './phys.js';
 import { Site } from './site.js';
+import { liftOf } from './circuits.js';
 
 const NEON = ['#ffb45e', '#8fd0cc', '#ffd08a', '#ff9a78', '#ffe0b0'];
 const CLOTH = ['#ff7eb0', '#ffd34d', '#4fc4c0', '#ff8a4c', '#c98bff'];
@@ -165,7 +166,7 @@ export function openWalk(B, F, { L, W, y, dh, lap, color, tone = '#e8a692', r, b
 }
 
 // ---------- closed ones, between two buildings ----------
-const W = 3; // across, inside
+const W = 4.6; // across, inside
 const LINES = [
   ['Tourist', 'camera', ['The whole street fits in one frame from here.', 'Nobody looks up. Their loss.']],
   ['On a call', 'phone', ['I’m on the skywalk. No, the glass one.', 'Say it again, a scooter just went under me.']],
@@ -188,14 +189,14 @@ function leave(b, x, z, ux, uz) {
   return tx < tz ? { t: tx, square: Math.abs(dx), room: b.hd - Math.abs(lz + dz * tx), front: false } : { t: tz, square: Math.abs(dz), room: b.hw - Math.abs(lx + dx * tz), front: dz > 0 };
 }
 
-export function skywalks(C, made, boards = [], most = 16) {
+export function skywalks(C, made, boards = [], most = 28) {
   const r = rng(909);
   const plans = [];
   for (let i = 0; i < made.length; i++) for (let j = i + 1; j < made.length; j++) {
     const a = made[i];
     const b = made[j];
     const D = Math.hypot(a.x - b.x, a.z - b.z);
-    if (D > 78 || Math.min(a.H, b.H) < 14) continue;
+    if (D > 90 || Math.min(a.H, b.H) < 14) continue;
     const y0 = Math.max(a.y, b.y);
     const top = Math.min(a.y + a.H, b.y + b.H);
     let best = null;
@@ -215,7 +216,7 @@ export function skywalks(C, made, boards = [], most = 16) {
         const n = leave(Q, bx, bz, -ux, -uz);
         const L = L0 - m.t - n.t;
         const sq = Math.min(m.square, n.square);
-        if (L < 9 || L > 48 || sq < 0.93 || m.room < 2.3 || n.room < 2.3) continue;
+        if (L < 8 || L > 58 || sq < 0.9 || m.room < 3.2 || n.room < 3.2) continue;
         const cost = Math.abs(L - 24) * 0.5 + (1 - sq) * 160 + (m.front || n.front ? 5 : 0);
         if (best && best.cost <= cost) continue;
         const from = [ax + ux * m.t, az + uz * m.t];
@@ -231,8 +232,8 @@ export function skywalks(C, made, boards = [], most = 16) {
   const done = [];
   for (const p of plans) {
     if (done.length >= most) break;
-    if ((uses.get(p.a) || 0) + (uses.get(p.b) || 0) > 1 || done.some((q) => Math.hypot(q.x - (p.from[0] + p.to[0]) / 2, q.z - (p.from[1] + p.to[1]) / 2) < 34)) continue;
-    if (!clear(p)) continue;
+    if ((uses.get(p.a) || 0) + (uses.get(p.b) || 0) > 2 || done.some((q) => Math.hypot(q.x - (p.from[0] + p.to[0]) / 2, q.z - (p.from[1] + p.to[1]) / 2) < 27)) continue;
+    if (!clear(p, C.net?.links)) continue;
     const lifts = [liftSpot(p.from, p.ux, p.uz, p.y), liftSpot(p.to, -p.ux, -p.uz, p.y)];
     if (!lifts[0] && !lifts[1]) continue;
     for (const q of [p.a, p.b]) uses.set(q, (uses.get(q) || 0) + 1);
@@ -240,11 +241,22 @@ export function skywalks(C, made, boards = [], most = 16) {
   }
   return (C.skywalks = done);
 }
-function clear({ from, y, L, ux, uz }) {
+function clear({ from, y, L, ux, uz }, links = []) {
+  // (nor through the way of anyone in the air between two roofs)
+  for (const l of links) if (l.kind !== 'bridge' && l.kind !== 'jump') {
+    const [ex, ez] = [l.q.x - l.p.x, l.q.z - l.p.z];
+    for (let t = 0; t <= 1; t += 0.04) {
+      const [x, z] = [l.p.x + ex * t - from[0], l.p.z + ez * t - from[1]];
+      const a = x * ux + z * uz;
+      if (a < -2 || a > L + 2 || Math.abs(x * uz - z * ux) > 4.4) continue;
+      const h = l.a.y + (l.b.y - l.a.y) * t + (l.kind === 'launch' ? liftOf('launch', l.L, l.b.y - l.a.y) * 4 * t * (1 - t) : 0);
+      if (h > y - 5 && h < y + 7) return false;
+    }
+  }
   for (let t = 1.1; t <= L - 1.1; t += 0.8) {
     const [x, z] = [from[0] + ux * t, from[1] + uz * t];
     if (floorAt(x, z, y + 4.6, 0) > y - 2.4) return false;
-    if (collide(x, z, Math.min(2, Math.min(t, L - t) * 0.85), y - 1.6, 6, 0.1).hit) return false;
+    if (collide(x, z, Math.min(2.8, Math.min(t, L - t) * 0.85), y - 1.6, 6, 0.1).hit) return false;
   }
   return true;
 }
