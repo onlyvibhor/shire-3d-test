@@ -187,6 +187,15 @@ export function createRaces(C, { world, state, driver, getIn, getOut, putAt, fad
         const b = L.p[i + (q.kind === 'jump' ? 2 : 1)];
         return { L, x: q.x, y: q.y, z: q.z, h: q.h, kind: q.kind, link: q.link, lift: q.lift, to: [b.x, b.y, b.z], m: q.m };
       }).filter(Boolean));
+      for (const l of r.leaps) {
+        l.beside = r.leaps.some((o) => o !== l && Math.abs(o.m - l.m) < 20 && Math.abs(o.y - l.y) < 1 && Math.hypot(o.x - l.x, o.z - l.z) < 6);
+        l.passed = [r.foot, ...r.ways].some((L) => L !== l.L && L.p.some((a, i) => {
+          const b = L.p[i + 1];
+          if (!b || ['jump', 'launch', 'zip'].includes(a.kind) || Math.abs(a.y - l.y) > 1 || Math.abs(a.m - l.m) > 30) return false;
+          const w = Math.max(0, Math.min(1, ((l.x - a.x) * (b.x - a.x) + (l.z - a.z) * (b.z - a.z)) / ((b.x - a.x) ** 2 + (b.z - a.z) ** 2 || 1)));
+          return Math.hypot(a.x + (b.x - a.x) * w - l.x, a.z + (b.z - a.z) * w - l.z) < 2.2;
+        }));
+      }
       r.start = { ...p[0], node: way.start };
       // (best times over the old, shorter line mean nothing on this one)
       const kept = G.save.races[r.id];
@@ -591,7 +600,9 @@ export function createRaces(C, { world, state, driver, getIn, getOut, putAt, fad
         // (the one you're coming to has you from anywhere near; any other has to be run onto)
         const due = Math.abs(l.m - run.s) < 2.6 && run.on.p.some((o) => o.x === l.x && o.z === l.z);
         // (where the ways part there may be two side by side: it's the one you're making for)
-        const at = d < 0.7 || state.pull || !r.leaps.some((o) => o !== l && Math.abs(o.m - l.m) < 20 && Math.abs(o.y - l.y) < 1 && Math.hypot(o.x - l.x, o.z - l.z) < 6) || Math.abs(bend(state.heading, Math.atan2(l.x - P.x, l.z - P.z))) < 0.8;
+        const at = d < 0.7 || state.pull || !l.beside || Math.abs(bend(state.heading, Math.atan2(l.x - P.x, l.z - P.z))) < 0.8;
+        // (and where another way only goes past it, not unless you turn to it)
+        if (l.passed && Math.abs(bend(state.heading, l.h)) > 1.2 && !(state.pull && run.on === l.L)) continue;
         if (due ? d > (l.kind === 'jump' ? 1.7 : at ? 2.1 : 1) || state.speed < 0.8 || (l.kind === 'jump' && Math.abs(bend(state.heading, l.h)) > 1.3) : d > 1.2 || state.speed < 2.5 || Math.abs(bend(state.heading, l.h)) > 1) continue;
         state.heading = l.h;
         if (run.s > l.L.from - 16) run.on = l.L;
