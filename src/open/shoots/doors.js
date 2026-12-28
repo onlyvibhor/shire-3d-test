@@ -529,14 +529,14 @@ export const doors = {
       m.hold(true);
       m.sky(2, 2, 0);
       m.music('hush', 0);
-      env.stand(s, 3.2, 11.0, [0, -8]);
+      env.stand(s, 2.6, 8.9, [0, -8]); // (inside the gate, so that it isn't in the way)
       for (const p of crowd.list) p.mood = 0;
-      m.cut({ pos: at(4.6, 1.9, 13.4), look: at(0, 2.6, -6), fov: 48 });
+      m.cut({ pos: at(4.2, 1.9, 11.5), look: at(0, 2.6, -6), fov: 48 });
     });
-    producer.at(...at(4.3, 0, 11.0), s.yaw + Math.PI);
+    producer.at(...at(3.7, 0, 9.0), s.yaw + Math.PI);
     m.after(() => producer.at(...at(2.0, 0, 6.6), s.yaw + 0.4));
     await m.say(producer, 'Here’s the headset. It’s your show, so you call it. Press as the ring closes. Breathe. Stand by…');
-    m.pan({ pos: at(5.2, 2.7, 15.0), look: at(1.0, 3.7, -7), fov: 52 }, { pos: at(1.9, 3.1, 15.0), look: at(0.6, 4.0, -7), fov: 54 }, 24);
+    m.pan({ pos: at(4.6, 2.7, 12.2), look: at(1.0, 3.7, -7), fov: 52 }, { pos: at(1.5, 3.0, 12.2), look: at(0.6, 4.0, -7), fov: 54 }, 24);
     goat.root.position.set(...at(1.6, 1.0, -7.2));
     goat.root.position.y = floorAt(goat.root.position.x, goat.root.position.z, s.y + 3, 1);
     goat.root.rotation.y = s.yaw - 0.3;
@@ -572,15 +572,16 @@ export const doors = {
     m.sting('badge');
     await m.wait(3.2);
     m.view(null);
-    m.cut({ pos: at(2.2, 1.75, 9.6), look: at(4.3, 1.55, 11), fov: 38 });
+    m.cut({ pos: at(1.6, 1.75, 7.6), look: at(3.7, 1.55, 9.0), fov: 38 });
     producer.act = 'cheer';
-    producer.root.rotation.y = s.yaw + Math.PI + 0.9;
+    producer.at(...at(3.7, 0, 9.0), s.yaw + Math.PI + 0.98);
+    producer.face(at(1.6, 0, 7.6)[0], at(1.6, 0, 7.6)[2]);
     await m.say(producer, mood > 0.6 ? 'Did you see their faces? Did you SEE their faces? Nobody even asked about the goat.' : 'It nearly fell apart. It didn’t. That’s what an event is.');
 
     const score = craneScore * 0.3 + (done / jobs.length) * 0.22 + mood * 0.2 + show * 0.28;
     const stars = score >= 0.72 ? 3 : score >= 0.48 ? 2 : score >= 0.24 ? 1 : 0;
     m.music('walk:plaza:2', 0.5);
-    m.cut((u, t) => ({ pos: at(-8 + Math.sin(t * 0.1) * 2, 3.2, 14), look: at(4.4, 4.6, -4), fov: 54 }));
+    m.cut((u, t) => ({ pos: at(-6 + Math.sin(t * 0.1) * 2, 3.6, 10.6), look: at(4.4, 4.6, -4), fov: 54 }));
     return m.done({
       stars, title: `Udaan: ${idea.name.toLowerCase()}`,
       text: ['People came. People left. One of them took a chair.', 'A good night, with a bit of a lean to it.', 'They stayed till the last kite came down. So did you, sweeping.', 'Four hundred people are telling somebody about it right now. All of them say you had to be there.'][stars],

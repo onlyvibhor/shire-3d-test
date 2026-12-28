@@ -66,7 +66,7 @@ export function createKit(env) {
       after: (fn) => R.undo.push(fn),
       add(o, parent = env.world) {
         parent.add(o);
-        R.undo.push(() => o.parent?.remove(o));
+        R.undo.push(() => (o.parent?.remove(o), letGo(o)));
         return o;
       },
       music: (id, energy = 0.5) => (R.music = { id, energy }),
@@ -519,6 +519,14 @@ export function createKit(env) {
     }
     if (run === R || R.dead) clean(R);
     if (again) play(def);
+  }
+  // off the graphics card with it. (Never what belongs to the city: its shapes can't be sent twice, see lean.js)
+  function letGo(o) {
+    o.traverse((q) => {
+      const p = q.geometry?.attributes.position;
+      if (p && (p.array || p.data?.array)) q.geometry.dispose();
+      if (q.isSkinnedMesh) q.skeleton?.dispose();
+    });
   }
   function clean(R) {
     if (R.cleaned) return;

@@ -181,12 +181,19 @@ function join(list, extras, bones, inv, o, pal) {
   const lip = pal[Z.indexOf('lip')];
   const stubble = o.sex === 'm' && !o.beard;
   const c = new THREE.Color();
-  for (const { part, idx: ix, y0, z0, head } of list) {
+  for (const { part, idx: ix, y0, z0, head, press } of list) {
     for (let i = 0; i < ix.length; i++) idx[q++] = ix[i] + v;
     for (let i = 0; i < part.n; i++, v++) {
-      const x = part.pos[i * 3] * kit.step;
-      const y = part.pos[i * 3 + 1] * kit.step;
-      const z = part.pos[i * 3 + 2] * kit.step;
+      let x = part.pos[i * 3] * kit.step;
+      let y = part.pos[i * 3 + 1] * kit.step;
+      let z = part.pos[i * 3 + 2] * kit.step;
+      if (press) {
+        // (long locks run up inside the hat, not through it)
+        const u = THREE.MathUtils.smoothstep(y, 0.024, 0.046);
+        x *= 1 - 0.2 * u;
+        z = z * (1 - 0.2 * u) - 0.003 * u;
+        y = Math.min(y, 0.115);
+      }
       pos[v * 3] = x;
       pos[v * 3 + 1] = y + y0;
       pos[v * 3 + 2] = z + z0;
@@ -285,7 +292,7 @@ export function assemble(root, b, extras, o) {
   const make = (tail, more) => {
     const list = names.map(([n, kind]) => {
       const part = kit.parts[n + tail];
-      return { part, idx: kind === 2 ? under(part, o.hat) : part.idx, y0: kind ? at.y : 0, z0: kind ? at.z : 0, head: kind === 1 };
+      return { part, idx: kind === 2 ? under(part, o.hat) : part.idx, y0: kind ? at.y : 0, z0: kind ? at.z : 0, head: kind === 1, press: kind === 2 && !!o.hat };
     });
     return join(list, more, bones, inv, o, pal);
   };
