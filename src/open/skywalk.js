@@ -167,81 +167,268 @@ export function openWalk(B, F, { L, W, y, dh, lap, color, tone = '#e8a692', r, b
 
 // ---------- closed ones, between two buildings ----------
 const W = 4.6; // across, inside
-const LINES = [
-  ['Tourist', 'camera', ['The whole street fits in one frame from here.', 'Nobody looks up. Their loss.']],
-  ['On a call', 'phone', ['I’m on the skywalk. No, the glass one.', 'Say it again, a scooter just went under me.']],
-  ['Coffee break', 'coffee', ['I take the long way to every meeting now.', 'Best corridor in the city.']],
-];
 // the wall of a building at a height: where, how wide and deep
 function boxAt(q, y) {
   const t = q.tiers?.find((k) => q.y + k.y > y + 4) || (q.tiers ? null : { w: q.w, d: q.d, z: 0 });
   if (!t) return null;
   return { x: q.x + Math.sin(q.yaw) * t.z, z: q.z + Math.cos(q.yaw) * t.z, c: Math.cos(q.yaw), s: Math.sin(q.yaw), hw: t.w / 2, hd: t.d / 2, yaw: q.yaw };
 }
-// from a point inside it, heading (ux, uz): how far to its wall, and how squarely it's met
-function leave(b, x, z, ux, uz) {
-  const lx = (x - b.x) * b.c - (z - b.z) * b.s;
-  const lz = (x - b.x) * b.s + (z - b.z) * b.c;
-  const dx = ux * b.c - uz * b.s;
-  const dz = ux * b.s + uz * b.c;
-  const tx = (Math.sign(dx) * b.hw - lx) / (dx || 1e-9);
-  const tz = (Math.sign(dz) * b.hd - lz) / (dz || 1e-9);
-  return tx < tz ? { t: tx, square: Math.abs(dx), room: b.hd - Math.abs(lz + dz * tx), front: false } : { t: tz, square: Math.abs(dz), room: b.hw - Math.abs(lx + dx * tz), front: dz > 0 };
-}
+const DECK = 4.2; // how far a terrace stands out from the walls it goes round
+// the four sides of a building at a height: which way each faces, and how long it is
+const SIDES = [[0, 1], [1, 0], [0, -1], [-1, 0]];
+const spotOn = (e, lx, lz) => [e.x + lx * e.c + lz * e.s, e.z - lx * e.s + lz * e.c];
+const flat = (a, b) => Math.abs(a - b) < 0.05;
+const segGap = (p, q) => {
+  let d = 1e9;
+  for (let t = 0; t <= 1; t += 0.05) for (let v = 0; v <= 1; v += 0.05) d = Math.min(d, Math.hypot(p.from[0] + (p.to[0] - p.from[0]) * t - q.from[0] - (q.to[0] - q.from[0]) * v, p.from[1] + (p.to[1] - p.from[1]) * t - q.from[1] - (q.to[1] - q.from[1]) * v));
+  return d;
+};
 
-export function skywalks(C, made, boards = [], most = 28) {
-  const r = rng(909);
-  const plans = [];
-  for (let i = 0; i < made.length; i++) for (let j = i + 1; j < made.length; j++) {
-    const a = made[i];
-    const b = made[j];
-    const D = Math.hypot(a.x - b.x, a.z - b.z);
-    if (D > 90 || Math.min(a.H, b.H) < 14) continue;
+// streets in the air: one building joined to the next at the same height, with a terrace round each to run along
+export function skywalks(C, made, boards = []) {
+  const T0 = performance.now();
+  C.skywalks = [];
+  C.skyHubs = [];
+  // one lot over the streets, and another high up between the towers
+  streets(C, made, boards, 60, false);
+  streets(C, made, boards, 30, true);
+  C.skyMs = performance.now() - T0;
+  return C.skywalks;
+}
+function streets(C, made, boards, most, high) {
+  const r = rng(high ? 911 : 909);
+  const links = C.net?.links || [];
+  const tall = made.filter((q) => q.H >= (high ? 31 : 14));
+  const hubs = new Map(); // building → { y, box, open: which sides have room, walks }
+  const walks = [];
+  // is there room for a terrace along side `k` of it?
+  const memo = new Map();
+  const roomy = (q, y, k) => {
+    const key = `${made.indexOf(q)}|${y.toFixed(1)}|${k}`;
+    if (memo.has(key)) return memo.get(key);
+    const e = boxAt(q, y);
+    let ok = !!e;
+    if (e) {
+      const [nx, nz] = SIDES[k];
+      const long = nx ? e.hd : e.hw;
+      const out = nx ? e.hw : e.hd;
+      for (let u = -long; ok && u <= long; u += Math.min(1.4, long / 2)) for (const o of [1.1, 2.6, DECK]) {
+        const [x, z] = spotOn(e, nx ? nx * (out + o) : u, nx ? u : nz * (out + o));
+        if (floorAt(x, z, y + 3.6, 0) > y - 2.2 || collide(x, z, 0.8, y - 1.2, 4.8, 0.1).hit) ok = false;
+      }
+      const [mx, mz] = spotOn(e, nx * (e.hw + 1), nz * (e.hd + 1));
+      if (ok && boards.some((o) => Math.hypot(o.x - mx, o.z - mz) < long * 0.8 && Math.abs(o.y - y) < (o.h || 6) / 2 + 3.4)) ok = false;
+      if (ok && (C.screens || []).some((o) => Math.hypot(o.x - mx, o.z - mz) < long * 0.8 && Math.abs(o.y - y) < o.h / 2 + 3.4)) ok = false;
+      const strip = { from: spotOn(e, nx ? nx * (out + 2) : -long, nx ? -long : nz * (out + 2)), to: spotOn(e, nx ? nx * (out + 2) : long, nx ? long : nz * (out + 2)) };
+      if (ok && !airy({ from: strip.from, L: long * 2, ux: (strip.to[0] - strip.from[0]) / (long * 2), uz: (strip.to[1] - strip.from[1]) / (long * 2), y }, links)) ok = false;
+    }
+    memo.set(key, ok);
+    return ok;
+  };
+  const sidesOf = (q, y) => SIDES.map((_, k) => roomy(q, y, k));
+  // can you get from side `a` to side `b` along the ones with room?
+  const round = (open, a, b) => [1, 3].some((d) => {
+    for (let k = a; ; k = (k + d) % 4) {
+      if (!open[k]) return false;
+      if (k === b) return true;
+    }
+  });
+  const pairs = [];
+  for (let i = 0; i < tall.length; i++) for (let j = i + 1; j < tall.length; j++) if (Math.hypot(tall[i].x - tall[j].x, tall[i].z - tall[j].z) < 92) pairs.push([tall[i], tall[j]]);
+  const plan = (a, b, y) => {
+    const [A, Q] = [boxAt(a, y), boxAt(b, y)];
+    if (!A || !Q || [a, b].some((q) => y < q.y + 8 || y > q.y + q.H - 4.4)) return null;
+    // (well above whatever went up before between the same towers)
+    if (high && [a, b].some((q) => C.skyHubs.some((h) => h.q === q && Math.abs(h.y - y) < 11))) return null;
+    // (a new terrace keeps clear of the walks and terraces there are)
+    for (const q of [a, b]) if (!hubs.has(q)) {
+      const R = Math.hypot(boxAt(q, y).hw, boxAt(q, y).hd) * 0.85 + DECK + 1.5;
+      if (walks.some((w) => Math.abs(w.y - y) < 8 && [0, 0.2, 0.4, 0.6, 0.8, 1].some((t) => Math.hypot(w.from[0] + ux(w) * t - q.x, w.from[1] + uz(w) * t - q.z) < R + W / 2))) return null;
+      if ([...hubs.values()].some((h) => Math.abs(h.y - y) < 8 && Math.hypot(h.q.x - q.x, h.q.z - q.z) < R + Math.hypot(h.box.hw, h.box.hd) * 0.85 + DECK)) return null;
+    }
+    const [oa, ob] = [sidesOf(a, y), sidesOf(b, y)];
+    const list = [];
+    for (let k = 0; k < 4; k++) if (oa[k]) for (let l = 0; l < 4; l++) if (ob[l]) for (const u of [0, -0.5, 0.5]) for (const v of [0, -0.5, 0.5]) {
+      const at = (e, [nx, nz], o) => spotOn(e, nx ? nx * (e.hw + DECK) : o * e.hw, nx ? o * e.hd : nz * (e.hd + DECK));
+      const from = at(A, SIDES[k], u);
+      const to = at(Q, SIDES[l], v);
+      const L = Math.hypot(to[0] - from[0], to[1] - from[1]);
+      if (L < 5 || L > 56) continue;
+      const [ux, uz] = [(to[0] - from[0]) / L, (to[1] - from[1]) / L];
+      const face = (e, [nx, nz]) => [nx * e.c + nz * e.s, -nx * e.s + nz * e.c];
+      const [na, nb] = [face(A, SIDES[k]), face(Q, SIDES[l])];
+      const sq = Math.min(na[0] * ux + na[1] * uz, -(nb[0] * ux + nb[1] * uz));
+      if (sq < 0.9) continue;
+      list.push({ a, b, y, L, ux, uz, from, to, k, l, sq, ya: A.yaw, yb: Q.yaw, cost: Math.abs(L - 20) * 0.4 + (1 - sq) * 120 });
+    }
+    return list.sort((p, q) => p.cost - q.cost).slice(0, 8).find((p) => {
+      for (const [q, P, k] of [[a, p.from, p.k], [b, p.to, p.l]]) {
+        const h = hubs.get(q);
+        if (h && (h.ports.some((o) => Math.hypot(o.x - P[0], o.z - P[1]) < W + 1.6) || !h.ports.every((o) => round(h.open, o.k, k)))) return false;
+      }
+      return walks.every((w) => Math.abs(w.y - y) > 8 || segGap(w, p) > W + 2.4) && clear(p, links) && [...hubs].every(([q, h]) => q === a || q === b || Math.abs(h.y - y) > 8 || Math.min(...[0, 0.25, 0.5, 0.75, 1].map((t) => Math.hypot(p.from[0] + ux(p) * t - q.x, p.from[1] + uz(p) * t - q.z))) > Math.hypot(h.box.hw, h.box.hd) + DECK + 2);
+    }) || null;
+  };
+  const ux = (p) => p.to[0] - p.from[0];
+  const uz = (p) => p.to[1] - p.from[1];
+  const take = (p) => {
+    walks.push(p);
+    for (const [q, P, k] of [[p.a, p.from, p.k], [p.b, p.to, p.l]]) {
+      if (!hubs.has(q)) hubs.set(q, { q, y: p.y, box: boxAt(q, p.y), open: sidesOf(q, p.y), ports: [] });
+      hubs.get(q).ports.push({ x: P[0], z: P[1], k });
+    }
+  };
+  // grow from every town's best pair, a building at a time; then close what loops there are
+  const levels = (a, b) => {
+    if (high) return [25, 31, 38].map((h) => Math.max(a.y, b.y) + h).filter((y) => y < Math.min(a.y + a.H, b.y + b.H) - 4.4);
     const y0 = Math.max(a.y, b.y);
     const top = Math.min(a.y + a.H, b.y + b.H);
+    return [0.6, 0.48, 0.72, 0.36].map((f) => Math.min(y0 + Math.max(8.4, (top - y0) * f), y0 + 26)).filter((y) => y < top - 4.4);
+  };
+  const dead = new Set();
+  const known = new Map(); // (what was worked out before, till something's built near it)
+  while (walks.length < most) {
     let best = null;
-    for (const f of [0.72, 0.6, 0.48]) {
-      const y = Math.min(y0 + (top - y0) * f, y0 + 34);
-      if (y < y0 + 8.4 || y > top - 4.4) continue;
-      const A = boxAt(a, y);
-      const Q = boxAt(b, y);
-      if (!A || !Q) continue;
-      for (const u of [0, -0.45, 0.45]) for (const v of [0, -0.45, 0.45]) for (const k of [0, 1]) for (const l of [0, 1]) {
-        const p = (e, o, side) => (side ? [e.x - e.s * e.hd * o * -1, e.z + e.c * e.hd * o] : [e.x + e.c * e.hw * o, e.z - e.s * e.hw * o]);
-        const [ax, az] = p(A, u, k);
-        const [bx, bz] = p(Q, v, l);
-        const L0 = Math.hypot(bx - ax, bz - az);
-        const [ux, uz] = [(bx - ax) / L0, (bz - az) / L0];
-        const m = leave(A, ax, az, ux, uz);
-        const n = leave(Q, bx, bz, -ux, -uz);
-        const L = L0 - m.t - n.t;
-        const sq = Math.min(m.square, n.square);
-        if (L < 8 || L > 58 || sq < 0.9 || m.room < 3.2 || n.room < 3.2) continue;
-        const cost = Math.abs(L - 24) * 0.5 + (1 - sq) * 160 + (m.front || n.front ? 5 : 0);
-        if (best && best.cost <= cost) continue;
-        const from = [ax + ux * m.t, az + uz * m.t];
-        const to = [bx - ux * n.t, bz - uz * n.t];
-        if ([[from, A], [to, Q]].some(([q]) => boards.some((o) => Math.hypot(o.x - q[0], o.z - q[1]) < (o.w || 6) / 2 + 2.4 && Math.abs(o.y - y) < (o.h || 6) / 2 + 4))) continue;
-        best = { a, b, y, L, ux, uz, from, to, cost, ya: A.yaw, yb: Q.yaw };
+    for (const pass of [0, 1]) {
+      for (const pr of pairs) {
+        if (dead.has(pr)) continue;
+        const [a, b] = pr;
+        const [h, g] = [hubs.get(a), hubs.get(b)];
+        if (pass === 0 ? !h && !g : h || g) continue;
+        if ((h && g && !flat(h.y, g.y)) || h?.ports.length > 3 || g?.ports.length > 3) {
+          dead.add(pr);
+          continue;
+        }
+        let p = known.get(pr) || null;
+        // (a new one at whatever height most of the neighbours could join it at)
+        if (p);
+        else if (h || g) p = plan(a, b, (h || g).y);
+        else for (const y of levels(a, b)) {
+          const q = plan(a, b, y);
+          if (q) q.cost -= 2.5 * tall.filter((o) => o !== a && o !== b && Math.min(Math.hypot(o.x - a.x, o.z - a.z), Math.hypot(o.x - b.x, o.z - b.z)) < 80 && y > o.y + 8 && y < o.y + o.H - 4.4 && sidesOf(o, y).filter(Boolean).length > 1).length;
+          if (q && (!p || q.cost < p.cost)) p = q;
+        }
+        if (!p) dead.add(pr);
+        else known.set(pr, p);
+        if (!p) continue;
+        if (!best || p.cost + (h && g ? -6 : 0) < best.cost) best = { ...p, cost: p.cost + (h && g ? -6 : 0) };
       }
+      if (best) break;
     }
-    if (best) plans.push(best);
+    if (!best) break;
+    take(best);
+    for (const pr of known.keys()) if (pr.some((q) => Math.hypot(q.x - best.a.x, q.z - best.a.z) < 95 || Math.hypot(q.x - best.b.x, q.z - best.b.z) < 95)) known.delete(pr);
   }
-  plans.sort((p, q) => p.cost - q.cost);
-  const uses = new Map();
+  // which are joined up with which
+  const net = new Map([...hubs.keys()].map((q) => [q, q]));
+  const head = (q) => (net.get(q) === q ? q : head(net.get(q)));
+  for (const p of walks) net.set(head(p.a), head(p.b));
+  // a lift where there's a place for one in the street: one to every network at least, then more, well apart
+  const stood = [];
+  const lifts = new Map(walks.map((p) => [p, [null, null]]));
+  const served = new Set();
+  for (const apart of [0, 34]) for (const p of [...walks].sort((a, b) => b.L - a.L)) {
+    if (p.L < 6.6 || (!apart && served.has(head(p.a)))) continue;
+    for (const i of [0, 1]) {
+      const [P, e] = i ? [p.to, -1] : [p.from, 1];
+      if (lifts.get(p)[i] || (lifts.get(p)[1 - i] && p.L < 9) || stood.some((l) => Math.hypot(l.x - P[0], l.z - P[1]) < apart)) continue;
+      const l = liftSpot(P, p.ux * e, p.uz * e, p.y);
+      if (!l) continue;
+      stood.push(l);
+      lifts.get(p)[i] = l;
+      served.add(head(p.a));
+      if (!apart) break;
+    }
+  }
+  // (no way up, no walk)
   const done = [];
-  for (const p of plans) {
-    if (done.length >= most) break;
-    if ((uses.get(p.a) || 0) + (uses.get(p.b) || 0) > 2 || done.some((q) => Math.hypot(q.x - (p.from[0] + p.to[0]) / 2, q.z - (p.from[1] + p.to[1]) / 2) < 27)) continue;
-    if (!clear(p, C.net?.links)) continue;
-    const lifts = [liftSpot(p.from, p.ux, p.uz, p.y), liftSpot(p.to, -p.ux, -p.uz, p.y)];
-    if (!lifts[0] && !lifts[1]) continue;
-    for (const q of [p.a, p.b]) uses.set(q, (uses.get(q) || 0) + 1);
-    done.push(closedWalk(C, p, lifts, NEON[done.length % 5], r));
-  }
-  return (C.skywalks = done);
+  for (const p of walks) if (served.has(head(p.a))) done.push(closedWalk(C, p, lifts.get(p), NEON[done.length % 5], r));
+  for (const q of [...hubs.keys()]) if (!served.has(head(q))) hubs.delete(q);
+  for (const h of hubs.values()) terrace(C, h);
+  C.skyHubs.push(...hubs.values());
+  C.skywalks.push(...done);
 }
-function clear({ from, y, L, ux, uz }, links = []) {
+// a terrace round a building: a paved floor on brackets, glass along the edge, open where the walks come in
+function terrace(C, h) {
+  const { B } = C;
+  const { box: e, y, open, ports } = h;
+  // (only as far round as somebody can get)
+  const use = open.map((ok, k) => ok && ports.some((o) => {
+    for (const d of [1, 3]) for (let i = o.k; open[i]; i = (i + d) % 4) {
+      if (i === k) return true;
+      if ((i + d) % 4 === o.k) break;
+    }
+    return false;
+  }));
+  h.sides = use;
+  const F = frameAt(e.x, y, e.z, e.yaw);
+  const m = mats('#e2b4a6');
+  const x1 = e.hw + (use[1] ? DECK : 0);
+  const x0 = -e.hw - (use[3] ? DECK : 0);
+  const z1 = e.hd + (use[0] ? DECK : 0);
+  const z0 = -e.hd - (use[2] ? DECK : 0);
+  const [cx, cz] = [(x0 + x1) / 2, (z0 + z1) / 2];
+  B.box(m.body, x1 - x0, 0.42, z1 - z0, cx, -0.52, cz, F);
+  B.box(m.foot, x1 - x0 - 1.4, 0.3, z1 - z0 - 1.4, cx, -0.82, cz, F);
+  B.box(m.tile[0], x1 - x0 - 0.1, 0.1, z1 - z0 - 0.1, cx, -0.1, cz, F);
+  addFloor(...spotOn(e, cx, cz), x1 - x0, z1 - z0, e.yaw, y);
+  // a running line down the middle of it
+  const mid = DECK / 2 + 0.1;
+  for (let k = 0; k < 4; k++) if (use[k]) {
+    const [nx, nz] = SIDES[k];
+    const [p0, p1] = nx ? [use[2] ? -e.hd - mid : z0 + 0.5, use[0] ? e.hd + mid : z1 - 0.5] : [use[3] ? -e.hw - mid : x0 + 0.5, use[1] ? e.hw + mid : x1 - 0.5];
+    for (const o of [-0.95, 0.95]) {
+      const lane = (nx ? e.hw : e.hd) + mid + o;
+      const [a, b] = [p0 - (use[nx ? 2 : 3] ? o : 0), p1 + (use[nx ? 0 : 1] ? o : 0)];
+      if (nx) B.box(m.foot, 0.12, 0.012, b - a, nx * lane, 0, (a + b) / 2, F);
+      else B.box(m.foot, b - a, 0.012, 0.12, (a + b) / 2, 0, nz * lane, F);
+    }
+  }
+  // the rail, side by side
+  const edge = [
+    [x0, z1, x1, z1, 0], [x1, z1, x1, z0, 1], [x1, z0, x0, z0, 2], [x0, z0, x0, z1, 3],
+  ];
+  for (const [ax, az, bx, bz, k] of edge) {
+    const L = Math.hypot(bx - ax, bz - az);
+    const [dx, dz] = [(bx - ax) / L, (bz - az) / L];
+    const gaps = ports.filter((o) => o.k === k).map((o) => {
+      const [qx, qz] = [o.x - e.x, o.z - e.z];
+      const lx = qx * e.c - qz * e.s;
+      const lz = qx * e.s + qz * e.c;
+      return (lx - ax) * dx + (lz - az) * dz;
+    }).sort((p, q) => p - q);
+    let at = 0;
+    const bars = [];
+    for (const g of [...gaps.map((q) => [q - W / 2 - 0.12, q + W / 2 + 0.12]), [L, L]]) {
+      if (g[0] - at > 0.3) bars.push([at, g[0]]);
+      at = g[1];
+    }
+    for (const [p, q] of bars) {
+      const l = q - p;
+      const [mx, mz] = [ax + (dx * (p + q)) / 2, az + (dz * (p + q)) / 2];
+      const G = frameAt(...[...spotOn(e, mx, mz)].flatMap((v, i) => (i ? [y, v] : [v])), e.yaw + Math.atan2(dx, dz));
+      B.box(m.cap, 0.3, 0.16, l, 0, 0, 0, G);
+      B.box(m.pane, 0.05, 0.9, l, 0, 0.16, 0, G);
+      B.box(m.cap, 0.24, 0.1, l + 0.1, 0, 1.06, 0, G);
+      const n = Math.max(1, Math.round(l / 2.6));
+      for (let i = 0; i <= n; i++) B.box(m.body, 0.24, 1.06, 0.24, 0, 0, -l / 2 + 0.12 + ((l - 0.24) * i) / n, G);
+      const w = spotOn(e, mx, mz);
+      addWall(w[0], w[1], 0.26, l, e.yaw + Math.atan2(dx, dz), y - 0.4, y + 1.16);
+    }
+  }
+  // brackets under it, down to the wall
+  for (let k = 0; k < 4; k++) if (use[k]) {
+    const [nx, nz] = SIDES[k];
+    const long = nx ? e.hd : e.hw;
+    const n = Math.max(2, Math.round((long * 2) / 4.5));
+    for (let i = 0; i <= n; i++) {
+      const u = -long + 0.5 + ((long * 2 - 1) * i) / n;
+      const p = (o, h2) => (nx ? [nx * (e.hw + o), h2, u] : [u, h2, nz * (e.hd + o)]);
+      B.bar(m.brass, p(-0.3, -3.6), p(DECK - 0.9, -0.7), 0.1, F);
+    }
+  }
+}
+function airy({ from, y, L, ux, uz }, links = []) {
   // (nor through the way of anyone in the air between two roofs)
   for (const l of links) if (l.kind !== 'bridge' && l.kind !== 'jump') {
     const [ex, ez] = [l.q.x - l.p.x, l.q.z - l.p.z];
@@ -253,6 +440,10 @@ function clear({ from, y, L, ux, uz }, links = []) {
       if (h > y - 5 && h < y + 7) return false;
     }
   }
+  return true;
+}
+function clear({ from, y, L, ux, uz }, links = []) {
+  if (!airy({ from, y, L, ux, uz }, links)) return false;
   for (let t = 1.1; t <= L - 1.1; t += 0.8) {
     const [x, z] = [from[0] + ux * t, from[1] + uz * t];
     if (floorAt(x, z, y + 4.6, 0) > y - 2.4) return false;
@@ -328,26 +519,10 @@ function closedWalk(C, p, lifts, color, r) {
   }
   strip(neon(color), -0.06, 0.06, TOP + 0.3 + (w + 0.02) * 0.62, TOP + 0.4 + (w + 0.02) * 0.62, -h, h);
   addFloor(x, z, W, L + 0.4, yaw, y);
-  // a stone porch where it meets each building, with a lit door in it
+  // a stone arch where it opens onto the terrace
   for (const e of [-1, 1]) {
-    const by = e < 0 ? p.ya : p.yb;
-    const [px, pz] = e < 0 ? p.from : p.to;
-    // (square to the wall it's on)
-    let turn = by - yaw;
-    turn -= Math.round(turn / (Math.PI / 2)) * (Math.PI / 2);
-    const G = frameAt(px, y, pz, yaw + turn);
-    const O = e; // into the building
-    const T = 1.9;
-    for (const q of [-1, 1]) B.box(m.body, 0.62, 3.95, T, q * (w + 0.47), -0.7, O * (T / 2 - 0.42), G);
-    B.box(m.body, W + 1.56, 0.62, T, 0, 3.05 + 0.2, O * (T / 2 - 0.42), G);
-    B.box(m.cap, W + 1.86, 0.18, T + 0.2, 0, 3.87, O * (T / 2 - 0.42), G);
-    B.box(m.body, W + 0.32, 0.5, T, 0, -0.72, O * (T / 2 - 0.42), G);
-    B.box(m.cap, W + 1.86, 0.16, T + 0.2, 0, -0.86, O * (T / 2 - 0.42), G);
-    B.box(matt('#2b1838'), W + 0.4, 3.3, 0.12, 0, 0, O * -0.02, G);
-    for (const q of [-1, 1]) B.box(neon('#a8683a'), 0.92, 2.2, 0.05, q * 0.52, 0.04, O * -0.1, G), B.box(m.brass, 0.05, 1.1, 0.07, q * 0.12, 0.6, O * -0.15, G);
-    B.box(m.brass, 2.24, 0.1, 0.1, 0, 2.28, O * -0.1, G);
-    for (const q of [-1, 1]) B.box(m.brass, 0.1, 2.34, 0.1, q * 1.07, 0, O * -0.1, G);
-    B.box(neon(color), 2.0, 0.09, 0.05, 0, 2.62, O * -0.1, G);
+    for (const q of [-1, 1]) strip(m.body, q * (w + 0.05) - 0.24, q * (w + 0.05) + 0.24, -0.42, TOP + 0.3, e * h - 0.24, e * h + 0.24);
+    strip(m.cap, -w - 0.4, w + 0.4, TOP + 0.3, TOP + 0.62, e * h - 0.32, e * h + 0.32);
   }
   const ends = lifts.map((l, i) => l && lift(C, l, i ? 1 : -1));
   function lift(C, l, e) {
@@ -409,22 +584,6 @@ function closedWalk(C, p, lifts, color, r) {
     C.act({ kind: 'call', verb: 'Take the lift down', label: 'to the street', r: 1.6, x: l.x, y, z: l.z, fn: () => ride(false) });
     return l;
   }
-  // somewhere to sit, something green, and someone looking out
-  const free = (z1 - z0) / 2 - 1;
-  if (free > 1.6) {
-    const q = (z0 + z1) / 2;
-    s.box(m.foot, 0.42, 0.44, 1.7, -w + 0.42, 0, q + 1.2, { top: true });
-    B.box(m.cap, 0.5, 0.07, 1.8, -w + 0.42, 0.44, q + 1.2, F);
-    for (const t of [-0.3, 2.7]) {
-      s.box(m.foot, 0.46, 0.4, 0.46, -w + 0.42, 0, q + t);
-      for (let i = 0; i < 3; i++) {
-        const g = new THREE.IcosahedronGeometry(0.26, 0);
-        g.translate(-w + 0.42 + (i - 1) * 0.12, 0.6 + (i % 2) * 0.2, q + t + (i - 1) * 0.1);
-        B.put(matt(i % 2 ? '#e0357c' : '#4f9a3f'), g, F);
-      }
-    }
-    const [role, act, lines] = LINES[Math.floor(r() * LINES.length)];
-    s.npc(w - 0.62, 0, q - 1.4, Math.PI / 2, act, { role, lines, roof: true });
-  }
-  return { x, z, y, L, yaw, lifts: ends.filter(Boolean), color, h };
+  // (nothing stands in it: it's for walking and running)
+  return { x, z, y, L, yaw, from: p.from, to: p.to, lifts: ends.filter(Boolean), color, h };
 }

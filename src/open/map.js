@@ -5,7 +5,7 @@ import { FIELDS } from './land.js';
 const W = BOUNDS.x1 - BOUNDS.x0;
 const HH = BOUNDS.z1 - BOUNDS.z0;
 // the whole city drawn once, k pixels to the metre
-function draw(k) {
+function draw(k, sky = {}) {
   const cv = document.createElement('canvas');
   cv.width = W * k;
   cv.height = HH * k;
@@ -84,6 +84,12 @@ function draw(k) {
     r.s.forEach((p, i) => i % 2 || c.lineTo(p.x, p.z));
     c.stroke();
   }
+  // the ways up above: between the roofs, and between the towers
+  for (const [l, col, w] of [[sky.bridges || [], '#c98a4a', 3], [sky.walks || [], '#1f9f96', 6]]) {
+    c.lineWidth = w;
+    c.strokeStyle = col;
+    for (const [a, b, x, z] of l) c.beginPath(), c.moveTo(a, b), c.lineTo(x, z), c.stroke();
+  }
   for (const [k2, [x, z]] of Object.entries(NODES)) {
     c.fillStyle = '#fff6ea';
     c.beginPath();
@@ -112,8 +118,8 @@ function icon(c, x, y, color, kind, r) {
   c.fill();
 }
 
-export function createCityMap({ marks = () => [], places, stops, getState, onTravel, onOpen, onClose }) {
-  const small = draw(0.75);
+export function createCityMap({ sky = {}, marks = () => [], places, stops, getState, onTravel, onOpen, onClose }) {
+  const small = draw(0.75, sky);
   const el = document.createElement('div');
   el.id = 'mapview';
   el.className = 'modal';
@@ -122,7 +128,7 @@ export function createCityMap({ marks = () => [], places, stops, getState, onTra
   el.setAttribute('aria-label', 'Map');
   el.innerHTML = `<div class="mapview__card" style="width:min(1080px,96vw);max-width:none">
       <header class="mapview__head"><div><b>The open city</b><span>Pick a place to go there</span></div><button class="close" data-close aria-label="Close map">×</button></header>
-      <div class="mapview__body" style="grid-template-columns:minmax(0,1fr) 210px"><canvas id="mv-canvas" width="${Math.round(W * 0.8)}" height="${Math.round(HH * 0.8)}" style="width:100%;height:auto;border-radius:16px;cursor:pointer"></canvas><div style="overflow:auto"><ul id="mv-list" class="mapview__list" style="max-height:62vh;overflow:auto"></ul><ul class="mv-key"><li>Pink roads are flyovers</li><li>Flags are races</li><li>Diamonds are viewpoints: sync one and the work around it shows up</li><li>The gold dot is the night festival</li></ul></div></div>
+      <div class="mapview__body" style="grid-template-columns:minmax(0,1fr) 210px"><canvas id="mv-canvas" width="${Math.round(W * 0.8)}" height="${Math.round(HH * 0.8)}" style="width:100%;height:auto;border-radius:16px;cursor:pointer"></canvas><div style="overflow:auto"><ul id="mv-list" class="mapview__list" style="max-height:62vh;overflow:auto"></ul><ul class="mv-key"><li>Pink roads are flyovers</li><li>Green lines are skywalks, brown ones roof bridges</li><li>Flags are races</li><li>Diamonds are viewpoints: sync one and the work around it shows up</li><li>The gold dot is the night festival</li></ul></div></div>
       <p class="mapview__foot">Pink roads are flyovers. Flags are races, diamonds are viewpoints. Sync one and the work around it shows up. The gold dot on the beach is the night festival.</p></div>`;
   document.body.appendChild(el);
   const cv = el.querySelector('canvas');
@@ -133,7 +139,7 @@ export function createCityMap({ marks = () => [], places, stops, getState, onTra
   el.querySelector('#mv-list').innerHTML = all.map((p) => `<li><button data-go="${p.id}" style="--c:${p.color}"><i></i><span>${p.name}</span></button></li>`).join('');
   let big = null;
   function render() {
-    big ||= draw(K);
+    big ||= draw(K, sky);
     c.drawImage(big, 0, 0);
     const s = getState();
     c.textAlign = 'center';

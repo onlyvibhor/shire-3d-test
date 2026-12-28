@@ -267,7 +267,7 @@ const quest = createQuest({ scene: world, places: PLACES, ui, camera, groundAt: 
 ui.addOverlay({ isOpen: quest.isOpen, close: quest.closeChooser });
 ui.attachQuest(quest);
 ui.onCampaigns(quest.shipped(), quest.total);
-const map = createCityMap({ marks: () => game?.marks() || [], places: PLACES, stops: STOPS, getState: () => ({ x: state.pos.x, z: state.pos.z, heading: driver.S.on ? driver.S.heading : state.heading }), onTravel: (id) => {
+const map = createCityMap({ sky: { walks: C.skywalks.map((w) => [...w.from, ...w.to]), bridges: C.net.links.filter((l) => l.kind === 'bridge').map((l) => [l.p.x, l.p.z, l.q.x, l.q.z]) }, marks: () => game?.marks() || [], places: PLACES, stops: STOPS, getState: () => ({ x: state.pos.x, z: state.pos.z, heading: driver.S.on ? driver.S.heading : state.heading }), onTravel: (id) => {
   game.closeMenu();
   if (state.mode === 'intro') setMode('walk');
   travelTo(id);

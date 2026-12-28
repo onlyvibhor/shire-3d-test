@@ -420,6 +420,7 @@ export function spires(C) {
       if (C.zipline && offLine(x, z, ...C.zipline) < Math.hypot(w, d) / 2 + 6) continue;
       // (nor across a rope, a bridge or a slide between two roofs)
       if (C.net?.links.some((l) => offLine(x, z, l.p, l.q) < Math.hypot(w, d) / 2 + 1.5)) continue;
+      if (C.skywalks?.some((k) => offLine(x, z, { x: k.from[0], z: k.from[1] }, { x: k.to[0], z: k.to[1] }) < Math.hypot(w, d) / 2 + 9)) continue;
       const y = ground(x, z);
       let flat = true;
       for (let q = 0; q < 8; q++) if (Math.abs(ground(x + Math.cos(q * 0.785) * w * 0.6, z + Math.sin(q * 0.785) * w * 0.6) - y) > 1.6) flat = false;

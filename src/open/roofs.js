@@ -419,13 +419,13 @@ export function buildRoofs(C, nodes) {
   const next = (a, b) => a.links.some((l) => l.a === b || l.b === b);
   let extra = 0;
   for (const c of cand) {
-    if (extra >= 48) break;
-    if (next(c.a, c.b) || c.a.links.length > 5 || c.b.links.length > 5) continue;
-    let left = 30;
+    if (extra >= 90) break;
+    if (next(c.a, c.b) || c.a.links.length > 7 || c.b.links.length > 7) continue;
+    let left = 90;
     for (const s of c.list) {
       if (left-- < 0) break;
-      if (s.L < 3.5 || s.L > 26 || Math.min(s.e, s.f) < 0.74 || Math.abs(c.dh) > s.L * 0.5) continue;
-      if ([s.p, s.q].some((P) => taken(P, 3.6) || (P.n.run && offLane(P.n, P.ix, P.iz) < 1.6)) || tangled(s.p, s.q, 'bridge', s.L)) continue;
+      if (s.L < 3 || s.L > 40 || Math.min(s.e, s.f) < 0.74 || Math.abs(c.dh) > s.L * 0.5) continue;
+      if ([s.p, s.q].some((P) => taken(P, 3.6) || (P.n.run && offLane(P.n, P.ix, P.iz) < 1.3)) || tangled(s.p, s.q, 'bridge', s.L)) continue;
       if (!clear(s.p, s.q, c.a.y, c.b.y, 1.8, 0.9, 0.9, 3.7)) continue;
       join(c, s, 'bridge').extra = true;
       extra++;
@@ -1003,35 +1003,6 @@ export function buildRoofs(C, nodes) {
       if (nearPath(k, size + 0.75) || taken(x, z, size + 0.3) || collide(x, z, size, n.y, 2.4, 0.3).hit || Math.abs(floorAt(x, z, n.y + 0.6, 0) - n.y) > 0.4) continue;
       thing(kind, n, new Site(C, x, z, n.yaw + (Math.floor(r() * 4) * Math.PI) / 2, floorAt(x, z, n.y + 0.6, 0)));
       left--;
-    }
-    // a low wall right across the path, where there's room to go round it: straight over at a run
-    for (const pts of n.pave) for (let i = 1; i < pts.length; i++) {
-      const [ax, az] = pts[i - 1];
-      const [bx, bz] = pts[i];
-      const L = Math.hypot(bx - ax, bz - az);
-      if (L < 5.2 || r() < 0.35) continue;
-      const x = (ax + bx) / 2;
-      const z = (az + bz) / 2;
-      const ux = (bx - ax) / L;
-      const uz = (bz - az) / L;
-      const round = [-1, 1].some((e) => {
-        for (const o of [1.7, 2.2]) for (const f of [-1, 0, 1]) {
-          const px = x + uz * e * o + ux * f;
-          const pz = z - ux * e * o + uz * f;
-          const c = n.cell(...n.to(px, pz));
-          if (c < 0 || !n.main[c] || collide(px, pz, 0.45, n.y, 1.7, 0.5).hit) return false;
-        }
-        return true;
-      });
-      // (and clear to land on, both sides)
-      if ([-2.2, -1.6, -1, 1, 1.6, 2.2].some((d) => collide(x + ux * d, z + uz * d, 0.55, n.y, 1.7, 0.4).hit)) continue;
-      if (!round || Math.abs(floorAt(x, z, n.y + 0.7, 0) - n.y) > 0.1) continue;
-      const s = new Site(C, x, z, Math.atan2(ux, uz), n.y);
-      s.box(stone('#d9785f'), 2.1, 0.78, 0.34, 0, 0, 0);
-      B.box(pale, 2.3, 0.1, 0.5, 0, 0.78, 0, s.F);
-      B.box(neon(n.links[0].color), 1.9, 0.05, 0.04, 0, 0.62, 0.19, s.F);
-      B.box(neon(n.links[0].color), 1.9, 0.05, 0.04, 0, 0.62, -0.19, s.F);
-      break;
     }
   }
   function thing(kind, n, s) {
