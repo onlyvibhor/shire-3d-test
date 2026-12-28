@@ -72,12 +72,13 @@ export function floorAt(x, z, y, step = STEP) {
   const most = y + step;
   let best = -50;
   let kind = 'grass';
+  let ring = false;
   let pit = false;
   for (const p of pits) if (Math.abs(x - p.x) < p.hw && Math.abs(z - p.z) < p.hd) pit = true;
   if (!pit) best = ground(x, z);
   roadsAt(x, z, (r, ry, d) => {
     const y1 = ry + (d > r.half && !r.raised ? 0.2 : 0.06);
-    if (y1 <= most && y1 > best && (r.raised ? d <= r.half + 0.3 : true)) (best = y1), (kind = 'road');
+    if (y1 <= most && y1 > best && (r.raised ? d <= r.half + 0.3 : true)) (best = y1), (kind = 'road'), (ring = !!r.ring);
   });
   for (const f of at(floors, x, z) || []) {
     if (!f.on) continue;
@@ -87,9 +88,10 @@ export function floorAt(x, z, y, step = STEP) {
     const lz = dx * f.s + dz * f.c;
     if (Math.abs(lx) > f.hw || Math.abs(lz) > f.hd) continue;
     const fy = f.fn ? f.fn(lx, lz, most) : f.y;
-    if (fy !== null && fy <= most && fy > best) (best = fy), (kind = 'stone'), (floorAt.last = f);
+    if (fy !== null && fy <= most && fy > best) (best = fy), (kind = 'stone'), (ring = false), (floorAt.last = f);
   }
   floorAt.kind = kind;
+  floorAt.ring = ring; // (on the outer ring: fast enough to leave the ground over a crest)
   return best;
 }
 

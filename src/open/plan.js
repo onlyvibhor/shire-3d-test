@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 
 export const SEA = -1; // water level
-export const BOUNDS = { x0: -792, x1: 792, z0: -505, z1: 575 };
+export const BOUNDS = { x0: -900, x1: 900, z0: -622, z1: 632 };
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 export const smooth = (a, b, v) => ((v = clamp((v - a) / (b - a), 0, 1)), v * v * (3 - 2 * v));
 export function rng(seed) {
@@ -72,6 +72,9 @@ export function rawHeight(x, z) {
   }
   const l = Math.hypot((x - LAKE.x) / LAKE.rx, (z - LAKE.z) / LAKE.rz);
   if (l < 1.08) h = Math.min(h, -2.8 * smooth(1.08, 0.75, l));
+  // (the land ends in a ragged shore on every side)
+  const out = Math.max(Math.abs(x) - 888, -z - 612) + Math.sin(x * 0.05) * 4 + Math.sin(z * 0.043 + 1) * 4;
+  if (out > 0) h += (-5 - h) * smooth(0, 24, out);
   const i = Math.hypot(x - ISLE.x, z - ISLE.z);
   if (i < ISLE.r + 25) h = Math.max(h, -4 + 5.4 * smooth(ISLE.r + 22, ISLE.r - 16, i));
   return h;
@@ -196,6 +199,171 @@ export const ROADS = PLAN.map(([a, b, via, o = {}], id) => {
   return { id, a, b, half: o.half ?? AV, walk: raised ? 0 : o.half ? 0.8 : 2.3, len, s, raised, highway: !!o.highway, slip: !!o.slip, coast: !!o.coast };
 });
 
+// ---------- the outer ring, the speedway and the strip ----------
+// straights and true arcs through a list of corners [x, z, radius]; closed: { pts: evenly spaced, arcs }
+function rounded(V, step) {
+  const n = V.length;
+  const arcs = V.map(([x, z, r], i) => {
+    const [ax, az] = V[(i + n - 1) % n];
+    const [bx, bz] = V[(i + 1) % n];
+    const l1 = Math.hypot(x - ax, z - az);
+    const l2 = Math.hypot(bx - x, bz - z);
+    const [ux, uz, vx, vz] = [(x - ax) / l1, (z - az) / l1, (bx - x) / l2, (bz - z) / l2];
+    const turn = Math.atan2(ux * vz - uz * vx, ux * vx + uz * vz); // (positive: clockwise on the map)
+    const t = r * Math.tan(Math.abs(turn) / 2);
+    const e = Math.sign(turn);
+    const a = [x - ux * t, z - uz * t];
+    const c = [a[0] - uz * r * e, a[1] + ux * r * e];
+    return { a, b: [x + vx * t, z + vz * t], c, r, turn, a0: Math.atan2(a[1] - c[1], a[0] - c[0]) };
+  });
+  const fine = [];
+  for (const k of arcs) {
+    const m = Math.max(2, Math.ceil(Math.abs(k.turn) * k.r));
+    for (let i = 0; i <= m; i++) fine.push([k.c[0] + Math.cos(k.a0 + (k.turn * i) / m) * k.r, k.c[1] + Math.sin(k.a0 + (k.turn * i) / m) * k.r]);
+  }
+  fine.push(fine[0]);
+  return { pts: even(fine, step), arcs };
+}
+// a line cut into equal steps
+function even(fine, step) {
+  const at = [0];
+  for (let i = 1; i < fine.length; i++) at.push(at[i - 1] + Math.hypot(fine[i][0] - fine[i - 1][0], fine[i][1] - fine[i - 1][1]));
+  const n = Math.max(2, Math.round(at.at(-1) / step));
+  const out = [];
+  for (let i = 0, k = 0; i <= n; i++) {
+    const s = (at.at(-1) * i) / n;
+    while (k < at.length - 2 && at[k + 1] < s) k++;
+    const u = (s - at[k]) / (at[k + 1] - at[k] || 1);
+    out.push([fine[k][0] + (fine[k + 1][0] - fine[k][0]) * u, fine[k][1] + (fine[k + 1][1] - fine[k][1]) * u]);
+  }
+  return out;
+}
+// (clockwise on the map: up the west side, through the hills, down the east side and home over the sea)
+const LOOP = rounded([
+  [-858, 575, 90], [-868, 150, 500], [-846, -150, 500], [-858, -575, 230], [-380, -545, 500], [-80, -597, 500], [250, -545, 500], [560, -597, 400],
+  [855, -565, 85], [845, -250, 500], [868, -20, 500], [838, 250, 400], [855, 582, 90], [500, 560, 400], [250, 570, 400], [-45, 612, 400], [-300, 600, 400],
+], 4);
+// its height, at places on the way round
+const HIGH = [[-858, 485, 5], [-868, 150, 6], [-846, -150, 7], [-858, -345, 15], [-790, -505, 22], [-628, -572, 20], [-380, -550, 17], [-80, -592, 20], [130, -562, 14], [250, -548, 13], [430, -575, 14], [560, -592, 15], [690, -578, 10], [770, -565, 8], [855, -480, 8], [845, -250, 7], [868, -20, 5], [838, 250, 6], [855, 492, 5], [765, 582, 5], [500, 560, 6], [250, 570, 7], [-45, 612, 9], [-300, 600, 7], [-768, 575, 5]];
+// crests to fly off, whichever way you come at them
+export const CRESTS = [[853, 118], [385, 565], [-185, 606]].map(([x, z]) => ({ x, z, h: 3.6, L: 29 }));
+// the three great roundabouts: { x, z, y, r (their middle line), name }
+export const CIRCLES = [[0, 5, 'Sagar Circle'], [8, 8, 'Yantra Circle'], [12, 5, 'Lahar Circle']].map(([i, y, name]) => ({ x: LOOP.arcs[i].c[0], z: LOOP.arcs[i].c[1], r: LOOP.arcs[i].r, y, name, arc: LOOP.arcs[i] }));
+const RINGS = 14; // half its width: six lanes
+{
+  const add = (part, pts, half, y, o = {}) => {
+    const n = pts.length;
+    const loop = part === 'main' || part === 'oval';
+    let len = 0;
+    const s = pts.map(([x, z], i) => {
+      const [px, pz] = pts[loop && !i ? n - 2 : Math.max(0, i - 1)];
+      const [nx, nz] = pts[loop && i === n - 1 ? 1 : Math.min(n - 1, i + 1)];
+      const L = Math.hypot(nx - px, nz - pz) || 1;
+      if (i) len += Math.hypot(x - px, z - pz);
+      return { x, z, y, tx: (nx - px) / L, tz: (nz - pz) / L, s: len, bk: 0 };
+    });
+    const r = { id: ROADS.length, a: null, b: null, half, walk: 0, len, s, raised: true, highway: false, slip: false, coast: false, ring: true, part, loop, ...o };
+    ROADS.push(r);
+    return r;
+  };
+  const nearest = (s, x, z) => s.reduce((m, p, i) => (Math.hypot(p.x - x, p.z - z) < Math.hypot(s[m].x - x, s[m].z - z) ? i : m), 0);
+  const blur = (v, w) => v.map((_, i) => {
+    let t = 0;
+    for (let d = -w; d <= w; d++) t += v[(i + d + v.length) % v.length];
+    return t / (2 * w + 1);
+  });
+  // how much each bend leans in: the outside is the higher side
+  const lean = (r, k, most) => {
+    const s = r.s.slice(0, -1);
+    const n = s.length;
+    let v = s.map((p, i) => {
+      const a = s[(i + n - 1) % n];
+      const b = s[(i + 1) % n];
+      const h = Math.atan2(a.tx * b.tz - a.tz * b.tx, a.tx * b.tx + a.tz * b.tz) / 8; // (clockwise)
+      if (r.part === 'main' && CIRCLES.some((c) => Math.hypot(c.x - p.x, c.z - p.z) < c.r + 40)) return 0;
+      return Math.max(-most, Math.min(most, -h * k));
+    });
+    v = blur(blur(v, 5), 5);
+    r.s.forEach((p, i) => (p.bk = v[i % n]));
+  };
+  const main = add('main', LOOP.pts, RINGS, 0);
+  {
+    const n = main.s.length - 1;
+    const at = HIGH.map(([x, z, y]) => [nearest(main.s, x, z) % n, y]).sort((a, b) => a[0] - b[0]);
+    let ys = main.s.slice(0, -1).map((_, i) => {
+      let j = at.findIndex((q) => q[0] > i);
+      if (j < 0) j = 0;
+      const [b, a] = [at[j], at[(j + at.length - 1) % at.length]];
+      const L = (b[0] - a[0] + n) % n || n;
+      return a[1] + (b[1] - a[1]) * smooth(0, L, (i - a[0] + n) % n);
+    });
+    ys = blur(blur(ys, 6), 6);
+    for (const c of CRESTS) {
+      const k = nearest(main.s, c.x, c.z);
+      c.i = k;
+      for (let d = -10; d <= 10; d++) ys[(k + d + n) % n] += Math.max(0, c.h * (1 - Math.abs(d * 4) / c.L));
+    }
+    main.s.forEach((p, i) => (p.y = ys[i % n]));
+    lean(main, 36, 0.16);
+  }
+  // the rest of the way round each great roundabout
+  for (const c of CIRCLES) {
+    const { a0, turn } = c.arc;
+    const full = -Math.sign(turn) * (Math.PI * 2 - Math.abs(turn));
+    const pts = [];
+    for (let i = 0; i <= 400; i++) pts.push([c.x + Math.cos(a0 + (full * i) / 400) * c.r, c.z + Math.sin(a0 + (full * i) / 400) * c.r]);
+    // (round it the same way as everybody else: clockwise)
+    add('arc', even(turn > 0 ? pts.reverse() : pts, 4), RINGS, c.y);
+  }
+  const oval = add('oval', rounded([[-670, 502, 61.9], [-670, 378, 61.9], [-290, 378, 61.9], [-290, 502, 61.9]], 4).pts, 11, 5);
+  lean(oval, 24, 0.3);
+  add('strip', even([[-686, 540], [-128, 540]], 4), 10, 5);
+  // ways on to it: [from a roundabout or null, points]
+  for (const [a, pts, half] of [
+    ['cw', [[-756, 300], [-762, 392]]], ['ce', [[754, 360], [758, 398]]], ['he', [[800, -84], [840, -20], [864, 40]]], ['hw', [[-800, -132], [-838, -84], [-853, -20]]],
+    ['hn', [[300, -497], [372, -532], [446, -574]]], ['cb', [[-466, 300], [-466, 372]]],
+    [null, [[62, 306], [86, 400], [160, 510], [262, 566]]], [null, [[-420, 506], [-450, 524], [-500, 537]], 5], [null, [[-140, 540], [-112, 570], [-64, 608]]],
+  ]) add('link', curve(a ? [NODES[a], ...pts] : pts, 3), half || 6, 5, { a });
+  // each comes in at the height of what it meets
+  for (const r of ROADS) {
+    if (r.part !== 'link' && r.part !== 'arc') continue;
+    const on = r.s.map((p) => {
+      let y = null;
+      let bd = 1e9;
+      for (const h of ROADS) if (h !== r && (h.highway || (h.ring && h.part !== 'link'))) for (const q of h.s) {
+        const d = Math.hypot(q.x - p.x, q.z - p.z);
+        if (d < bd && d < h.half + r.half + 1.5) (bd = d), (y = q.y + ((q.x - p.x) * q.tz - (q.z - p.z) * q.tx) * (q.bk || 0));
+      }
+      return y;
+    });
+    if (r.part === 'arc') continue;
+    const n = on.length;
+    let i = 0;
+    let y0 = on[0];
+    if (r.a) {
+      y0 = Math.max(0, rawHeight(...NODES[r.a]));
+      while (r.s[i].s < NODE_R + 6) i++;
+    } else while (on[i + 1] !== null) y0 = on[++i];
+    let j = n - 1;
+    while (on[j - 1] !== null && j > i + 2) j--;
+    r.s.forEach((p, k) => {
+      if (k <= i) return void (p.y = r.a ? y0 : on[k]);
+      if (k >= j) return void (p.y = on[k]);
+      const t = (p.s - r.s[i].s) / (r.s[j].s - r.s[i].s);
+      p.y = y0 + (on[j] - y0) * (0.5 * t + 0.5 * t * t * (3 - 2 * t));
+    });
+  }
+}
+// where the races on them run: which road, from where, which way (1: as it's drawn), and whether it's a loop
+export const TRACKS = {
+  ring: { part: 'main', from: [-862, 60], dir: 1, loop: true },
+  canyon: { part: 'main', from: [-850, -60], to: [853, -330], dir: 1 },
+  sea: { part: 'main', from: [846, 330], to: [-640, 582], dir: 1 },
+  oval: { part: 'oval', from: [-400, 502], dir: 1, loop: true },
+  strip: { part: 'strip', from: [-672, 540], to: [-128, 540], dir: 1 },
+  mile: { part: 'main', from: [-858, 440], to: [-660, -560], dir: 1 },
+};
+
 // a slip road meets its highway level: from where their edges touch it has the highway's own height, and
 // climbs to that evenly from its roundabout
 for (const r of ROADS) {
@@ -253,7 +421,10 @@ export function roadsAt(x, z, fn) {
     if (t < -0.25 || t > 1.25) continue;
     const u = clamp(t, 0, 1);
     const d = Math.hypot(x - a.x - dx * u, z - a.z - dz * u);
-    if (d <= r.half + r.walk + 0.4) fn(r, a.y + (b.y - a.y) * u, d, i);
+    if (d > r.half + r.walk + 0.4) continue;
+    let y = a.y + (b.y - a.y) * u;
+    if (r.ring) y += ((a.x - x) * a.tz - (a.z - z) * a.tx) * (a.bk + (b.bk - a.bk) * u); // (a bend that leans)
+    fn(r, y, d, i);
   }
 }
 // how far (roughly) a spot is from the edge of any road or roundabout; negative on it
@@ -311,6 +482,7 @@ export const G = { x0: -920, z0: -640, step: 5, nx: 369, nz: 257 };
 export const NODE_Y = Object.fromEntries(Object.entries(NODES).map(([k, [x, z]]) => [k, k === 'hs' ? 1.4 : Math.max(0, rawHeight(x, z))]));
 // every road is graded: level at its roundabouts, and never steeper than a car can enjoy
 for (const r of ROADS) {
+  if (r.ring) continue;
   const n = r.s.length;
   const most = r.raised ? 0.12 : 0.085;
   const fix = r.s.map((p) => {
@@ -351,7 +523,26 @@ for (let j = 0; j < G.nz; j++) for (let i = 0; i < G.nx; i++) H[j * G.nx + i] = 
         if (d < best[k] || (d === best[k] && c < near[k])) (best[k] = d), (near[k] = c), (level[k] = y);
       }
   };
+  // the ring first: a cutting through the hills, with long slopes to it
+  {
+    const FADE = 46;
+    for (const r of ROADS) if (r.ring) for (const p of r.s) {
+      const raw = rawHeight(p.x, p.z);
+      p.up = p.y > raw + 0.25;
+      if (!p.up) lay(p.x, p.z, p.y - r.half * Math.abs(p.bk) - 0.12, r.half + 5, FADE);
+      else if (p.y < raw + 14) lay(p.x, p.z, Math.min(raw, p.y - r.half * Math.abs(p.bk) - 2.4), r.half + 3, FADE); // (nothing beside it stands over it)
+    }
+    for (const c of CIRCLES) if (rawHeight(c.x, c.z) > SEA + 1) lay(c.x, c.z, c.y - 0.3, c.r + 18, FADE);
+    for (let k = 0; k < H.length; k++) {
+      if (best[k] < FADE && H[k] > -0.4) {
+        const w = 1 - smooth(0, FADE, best[k]);
+        H[k] += (level[k] - H[k]) * w;
+      }
+      best[k] = near[k] = 1e9;
+    }
+  }
   for (const r of ROADS) for (const p of r.s) {
+    if (r.ring) continue;
     const raw = rawHeight(p.x, p.z);
     p.up = r.raised ? p.y > raw + 0.25 : raw < -0.5; // carried on a bridge or flyover
     if (!p.up) lay(p.x, p.z, p.y, r.half + r.walk + 5, 16);
@@ -369,8 +560,9 @@ for (let j = 0; j < G.nz; j++) for (let i = 0; i < G.nx; i++) H[j * G.nx + i] = 
     const i = Math.floor((x - G.x0) / G.step);
     const j = Math.floor((z - G.z0) / G.step);
     if (i < 0 || j < 0 || i >= G.nx - 1 || j >= G.nz - 1) continue;
-    const over = ground(x, z) - (p.y - 0.05);
-    if (over > 0 && over < 4) for (const k of [0, 1, G.nx, G.nx + 1]) H[j * G.nx + i + k] = Math.min(H[j * G.nx + i + k], p.y - 0.1);
+    const y = p.y - o * (p.bk || 0);
+    const over = ground(x, z) - (y - 0.05);
+    if (over > 0 && over < 4) for (const k of [0, 1, G.nx, G.nx + 1]) H[j * G.nx + i + k] = Math.min(H[j * G.nx + i + k], y - 0.1);
   }
 }
 export function ground(x, z) {

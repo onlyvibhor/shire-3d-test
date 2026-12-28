@@ -14,7 +14,7 @@ export const GAP = 4; // metres between the track's points
 // with a direction, and `w`: how far off the middle a car's own middle may go.
 // Sideways is counted the way the heading grows: positive to the driver's left.
 export function makeTrack(path, loop) {
-  const src = path.map((p) => [p.x, p.y, p.z, p.node ? 3.9 : p.half - (p.half > 8 ? 2.5 : 1.6)]);
+  const src = path.map((p) => [p.x, p.y, p.z, p.node ? 3.9 : p.half - (p.half > 8 ? 2.5 : 1.6), p.bk || 0]);
   if (loop) src.push(src[0]);
   const at = [0];
   for (let i = 1; i < src.length; i++) at.push(at[i - 1] + Math.hypot(src[i][0] - src[i - 1][0], src[i][2] - src[i - 1][2]));
@@ -27,7 +27,7 @@ export function makeTrack(path, loop) {
     while (k < at.length - 2 && at[k + 1] < s) k++;
     const u = clamp((s - at[k]) / (at[k + 1] - at[k] || 1), 0, 1);
     const [a, b] = [src[k], src[k + 1]];
-    P.push({ x: a[0] + (b[0] - a[0]) * u, y: a[1] + (b[1] - a[1]) * u, z: a[2] + (b[2] - a[2]) * u, w: Math.min(a[3], b[3]) });
+    P.push({ x: a[0] + (b[0] - a[0]) * u, y: a[1] + (b[1] - a[1]) * u, z: a[2] + (b[2] - a[2]) * u, w: Math.min(a[3], b[3]), bk: a[4] + (b[4] - a[4]) * u });
   }
   const I = loop ? (i) => ((i % n) + n) % n : (i) => clamp(i, 0, n - 1);
   const soften = (key, times) => {
@@ -159,7 +159,9 @@ export function speedPlan(T, L, D, { use = 0.93, from = 0 } = {}) {
   const top = D.spec.top * 1.02;
   for (let i = 0; i < n; i++) {
     let q = top;
-    for (let t = 0; t < 3; t++) q = Math.min(top, Math.sqrt((D.can(q).hold * use) / Math.max(1e-4, Math.abs(L.k[i]))));
+    // (a bend that leans the right way holds you in)
+    const lean = G * P[i].bk * Math.sign(L.k[i]);
+    for (let t = 0; t < 3; t++) q = Math.min(top, Math.sqrt(((D.can(q).hold + lean) * use) / Math.max(1e-4, Math.abs(L.k[i]))));
     v[i] = q;
   }
   const side = (i, q, hold) => Math.sqrt(Math.max(0.06, 1 - ((q * q * Math.abs(L.k[i])) / (hold * Math.max(use, 0.9))) ** 2));
@@ -208,6 +210,7 @@ export function createRacer({ T, line, spec, size, skill = 0.95, nerve = 0.5, ca
 
   // what the others make you do: where to be, and how fast at the most
   function traffic(dt, others, want, v) {
+    if (R.keep !== undefined) return (R.shift = R.keep - lerpAt(T, line.e, R.s + 4 + v * 0.36)), Infinity; // (each in a lane of their own)
     let cap = Infinity;
     let goal = 0; // the shift to make for
     let near = null;

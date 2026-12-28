@@ -329,7 +329,7 @@ function sweep(B, mat, s, i0, i1, prof, up = 0, small) {
     for (let k = 0; k < prof.length - 1; k++) {
       const [p, py] = prof[k];
       const [q, qy] = prof[k + 1];
-      const v = (o, y, r) => [r.x - r.tz * o, r.y + up + y, r.z + r.tx * o];
+      const v = (o, y, r) => [r.x - r.tz * o, r.y + up + y + o * (r.bk || 0), r.z + r.tx * o];
       pos.push(...v(p, py, a), ...v(q, qy, a), ...v(p, py, b), ...v(q, qy, a), ...v(q, qy, b), ...v(p, py, b));
     }
   }
@@ -339,7 +339,7 @@ function sweep(B, mat, s, i0, i1, prof, up = 0, small) {
   B.put(mat, g, null, small);
 }
 // is a spot on some other road (or a roundabout) at about this height?
-function shared(r, x, z, y) {
+export function shared(r, x, z, y) {
   let on = false;
   roadsAt(x, z, (q, qy, d) => {
     if (q !== r && Math.abs(qy - y) < 1.7 && d < q.half - 0.2) on = true;
@@ -366,6 +366,7 @@ export function buildRoads(Ctx) {
   const steel = metal('#6d5a66');
   const lamps = [];
   for (const r of ROADS) {
+    if (r.ring) continue; // (ring.js)
     const s = r.s;
     const n = s.length;
     const h = r.half;

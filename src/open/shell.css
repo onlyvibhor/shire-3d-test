@@ -163,7 +163,7 @@ body::before, body::after { content: none; }
 @media (hover: none) { .gm > footer { display: none; } }
 
 .gm-map, .gm-map .mapview__body { height: 100%; }
-.gm-map .mapview__body { display: grid; gap: 22px; grid-template-columns: minmax(0, 1fr) 220px !important; }
+.gm-map .mapview__body { display: grid; grid-template-rows: minmax(0, 1fr); gap: 22px; grid-template-columns: minmax(0, 1fr) 220px !important; }
 .gm-map #mv-canvas { width: 100% !important; height: 100% !important; object-fit: contain; object-position: 0 50%; border-radius: 0 !important; }
 .gm-map #mv-list { overflow: auto; margin: 0; padding: 0; list-style: none; display: grid; align-content: start; gap: 2px; }
 .gm-map #mv-list button { width: 100%; display: flex; align-items: center; gap: 11px; padding: 9px 12px; border: 0; border-radius: 0; background: none; color: #fff; font: 600 15px var(--hd); text-align: left; cursor: pointer; }

@@ -42,6 +42,7 @@ import { createVoices, createPartyMusic } from './voices.js';
 import { buildLand, buildSky, buildRoads, buildSigns, registerNature, plantLand } from './land.js';
 import { fillStreets } from './houses.js';
 import { dressCity, buildGates } from './dress.js';
+import { buildRing } from './ring.js';
 import { buildPlaces } from './places.js';
 import { buildSets, createShoots } from './shoots/index.js';
 import { createBoards, SLOTS } from './boards.js';
@@ -136,6 +137,7 @@ placePictures();
 const dressed = { ...dressCity(C), gates };
 buildSpinners(C);
 buildRoads(C);
+buildRing(C);
 buildSigns(C);
 plantLand(C);
 await step('Pouring the sea', 0.5);
@@ -143,6 +145,7 @@ const land = buildLand(world);
 const sky = buildSky(scene);
 C.B.build(world);
 C.garage = createGarage(C);
+C.ringCars();
 C.traffic = createTraffic(C, LOW || isTouch ? 14 : 32);
 C.people = createPeople(C, LOW || isTouch ? 14 : 30);
 C.voices = createVoices(C);
@@ -236,6 +239,8 @@ const STOPS = [
   { id: 's-dunes', name: 'Stunt park', color: '#ff9f3c', x: NODES.dunes[0], z: NODES.dunes[1] },
   { id: 's-isle', name: 'Night Island', color: '#a56bff', x: NODES.hs[0], z: NODES.hs[1] },
   { id: 's-pier', name: 'Pier', color: '#4fc4c0', x: 205, z: coastZ(205) - 8, to: [205, coastZ(205) - 12, 0] },
+  { id: 's-ring', name: 'Outer Ring', color: '#ffb02e', x: -861, z: 60, to: [-855, 48, 9] },
+  { id: 's-speedway', name: 'Sagar Speedway', color: '#ff5f8a', x: -480, z: 440, to: [-676, 536, 5.4] },
   { id: 's-forest', name: 'Forest', color: '#4f8b4a', x: NODES.forest[0], z: NODES.forest[1] },
 ];
 
@@ -308,6 +313,7 @@ const tmpAt = new THREE.Vector3();
 const rolls = {};
 const driver = createDriver(C, fx, say);
 C.driver = driver;
+C.driving = () => (driver.S.on ? driver.S : null);
 C.fx = fx;
 C.smash = createSmash(C, world, fx, (n, k, o) => say(n, { k, pos: tmpAt.set(o.x, o.y, o.z), range: 60, gap: 0.02 }));
 // anything else on wheels that runs into what can be broken: `w` the wall it met, D its speed

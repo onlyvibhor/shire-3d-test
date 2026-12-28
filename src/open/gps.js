@@ -1,10 +1,10 @@
 // The way there by road: every road is cut where a slip road joins it, and the shortest way through the
 // pieces is found from wherever you are. Also the driving line round a roundabout, for the races.
-import { ROADS, NODES, NODE_R } from './plan.js';
+import { ROADS, NODES, NODE_R, TRACKS } from './plan.js';
 
 const LANE = NODE_R - 7; // the ring you drive on a roundabout
 // each road's stops: [node, index]
-const stops = new Map(ROADS.map((r) => [r, [[r.a, 0], ...(r.b ? [[r.b, r.s.length - 1]] : [])]]));
+const stops = new Map(ROADS.map((r) => [r, [...(r.a ? [[r.a, 0]] : []), ...(r.b ? [[r.b, r.s.length - 1]] : [])]]));
 for (const r of ROADS) {
   if (!r.slip) continue;
   const e = r.s.at(-1);
@@ -18,6 +18,26 @@ for (const r of ROADS) {
   const id = `join${r.id}`;
   stops.get(r).push([id, r.s.length - 1]);
   stops.get(best[0]).push([id, best[1]]);
+}
+for (const r of ROADS) {
+  if (!r.ring) continue;
+  if (r.loop) {
+    stops.get(r).push([`round${r.id}`, 0], [`round${r.id}`, r.s.length - 1]);
+    continue;
+  }
+  // (every loose end is on something else)
+  for (const k of r.a ? [r.s.length - 1] : [0, r.s.length - 1]) {
+    const e = r.s[k];
+    let best = null;
+    let bd = 30;
+    for (const h of ROADS) if (h !== r && (h.highway || (h.ring && h.part !== 'link'))) h.s.forEach((p, i) => {
+      const d = Math.hypot(p.x - e.x, p.z - e.z);
+      if (d < bd) (bd = d), (best = [h, i]);
+    });
+    if (!best) continue;
+    stops.get(r).push([`end${r.id}-${k}`, k]);
+    stops.get(best[0]).push([`end${r.id}-${k}`, best[1]]);
+  }
 }
 const links = new Map();
 const link = (a, b, r, i, j) => (links.get(a) || links.set(a, []).get(a)).push({ to: b, r, i, j, len: Math.abs(r.s[j].s - r.s[i].s) });
@@ -139,5 +159,23 @@ export function line(nodes, close = false, lane = 0.45) {
     p.s = len;
     p.h = Math.atan2(n.x - q.x, n.z - q.z);
   });
+  return out;
+}
+
+// a race's line along the ring, the speedway or the strip (TRACKS in plan.js), down the middle of it
+export function track(name) {
+  const t = TRACKS[name];
+  const r = ROADS.find((q) => q.part === t.part);
+  const s = r.loop ? r.s.slice(0, -1) : r.s;
+  const n = s.length;
+  const near = ([x, z]) => s.reduce((m, p, i) => (Math.hypot(p.x - x, p.z - z) < Math.hypot(s[m].x - x, s[m].z - z) ? i : m), 0);
+  const a = near(t.from);
+  const m = t.loop ? n : (((near(t.to) - a) * t.dir + n) % n) + 1;
+  const out = [];
+  for (let i = 0; i < m; i++) {
+    const p = s[(a + i * t.dir + n * 2) % n];
+    out.push({ x: p.x, z: p.z, y: p.y, half: r.half, bk: p.bk * t.dir, h: Math.atan2(p.tx * t.dir, p.tz * t.dir), s: 0 });
+  }
+  for (let i = 1; i < m; i++) out[i].s = out[i - 1].s + Math.hypot(out[i].x - out[i - 1].x, out[i].z - out[i - 1].z);
   return out;
 }

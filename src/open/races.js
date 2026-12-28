@@ -8,6 +8,7 @@ import { floorAt, collide } from './phys.js';
 import { CARS, MOTO } from '../carspecs.js';
 import { rideModel } from '../ridemodels.js';
 import { createField, LEVELS } from './field.js';
+import { track as ringLine } from './gps.js';
 import { createRunners, footLine, along } from './runners.js';
 import { ROUTES } from './circuits.js';
 export { LEVELS };
@@ -25,6 +26,13 @@ export const RACES = [
   { id: 'tops', name: 'Rooftop run', sub: 'Two laps over the old town. Pick your own way', kind: 'foot', node: 'awards', color: '#ff7eb0' },
   { id: 'tops-grofers', name: 'Bazaar rooftops', sub: 'Two laps of the roofs of the Grofers years', kind: 'foot', node: 'grofers', color: '#ff9f3c' },
   { id: 'tops-art', name: 'Art quarter rooftops', sub: 'Two laps, right round the art quarter', kind: 'foot', node: 'art', color: '#ff6f61' },
+  // out on the ring, the speedway and the strip
+  { id: 'maharaja', name: 'The Maharaja', sub: 'One lap of the whole outer ring, flat out', kind: 'drive', track: 'ring', laps: 1, color: '#ffb02e', cars: ['hyper', 'roadster', 'volt', 'drift', 'moto'] },
+  { id: 'canyon', name: 'Canyon run', sub: 'Up through the hills and out to the dunes', kind: 'drive', track: 'canyon', color: '#d9622b', cars: ['hyper', 'roadster', 'volt', 'drift', 'moto'] },
+  { id: 'sea', name: 'Sea viaduct', sub: 'Two crests, two great roundabouts and a lot of water', kind: 'drive', track: 'sea', color: '#22b8d0', cars: ['hyper', 'roadster', 'volt', 'drift', 'moto'] },
+  { id: 'oval', name: 'Sagar Speedway', sub: 'Five laps of the banked oval', kind: 'drive', track: 'oval', laps: 5, color: '#ff5f8a', cars: ['roadster', 'hyper', 'volt', 'drift', 'moto'] },
+  { id: 'drag', name: 'Quarter mile', sub: 'Four lanes, no bends. It is all in the launch', kind: 'drive', track: 'strip', run: 402, lanes: true, rivals: 3, color: '#4fd1a5', cars: ['volt', 'hyper', 'roadster', 'drift', 'moto'] },
+  { id: 'halfmile', name: 'Half mile', sub: 'Up the west side from a standstill, to find out how fast it goes', kind: 'drive', track: 'mile', run: 805, lanes: true, rivals: 3, color: '#a56bff', cars: ['hyper', 'volt', 'roadster', 'drift', 'moto'] },
 ];
 // a rival for every part of town, once you've played its chapter: `pace` is how close to a clean run they get
 const ALL_CARS = ['roadster', 'volt', 'drift', 'dune', 'hyper', 'moto'];
@@ -44,7 +52,7 @@ const FIELD = 5;
 const lineup = (r) => {
   const n = RACES.filter((q) => q.id !== 'smash').indexOf(r) * 2;
   const all = [...DUELS].reverse();
-  return all.filter((_, k) => (k * 4 + n) % 9 < FIELD).slice(0, FIELD);
+  return all.filter((_, k) => (k * 4 + n) % 9 < FIELD).slice(0, r.rivals || FIELD);
 };
 export const MEDALS = ['bronze', 'silver', 'gold'];
 export const clockTime = (t) => (!Number.isFinite(t) ? '–' : `${Math.floor(t / 60)}:${(t % 60).toFixed(2).padStart(5, '0')}`);
@@ -53,16 +61,16 @@ export const carName = (id) => spec(id).name.replace(/^(The|A borrowed) (.)/, (m
 
 // how fast a good driver could take the line: slow enough for each bend, and no quicker than the car
 // can speed up or brake between them
-function pace(path) {
+function pace(path, fast = false) {
   const n = path.length;
   const v = path.map((p, i) => {
     const a = path[Math.max(0, i - 2)];
     const b = path[Math.min(n - 1, i + 2)];
     const turn = Math.abs(Math.atan2(Math.sin(b.h - a.h), Math.cos(b.h - a.h))) / Math.max(1, b.s - a.s);
-    return Math.min(41, Math.sqrt(11 / Math.max(turn, 1e-4)));
+    return Math.min(fast ? 56 : 41, Math.sqrt((fast ? 15 + 9.8 * Math.abs(p.bk) : 11) / Math.max(turn, 1e-4)));
   });
   v[0] = 2;
-  for (let i = 1; i < n; i++) v[i] = Math.min(v[i], Math.sqrt(v[i - 1] ** 2 + 2 * Math.max(1.2, 8 * (1 - v[i - 1] / 46)) * (path[i].s - path[i - 1].s)));
+  for (let i = 1; i < n; i++) v[i] = Math.min(v[i], Math.sqrt(v[i - 1] ** 2 + 2 * Math.max(1.2, fast ? 11 * (1 - v[i - 1] / 64) : 8 * (1 - v[i - 1] / 46)) * (path[i].s - path[i - 1].s)));
   for (let i = n - 2; i >= 0; i--) v[i] = Math.min(v[i], Math.sqrt(v[i + 1] ** 2 + 2 * 11 * (path[i + 1].s - path[i].s)));
   let t = 0;
   return path.map((p, i) => (t += i ? (2 * (p.s - path[i - 1].s)) / (v[i] + v[i - 1]) : 0));
@@ -129,17 +137,24 @@ export function createRaces(C, { world, state, driver, getIn, getOut, putAt, fad
   const open = (r) => !r.duel || G.save.chapters.includes(r.chapter);
   for (const r of ALL) {
     if (r.kind === 'drive') {
-      r.path = line(r.nodes, !!r.laps);
+      r.path = r.track ? ringLine(r.track) : line(r.nodes, !!r.laps);
+      if (r.laps && r.track) r.path.push({ ...r.path[0], s: r.path.at(-1).s + 4 });
       r.len = r.path.at(-1).s;
-      const T = pace(r.path);
+      const T = pace(r.path, !!r.track);
       r.T = T;
-      const par = T.at(-1) * (r.laps || 1);
+      const par = r.run ? T[r.path.findIndex((q) => q.s >= r.run)] : T.at(-1) * (r.laps || 1);
       r.par = par;
       // (every roundabout costs you a little more than the sums say)
-      const extra = 1.6 * (r.laps ? r.nodes.length * r.laps : r.nodes.length - 2);
+      const extra = r.track ? 0 : 1.6 * (r.laps ? r.nodes.length * r.laps : r.nodes.length - 2);
       r.goals = [1.42, 1.18, 1.03].map((k) => Math.round((par + extra) * k));
       r.start = r.path[r.laps ? 6 : 2];
-      r.dist = r.len * (r.laps || 1);
+      if (r.track) {
+        // (in a lane, not on the line down the middle)
+        const p = r.start;
+        const o = r.lanes ? (p.half - 2.5) * 0.33 : 3.4;
+        r.start = { ...p, x: p.x + Math.cos(p.h) * o, z: p.z - Math.sin(p.h) * o };
+      }
+      r.dist = r.run || r.len * (r.laps || 1);
       const N = Math.max(3, Math.round(r.len / (r.kind === 'drive' && r.len > 900 ? 190 : 110)));
       r.gates = [];
       for (let i = 1; i <= N; i++) {
@@ -150,6 +165,7 @@ export function createRaces(C, { world, state, driver, getIn, getOut, putAt, fad
         r.gates.push(p);
       }
       if (r.laps) r.gates[r.gates.length - 1] = r.path[6];
+      if (r.run) r.gates = [r.run / 2, r.run].map((s) => r.path.find((q) => q.s >= s + r.start.s));
     } else if (r.kind === 'score') {
       if (r.at) {
         const L = line(r.at);
@@ -420,6 +436,7 @@ export function createRaces(C, { world, state, driver, getIn, getOut, putAt, fad
     if (ghost) ghost.obj.visible = false;
     ghost = null;
     C.raceT = 0;
+    C.lights = null;
     state.safe = false;
     state.guide = null;
     state.pull = false;
@@ -697,6 +714,7 @@ export function createRaces(C, { world, state, driver, getIn, getOut, putAt, fad
     // winding time back winds everybody's back
     if (field && driver.S.back > 0 && !(run.count > 0)) return wind(driver.S.undo);
     const r = run.r;
+    C.lights = run.count > 0 ? run.count : -1;
     if (run.count > 0) {
       run.count -= dt;
       const n = Math.ceil(run.count);

@@ -112,6 +112,21 @@ export function createGame({ C, ui, map, world, camera, renderer, scene, fx, own
     pill.querySelector('u').style.transform = `scaleX(${max ? 1 : (save.xp - a) / (b - a)})`;
     pill.querySelector('span').textContent = save.name ? LEVELS[n - 1] : max ? `${num(save.xp)} points` : `${num(save.xp)} of ${num(b)}`;
   }
+  // a speed trap or a jump: your best at each, and stars for how good it was
+  C.records = (q, v) => {
+    const best = (save.traps ||= {});
+    const old = best[q.id] || 0;
+    const stars = (n) => q.goals.filter((g) => n >= g).length;
+    const say = q.kind === 'speed' ? `${Math.round(v * 3.6)} km/h` : `${Math.round(v)} m jump`;
+    const n = stars(v);
+    C.toast(`<b>${q.kind === 'speed' ? '📸' : '🛞'} ${say}</b> ${'★'.repeat(n)}${'☆'.repeat(3 - n)} ${esc(q.name)}${v > old && old ? '. New best' : ''}`, 2600);
+    C.sfx(n ? 'collect' : 'shutter', { n });
+    if (v <= old) return;
+    best[q.id] = +v.toFixed(1);
+    const more = n - stars(old);
+    if (more > 0) xp(40 * more, q.name);
+    else keep();
+  };
   function xp(n, why) {
     if (!n) return;
     const was = levelOf(save.xp);

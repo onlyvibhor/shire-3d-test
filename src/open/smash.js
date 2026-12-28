@@ -399,7 +399,7 @@ export function createSmash(C, scene, fx, say) {
   }
   const quiet = (x, z) => Object.values(NODES).every(([a, b]) => Math.hypot(a - x, b - z) > NODE_R + 9);
   for (const rd of ROADS) {
-    if (rd.slip) continue;
+    if (rd.slip || rd.ring) continue;
     const big = rd.half > 9;
     const mid = rd.half > 6;
     // clear of the lanes: the line down the middle, and hard by the edge

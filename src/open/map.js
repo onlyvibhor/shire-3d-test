@@ -77,11 +77,19 @@ function draw(k, sky = {}) {
   // roads, the highways over them
   c.lineJoin = c.lineCap = 'round';
   for (const pass of [0, 1]) for (const top of [0, 1]) for (const r of ROADS) {
-    if (!!r.raised !== !!pass) continue;
+    if (!!r.raised !== !!pass || r.ring) continue;
     c.strokeStyle = top ? (r.highway ? '#ff7eb0' : r.slip ? '#ffa9c8' : '#fff6ea') : 'rgba(80,40,60,.55)';
     c.lineWidth = r.half * 2 + (top ? 0 : 5);
     c.beginPath();
     r.s.forEach((p, i) => i % 2 || c.lineTo(p.x, p.z));
+    c.stroke();
+  }
+  // the outer ring, round everything
+  for (const top of [0, 1]) for (const r of ROADS) if (r.ring) {
+    c.strokeStyle = top ? (r.part === 'link' ? '#ffd79a' : '#ffb02e') : 'rgba(80,40,60,.6)';
+    c.lineWidth = r.half * 1.7 + (top ? 0 : 6);
+    c.beginPath();
+    r.s.forEach((p, i) => (i % 2 && i < r.s.length - 1) || c.lineTo(p.x, p.z));
     c.stroke();
   }
   // the ways up above: between the roofs, and between the towers
@@ -128,7 +136,7 @@ export function createCityMap({ sky = {}, marks = () => [], places, stops, getSt
   el.setAttribute('aria-label', 'Map');
   el.innerHTML = `<div class="mapview__card" style="width:min(1080px,96vw);max-width:none">
       <header class="mapview__head"><div><b>The open city</b><span>Pick a place to go there</span></div><button class="close" data-close aria-label="Close map">×</button></header>
-      <div class="mapview__body" style="grid-template-columns:minmax(0,1fr) 210px"><canvas id="mv-canvas" width="${Math.round(W * 0.8)}" height="${Math.round(HH * 0.8)}" style="width:100%;height:auto;border-radius:16px;cursor:pointer"></canvas><div style="overflow:auto"><ul id="mv-list" class="mapview__list" style="max-height:62vh;overflow:auto"></ul><ul class="mv-key"><li>Pink roads are flyovers</li><li>Green lines are skywalks, brown ones roof bridges</li><li>Flags are races</li><li>Diamonds are viewpoints: sync one and the work around it shows up</li><li>The gold dot is the night festival</li></ul></div></div>
+      <div class="mapview__body" style="grid-template-columns:minmax(0,1fr) 210px"><canvas id="mv-canvas" width="${Math.round(W * 0.8)}" height="${Math.round(HH * 0.8)}" style="width:100%;height:auto;border-radius:16px;cursor:pointer"></canvas><div style="overflow:auto"><ul id="mv-list" class="mapview__list" style="max-height:62vh;overflow:auto"></ul><ul class="mv-key"><li>The gold road is the outer ring: no traffic, no limit</li><li>Pink roads are flyovers</li><li>Green lines are skywalks, brown ones roof bridges</li><li>Flags are races</li><li>Diamonds are viewpoints: sync one and the work around it shows up</li><li>The gold dot is the night festival</li></ul></div></div>
       <p class="mapview__foot">Pink roads are flyovers. Flags are races, diamonds are viewpoints. Sync one and the work around it shows up. The gold dot on the beach is the night festival.</p></div>`;
   document.body.appendChild(el);
   const cv = el.querySelector('canvas');

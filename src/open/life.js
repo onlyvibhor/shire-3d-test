@@ -304,6 +304,7 @@ export function createDriver(C, fx, sfx) {
   function footing(x, z, s, c) {
     const g = floorAt(x, z, S.y, UP);
     const kind = floorAt.kind;
+    S.crest = floorAt.ring;
     const f = floorAt(x + s * 1.1, z + c * 1.1, S.y, UP);
     const b = floorAt(x - s * 1.1, z - c * 1.1, S.y, UP);
     floorAt.kind = kind;
@@ -408,6 +409,12 @@ export function createDriver(C, fx, sfx) {
     }
     const most = Math.abs(D.u) * 0.6;
     const rate = Math.max(-most, Math.min(most, dg / h));
+    if (S.crest && S.climb > 2 && rate < S.climb - 3.2) {
+      // over a crest faster than the road falls away
+      S.fly = true;
+      S.vy = Math.min(9, S.climb);
+      return;
+    }
     S.climb += (rate - S.climb) * Math.min(1, h * 12);
     S.y = g;
   }
@@ -429,7 +436,7 @@ export function createDriver(C, fx, sfx) {
     const [p, r] = best;
     S.x = p.x + p.tz * r.half * 0.5;
     S.z = p.z - p.tx * r.half * 0.5;
-    S.y = p.y + 0.06;
+    S.y = r.ring ? floorAt(S.x, S.z, p.y + 3, 0) : p.y + 0.06;
     Object.assign(S, { vy: 0, vis: S.y, climb: 0, fly: false, air: 0, pitch: 0, roll: 0, slope: 0, bank: 0 });
     D.heading = Math.atan2(p.tx, p.tz);
     D.setVel(0, 0);

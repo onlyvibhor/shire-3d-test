@@ -3,7 +3,7 @@
 // Here they meet the city: the ground, the walls, one another and you.
 import { floorAt, collide } from './phys.js';
 import { NODES, NODE_R, NODE_Y } from './plan.js';
-import { line } from './gps.js';
+import { line, track as ringLine } from './gps.js';
 import { CARS, MOTO } from '../carspecs.js';
 import { makeTrack, racingLine, locate, spot, createRacer, bump, cityTune, classOf } from './racecraft.js';
 
@@ -21,8 +21,8 @@ export const LEVELS = [
 const tracks = new Map();
 export function trackOf(r) {
   if (tracks.has(r.id)) return tracks.get(r.id);
-  const path = line(r.nodes, !!r.laps, 0);
-  if (!r.laps) {
+  const path = r.track ? ringLine(r.track) : line(r.nodes, !!r.laps, 0);
+  if (!r.laps && !r.track) {
     const id = r.nodes.at(-1);
     const [nx, nz] = NODES[id];
     const e = path.at(-1);
@@ -42,7 +42,7 @@ export function trackOf(r) {
     for (; w > 2; w -= 0.5) if (![-w, w].some((e) => {
       const x = p.x + p.tz * e;
       const z = p.z - p.tx * e;
-      return collide(x, z, 1.9, floorAt(x, z, p.y + 1, UP) + 0.05, 1.3, UP).hit;
+      return collide(x, z, 1.9, floorAt(x, z, p.y + (r.track ? 4 : 1), UP) + 0.05, 1.3, UP).hit;
     })) break;
     return w;
   });
@@ -68,7 +68,7 @@ export function createField(C, { r, who, car, level, driver, state, sfx, fx }) {
   const from = locate(T, r.start.x, r.start.z, Math.round(((r.path.indexOf(r.start) + 1) * 3) / T.gap), {}, 40);
   const last = r.gates.at(-1);
   // (an arch counts from a few metres off, for them as for you)
-  const end = (r.laps ? from.s + T.len * r.laps : locate(T, last.x, last.z, T.n - 30, {}, 60).s) - (last.half + 5) * 0.85;
+  const end = (r.laps ? from.s + T.len * r.laps : locate(T, last.x, last.z, r.run ? Math.round((r.run + 8) / T.gap) : T.n - 30, {}, 60).s) - (last.half + 5) * 0.85;
   const cars = who.map((d, k) => {
     const sp = spec(d.car);
     const c = C.traffic.rival(sp, d.paint);
@@ -79,10 +79,12 @@ export function createField(C, { r, who, car, level, driver, state, sfx, fx }) {
       nerve: Math.min(1, lv.nerve + (k % 3) * 0.12), calm: lv.calm,
     });
     // two by two, ahead of you, the quickest at the front
-    const s = r.duel ? from.s : from.s + 7.5 * (who.length - k);
+    const lane = r.lanes && T.P[0].w * [1, -0.33, -1][k];
+    const s = r.duel || r.lanes ? from.s : from.s + 7.5 * (who.length - k);
     const side = Math.max(1.9, Math.abs(from.e)) * Math.sign(from.e || 1);
-    const at = spot(T, s, (who.length - k) % 2 ? -side : side);
-    Object.assign(R, { d, c, base, x: at.x, z: at.z, y: floorAt(at.x, at.z, at.y + 1, UP), i: Math.round(s / T.gap), vis: null, fly: false, vy: 0, air: 0, pitch: 0, roll: 0, lost: 0, place: k + 1, home: 0, gone: 0, sinceHit: 9 });
+    const at = spot(T, s, r.lanes ? lane : (who.length - k) % 2 ? -side : side);
+    if (r.lanes) R.keep = lane;
+    Object.assign(R, { d, c, base, x: at.x, z: at.z, y: floorAt(at.x, at.z, at.y + (r.track ? 4 : 1), UP), i: Math.round(s / T.gap), vis: null, fly: false, vy: 0, air: 0, pitch: 0, roll: 0, lost: 0, place: k + 1, home: 0, gone: 0, sinceHit: 9 });
     R.vis = R.y;
     R.D.heading = at.h;
     // some get away better than others
@@ -124,6 +126,7 @@ export function createField(C, { r, who, car, level, driver, state, sfx, fx }) {
       const dg = g - R.y;
       if (dg < -0.5) return void ((R.fly = true), (R.vy = Math.max(-3, Math.min(7, R.climb || 0))));
       const rate = Math.max(-20, Math.min(20, dg / h));
+      if (floorAt.ring && R.climb > 2 && rate < R.climb - 3.2) return void ((R.fly = true), (R.vy = Math.min(9, R.climb)));
       R.climb = (R.climb || 0) + (rate - (R.climb || 0)) * Math.min(1, h * 12);
       R.y = g;
     };
@@ -274,7 +277,7 @@ export function createField(C, { r, who, car, level, driver, state, sfx, fx }) {
         const along = Math.cos(R.D.heading - p.h);
         R.done = R.home > 0;
         const off = Math.abs(R.e) > p.w + 2.4 && !R.fly;
-        R.D.step(dt, R.inp, { grounded: !R.fly, surface: off && floorAt.kind === 'grass' ? 'grass' : 'road', slope: along * p.slope, bank: 0, draft: R.draft }, R.move);
+        R.D.step(dt, R.inp, { grounded: !R.fly, surface: off && floorAt.kind === 'grass' ? 'grass' : 'road', slope: along * p.slope, bank: -along * p.bk, draft: R.draft }, R.move);
         if (R.fly) {
           R.vy -= 21 * dt;
           R.y += R.vy * dt;
