@@ -1,7 +1,8 @@
 // Where the productions happen, standing in the city all day with their crews at work: a film unit by the road
 // in the films quarter, a newspaper press off the bazaar, and an AI studio with a door into its own picture.
 import * as THREE from 'three';
-import { makePerson, giveProp, animate } from '../../characters.js';
+import { makePerson, giveProp, animateBlend } from '../../characters.js';
+import { manner } from './acting.js';
 import { text, sign, matt, metal, stone, neon } from '../build.js';
 import { Model, scallop, canvas, MATS } from './model.js';
 import { MORE } from './places.js';
@@ -9,13 +10,18 @@ import { buildWall } from './trade.js';
 
 const TAU = Math.PI * 2;
 
+const SEATED = /sit$|^sit|^read$|^cWheel$/;
+
 // somebody with a name and a voice. They do their job until spoken to
 export function actor({ name, color = '#ffcf4a', act = 'idle', voice = 1, prop = null, ...look }) {
   const p = makePerson({ noBag: true, ...look });
   if (prop) giveProp(p, ...[prop].flat());
   const A = {
     name, color, voice, p, root: p.root, act, was: act,
-    talk: (on) => (A.speaking = on),
+    talk(on, says = '') {
+      if (on) A.how = manner(says, (A.said = (A.said || 0) + 1));
+      A.speaking = on;
+    },
     at(x, y, z, yaw = 0) {
       p.root.position.set(x, y, z);
       p.root.rotation.y = A.yaw = yaw;
@@ -34,7 +40,14 @@ export function actor({ name, color = '#ffcf4a', act = 'idle', voice = 1, prop =
         const d = Math.atan2(Math.sin(A.want - r.rotation.y), Math.cos(A.want - r.rotation.y));
         r.rotation.y += d * Math.min(1, dt * 7);
       }
-      animate(p, A.speaking && !['cheer', 'point', 'angry'].includes(A.act) ? 'talk' : A.act, t + (A.off ??= Math.random() * 9), A.speed || 0);
+      // (one thing melts into the next, and it's plain from the hands how somebody feels about what they're saying)
+      const pose = A.speaking && !['cheer', 'angry', 'fall', 'cWheel'].includes(A.act) ? A.how || 'cSay' : A.gust > 0.35 && !A.busy ? 'cShield' : A.act;
+      p.pace = A.speed || 0;
+      p.gust = A.gust || 0;
+      p.seated = SEATED.test(A.act);
+      if (pose !== A.now) (A.prev = A.now), (A.now = pose), (A.mix = 0);
+      A.mix = Math.min(1, (A.mix ?? 1) + dt * 4.5);
+      animateBlend(p, A.prev, pose, A.mix, t + (A.off ??= Math.random() * 9), A.speed || 0);
     },
   };
   return A;

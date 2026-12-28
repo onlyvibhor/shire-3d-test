@@ -2,6 +2,7 @@
 // tape across the city on a motorbike with the clock running, then sit down in the van, cut the match live
 // between four cameras, and press the button at exactly nought.
 import * as THREE from 'three';
+import { batAim } from './acting.js';
 import { mix } from './kit.js';
 import { Model, canvas } from './model.js';
 import { makeCow } from './animals.js';
@@ -100,19 +101,26 @@ export const toss = {
     m.add(bat);
     const YOU = [-0.55, 5.1];
     let swing = -1;
+    const SWING = 0.62;
+    const downs = new THREE.Vector3(0, -1, 0);
+    const aimed = new THREE.Vector3();
     const batAt = (dt) => {
       if (swing >= 0) swing += dt;
-      const u = swing < 0 ? 0 : clamp(swing / 0.3);
-      put(bat, YOU[0] + 0.34, 1.32, YOU[1] - 0.3);
-      bat.rotation.set(-0.5 + Math.sin(u * Math.PI * 0.75) * 2.6, s.yaw + Math.PI / 2 - u * 1.6, 0, 'YXZ');
-      if (swing > 0.8) swing = -1;
+      // (the bat goes where your hands take it)
+      const chest = env.player.parts.chest;
+      chest.updateWorldMatrix(true, false);
+      const [x, y, z, a, b, c] = batAim(clamp(swing / SWING));
+      chest.localToWorld(bat.position.set(x, y, z));
+      bat.quaternion.setFromUnitVectors(downs, aimed.set(a, b, c).normalize().applyQuaternion(env.acting.turn()));
+      if (swing > SWING) swing = -1;
     };
     await m.fade(() => {
-      env.stand(s, YOU[0], YOU[1], [2, 4.4]);
+      env.stand(s, YOU[0], YOU[1], [0.6, -7]);
+      env.pose('cBat');
       m.hold(true);
       bowler.at(...at(0.5, 0.1, -7.6), s.yaw);
       m.music('festival', 0.55);
-      m.cut({ pos: at(0.8, 2.3, 10.6), look: at(0, 1.2, -4), fov: 44 });
+      m.cut({ pos: at(1.5, 2.35, 10.6), look: at(-0.1, 0.45, -4), fov: 42 });
     });
     m.each(batAt);
     m.bed('crowd', 0.6, { rate: 0.35 });
@@ -132,7 +140,7 @@ export const toss = {
       let aim = 0;
       const vel = new THREE.Vector3();
       const D = b.d;
-      m.rig((_, tt) => ({ pos: at(0.9, 2.2, 10.2 - Math.min(0.6, tt * 0.1)), look: at(hit && hit.p > 0.35 ? clamp(aim * 4, -5, 5) : 0, hit && hit.p > 0.35 ? 2.6 : 1.1, -4), fov: 42 }));
+      m.rig((_, tt) => ({ pos: at(1.5, 2.35, 10.6 - Math.min(0.6, tt * 0.1)), look: at(hit && hit.p > 0.35 ? clamp(aim * 4, -5, 5) : 0.5, hit && hit.p > 0.35 ? 1.9 : -0.5, -4), fov: 42 }));
       m.action('Swing!', 'e', () => (press = true));
       m.key(' ', () => (press = true));
       const from = [0.35, 2.0, -7.0];
@@ -146,11 +154,15 @@ export const toss = {
       await m.until((dt) => {
         t += dt;
         side = m.axis().x || side;
-        bowler.act = t < -0.12 ? 'walk' : t < 0.25 ? 'cheer' : 'idle';
+        bowler.act = t < -0.42 ? 'walk' : t < 0.45 ? 'cBowl' : 'idle';
+        bowler.p.u = clamp(0.5 + t / 0.88);
         bowler.speed = 5;
         bowler.root.position.set(...at(0.5, 0.1, t < 0 ? -9.8 + (1.2 + t) * 1.7 : -7.7));
         if (press && swing < 0 && t > -0.3) {
-          swing = 0;
+          // (the pose is at the ball, not at the back of its lift, when the key goes down)
+          swing = SWING * 0.36;
+          env.acting.do('cBat', SWING, true);
+          env.acting.one.t0 -= swing;
           const off = t - D;
           const p = clamp(1 - (Math.abs(off) - 0.045) / (0.19 * m.more('eye', 0.07)));
           hit = { p: Math.abs(off) < 0.24 ? p : 0, off };
@@ -197,6 +209,7 @@ export const toss = {
     m.key(' ', null);
     m.hud(null);
     bat.visible = false;
+    env.pose(null);
     for (const c of crowd.list) c.mood = 0;
     m.cut({ pos: at(3.0, 1.75, 9.6), look: at(4.6, 1.55, 7.4), fov: 36 });
     director.act = big >= 3 ? 'cheer' : 'think';
@@ -495,8 +508,9 @@ export const toss = {
     env.hide(false);
     captain.at(...at(-3.4, 0.1, -3), s.yaw);
     bowler.at(...at(3.2, 0.1, -1.6), s.yaw);
-    env.stand(s, YOU[0], YOU[1], [2, 4.4]);
+    env.stand(s, YOU[0], YOU[1], [0.6, -7]);
     bat.visible = ball.visible = true;
+    env.pose('cBat');
     m.sting('badge');
     m.music('festival', 0.9);
     m.sky(0, 0, 0);

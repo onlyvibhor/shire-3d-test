@@ -301,3 +301,6 @@ body.is-show :is(#gtrack, #gtitle, #gmark, #toast, #labels, #btn-map, #gp) { dis
 body.is-photo :is(#gcourse, #gturn) { opacity: 0 !important; }
 @media (max-width: 820px) { #gcourse { width: 170px; right: 10px; bottom: auto; top: 74px; } #gturn { top: 128px; } #gturn svg { width: 46px; height: 46px; } #gturn div { font-size: 14px; } }
 body.is-rooftop #prompt { display: none !important; }
+/* (a place's name keeps clear of what you can press, and gives way to the phone) */
+@media (min-width: 761px) { body:not(.is-driving) #gtitle { max-width: min(560px, calc(50vw - 170px)); } }
+body:has(#cphone.is-on) #gtitle { opacity: 0; }

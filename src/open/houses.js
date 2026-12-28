@@ -387,7 +387,7 @@ export function cafe(s, w, d, { name, cols = ['#ff7eb0', '#ffd34d', '#4fc4c0'], 
   for (let i = 0; i < 4; i++) B.cyl(matt('#fff'), 0.07, 0.09, 0.14, bx - 0.4 + i * 0.28, 1.13, -d / 2 + 2.55, s.F, 8);
   sign(B, text(name, { fg: '#ff8ec4' }), 0.85, bx, 3.75, -d / 2 + 3.3, s.F, { max: w - 2 });
   s.npc(bx, 0, -d / 2 + 1.5, 0, 'coffee', { role: 'Barista', lines: [`One ${menu}, coming up.`, 'Best view in the city, this one.', 'Stay for sunset. The lights are something else.'] });
-  s.act(bx, 0, -d / 2 + 3.6, { kind: 'food', verb: 'Order', label: menu, r: 2.6 });
+  s.act(bx, 0, -d / 2 + 3.6, { kind: 'food', verb: 'Order', label: menu, r: 2.6, to: [bx, -d / 2] });
   let k = 0;
   for (const z of [d / 2 - 2.3, 0.4]) for (let x = -w / 2 + 2.6; x < w / 2 - 1.8; x += 3.9) {
     if (Math.abs(z - 0.4) < 0.1 && (k % 2 || d < 10)) {

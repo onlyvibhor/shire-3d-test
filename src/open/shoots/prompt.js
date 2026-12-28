@@ -443,6 +443,8 @@ export const prompt = {
       for (const q of CAMS) q.ghost.children.forEach((k) => (k.position.y = Math.sin(m.t * 3) * 0.06));
       if (c) m.action(`Lock ${c.name}`, 'e', () => {
         c.on = true;
+        env.acting.face(O.x + c.x, O.z + c.z);
+        env.acting.do('cPress', 0.7, true);
         lull = 0;
         set++;
         g.remove(c.ghost);
@@ -582,6 +584,8 @@ export const prompt = {
       if (f) m.action('That’s not right. Fix it', 'e', () => {
         if (f.done) return;
         f.done = true;
+        env.acting.face(O.x + f.x, O.z + f.z);
+        env.acting.do('cMend', 0.6, true);
         f.fix(f);
         fixed++;
         idle = 0;

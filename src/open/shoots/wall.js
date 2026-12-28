@@ -1,10 +1,13 @@
+import { Model } from './model.js';
 // Biggest Wall in the City: one picture, one line, one night. Hang off the roof in a cradle and paint it, while
 // a man on the next rope paints it grey again. Then the sun comes up, and people get three seconds.
+import { alongHands } from './acting.js';
+import { createWind } from './wind.js';
 import * as THREE from 'three';
 import { mix } from './kit.js';
 import { spot, actor } from './sets.js';
 import { WALL, bare } from './places.js';
-import { clamp, caller, Crowd } from './tools.js';
+import { clamp, caller, Crowd, holdButton } from './tools.js';
 
 const [CW, CH] = [1024, 614];
 const cloud = (c, x, y, r, f) => {
@@ -199,7 +202,7 @@ export const wall = {
     const NY = 25;
     const mine = new Uint8Array(NX * NY);
     let count = 0;
-    const foe = actor({ name: 'Grey', act: 'gavel', seed: 0.47, fem: false, top: '#8d8fa3', pants: '#5b5b66' });
+    const foe = actor({ name: 'Grey', act: 'cRoller', seed: 0.47, fem: false, top: '#8d8fa3', pants: '#5b5b66' });
     m.add(foe.root);
     let dirty = false;
     const grey = document.createElement('canvas');
@@ -234,8 +237,21 @@ export const wall = {
         mine[j * NX + i] = own;
       }
     };
+    const wind = createWind(m, { onFoot: false, colors: ['#ff9a1f', '#8fae4a', '#d9785a', '#fff0df'] });
+    let hang = true;
     const you = { x: -6, Y: y + 1.2, vx: 0, vy: 0, tilt: 0 };
     const him = { x: 8, Y: y + h - 1.4, vx: 0, vy: 0, tilt: 0, stun: 0, tx: 6, tY: 9, think: 0 };
+    // a roller each, wet with whichever paint it is
+    const roller = (color) => {
+      const g = m.add(new Model().use('matt').cyl(0.022, 0.022, 1.0, 0, 0, 0.5, '#c98f55', [Math.PI / 2, 0, 0]).use('metal').box(0.02, 0.2, 0.02, 0, 0.09, 1.0, '#c9ccd6').use('gloss').cyl(0.085, 0.085, 0.44, 0, 0.19, 1.04, color, [0, 0, Math.PI / 2]).done());
+      return g;
+    };
+    const rolls = [[roller(pic.color), env.player], [roller('#a9abb5'), foe.p]];
+    m.each(() => rolls.forEach(([o, p], i) => {
+      o.visible = hang && (i ? foe.act === 'cRoller' : env.acting.hands === 'cRoller' && !env.acting.one);
+      if (o.visible) alongHands(p, o);
+    }));
+    let near = 0;
     const hold = () => {
       cradles[0].at(you.x, you.Y - 0.9, you.tilt);
       cradles[1].at(him.x, him.Y - 0.9, him.tilt);
@@ -250,22 +266,25 @@ export const wall = {
     await m.fade(() => {
       m.sky(2, 2, 0);
       m.music('grid', 0.7);
-      env.pose('gavel');
+      env.pose('cRoller');
       rival.root.visible = false;
       m.hold(true);
       hold();
-      m.rig(() => ({ pos: at(you.x * 0.42, 7.4 + (you.Y - 7.6) * 0.25, innerWidth < innerHeight ? 19 : 8.6), look: at(you.x * 0.5, 7.3 + (you.Y - 7.6) * 0.3, z), fov: 58 }));
+      // (in close when you're hanging on, so you can see what you're hanging on to)
+      m.rig(() => ({
+        pos: at(mix(you.x * 0.42, you.x + (you.x < 0 ? 3.4 : -3.4), near), mix(7.4 + (you.Y - 7.6) * 0.25, you.Y + 0.4, near), mix(innerWidth < innerHeight ? 19 : 8.6, z + 6.2, near)),
+        look: at(mix(you.x * 0.5, you.x, near), mix(7.3 + (you.Y - 7.6) * 0.3, you.Y, near), z), fov: mix(58, 50, near),
+      }));
     });
     m.after(() => (rival.root.visible = true));
     // (after everything else has had its say about where you are)
-    let hang = true;
     m.each(() => hang && hold());
     m.line(painter, 'Move the cradle, the roller does the rest! Throw a bucket when you need a lot of wall in a hurry!');
-    m.keys([['move', 'Move the cradle'], ['e', 'Throw a bucket']]);
+    const grip = holdButton(m, 'Hold on to the ropes');
+    m.keys([['move', 'Move the cradle'], ['e', 'Throw a bucket'], ['space', 'Hold on in the wind']]);
     const T0 = 78 * m.more('nerve', 0.04);
     let left = T0;
     let buckets = 3 + (env.skill('nerve') > 2 ? 1 : 0);
-    let gust = 0;
     let gustT = 11;
     let gustW = 0;
     let splat = 0;
@@ -275,6 +294,7 @@ export const wall = {
       if (!buckets) return m.sfx('wrong');
       buckets--;
       m.sfx('whoosh');
+      env.acting.do('cHeave', 0.6);
       const near = Math.hypot(him.x - you.x, him.Y - you.Y) < 7.5;
       const tx = near ? him.x : clamp(you.x + (Math.abs(you.vx) > 0.6 ? Math.sign(you.vx) : you.x < 0 ? 1 : -1) * 4.2, -w / 2 + 1, w / 2 - 1);
       const tY = near ? him.Y : clamp(you.Y + (you.vy > 0.6 ? 2.6 : you.vy < -0.6 ? -2.6 : 0), y + 1, y + h - 1);
@@ -282,25 +302,30 @@ export const wall = {
       o.material.userData.looked = true;
       fly.push({ o, u: 0, x0: you.x, Y0: you.Y, tx, tY });
     };
-    m.key(' ', lob);
     m.each((dt) => foe.update(m.t, dt));
     let texT = 0;
     await m.until((dt) => {
       left -= dt;
       const a = m.axis();
       // the wind has a go
-      if ((gustT -= dt) < 0 && !gust) (gust = 2.2), (gustW = Math.random() < 0.5 ? -1 : 1), (gustT = 12), m.sfx('gust'), m.sfx('creak'), m.line(painter, gustW > 0 ? 'WIND! From the left! Lean!' : 'WIND! From the right! Lean!', 1.6), m.sfx('flap');
-      const wind = gust > 0 ? gustW * Math.min(1, (2.2 - gust) * 2) * 5.5 : 0;
-      gust = Math.max(0, gust - dt);
-      m.bed('wind', 0.22 + (gust > 0 ? 0.5 : 0), { rate: gust > 0 ? 1 : 0.2 });
+      if ((gustT -= dt) < 0) (gustW = Math.random() < 0.5 ? -1 : 1), (gustT = 12), wind.blow(2.4, 1, s.yaw + (gustW * Math.PI) / 2, 1.0), m.sfx('creak'), m.line(painter, gustW > 0 ? 'WIND! From the left! HOLD ON!' : 'WIND! From the right! HOLD ON!', 1.6), m.sfx('flap');
+      const brace = grip.on;
+      grip.show(wind.warned || wind.on, brace);
+      near = mix(near, brace ? 0.85 : 0, Math.min(1, dt * 4));
+      if (env.acting.hands !== (brace ? 'cBrace' : 'cRoller')) env.pose(brace ? 'cBrace' : 'cRoller');
+      wind.round(state.pos);
+      wind.update(dt);
+      foe.gust = 0;
+      env.player.gust = wind.k > 0.25 ? wind.k * (brace ? 0.5 : 1) : 0;
+      const shove = wind.on ? gustW * wind.k * 6.4 : 0;
       const roll = clamp(Math.hypot(you.vx, you.vy) / 5);
       m.bed('roller', roll > 0.05 ? 0.3 + roll * 0.5 : 0, { rate: roll });
-      you.vx += (a.x * 5.4 + wind - you.vx) * Math.min(1, dt * 3.4);
-      you.vy += (a.y * 4.6 - you.vy) * Math.min(1, dt * 4.2);
+      you.vx += (a.x * (brace ? 1.2 : 5.4) + shove * (brace ? 0.1 : 1) - you.vx) * Math.min(1, dt * 3.4);
+      you.vy += (a.y * (brace ? 1.2 : 4.6) - you.vy) * Math.min(1, dt * 4.2);
       you.x = clamp(you.x + you.vx * dt, -w / 2 + 0.7, w / 2 - 0.7);
       you.Y = clamp(you.Y + you.vy * dt, y + 0.5, y + h - 0.5);
-      you.tilt = mix(you.tilt, clamp(-you.vx * 0.035, -0.22, 0.22) + Math.sin(m.t * 2) * 0.012, Math.min(1, dt * 5));
-      if ((splat -= dt) < 0 && Math.hypot(you.vx, you.vy) > 0.25) (splat = 0.05), dab(final, you.x, you.Y, 1.02, 1);
+      you.tilt = mix(you.tilt, clamp(-you.vx * 0.035, -0.22, 0.22) + Math.sin(m.t * 2) * 0.012 + (wind.k > 0.3 ? Math.sin(m.t * 6) * 0.09 * wind.k * (brace ? 0.4 : 1) : 0), Math.min(1, dt * 5));
+      if ((splat -= dt) < 0 && Math.hypot(you.vx, you.vy) > 0.25) (splat = 0.05), (env.player.stroke = Math.sin(m.t * 8)), dab(final, you.x, you.Y, 1.02, 1);
       // and so does he: he goes where there's most of yours
       lead -= dt;
       him.stun -= dt;
@@ -323,12 +348,13 @@ export const wall = {
         const dY = him.tY - him.Y;
         const d = Math.hypot(dx, dY) || 1;
         const v = Math.min(3.1 * keen, d * 3);
-        him.vx = (dx / d) * v + wind * 0.5;
+        him.vx = (dx / d) * v + shove * 0.5;
         him.x = clamp(him.x + him.vx * dt, -w / 2 + 0.7, w / 2 - 0.7);
         him.Y = clamp(him.Y + (dY / d) * v * dt, y + 0.5, y + h - 0.5);
         if (Math.round(m.t * 14) !== Math.round((m.t - dt) * 14)) dab(grey, him.x, him.Y, 0.78, 0, 7);
-        foe.act = 'gavel';
-      } else if (him.stun > 0) foe.act = 'angry';
+        foe.act = 'cRoller';
+        foe.p.stroke = Math.sin(m.t * 7);
+      } else if (him.stun > 0) foe.act = 'cSplat';
       him.tilt = mix(him.tilt, clamp(-him.vx * 0.035, -0.2, 0.2), Math.min(1, dt * 4));
       for (const f of [...fly]) {
         f.u += dt / 0.55;
@@ -353,7 +379,9 @@ export const wall = {
       return left <= 0 || count >= NX * NY * 0.985;
     });
     m.action(null);
-    m.key(' ', null);
+    m.view(null);
+    wind.left = 0;
+    m.each((dt) => wind.k > 0.01 && wind.update(dt));
     tex.needsUpdate = true;
     const mineK = count / (NX * NY);
     fly.forEach((f) => (f.o.visible = false));

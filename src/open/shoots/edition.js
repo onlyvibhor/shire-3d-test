@@ -299,6 +299,7 @@ export const edition = {
     const P = plates(whole);
     m.pan({ pos: at(-3.6, 1.9, 1), look: at(0.6, 2.2, -4), fov: 48 }, { pos: at(2.2, 1.9, 1), look: at(0.6, 2.2, -4), fov: 48 }, 60);
     E.speed = 1;
+    env.stand(s, 2.1, -1.5, [2.1, -4.3]);
     await m.say(printer, 'Four inks. Four plates. They’ve never once agreed. Stop each one when it lines up.');
     const B = m.view('<div class="cpage is-big"><canvas width="420" height="560"></canvas><p>Cyan</p></div>');
     const cv = B.querySelector('canvas').getContext('2d');
@@ -322,6 +323,7 @@ export const edition = {
         printed(cv, P, off, whole);
         return hit;
       });
+      env.acting.do('cLever', 0.7, true);
       const e = Math.hypot(...hit);
       off[i] = e < 5 ? [0, 0] : [hit[0] * 0.45, hit[1] * 0.45];
       errs.push(e);
@@ -456,6 +458,8 @@ export const edition = {
       const d = aim();
       const f = fly.find((q) => q.t > 1) || fly[0];
       m.sfx('whoosh');
+      env.acting.side = d ? d.e : 1;
+      env.acting.over = 0.001;
       f.t = 0;
       f.from = [pos.x, pos.y + 1.3, pos.z];
       if (!d) {

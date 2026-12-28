@@ -5,7 +5,10 @@ import './shoots.css';
 import { pad, rumble } from '../pad.js';
 import { createBeds } from './sounds.js';
 
+import { picture } from './model.js';
+
 const STOP = { stop: true };
+const later = (ms) => new Promise((r) => setTimeout(r, ms));
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 const el = (id, html = '') => {
   const e = document.createElement('div');
@@ -33,9 +36,10 @@ export function createKit(env) {
   const doing = el('cdo');
   const view = el('cview');
   const end = el('cend');
-  const name = el('cname', '<b></b><span></span>');
   const halt = el('chalt');
   const hint = el('ckeys');
+  const load = el('cload');
+  const { acting } = env;
   let run = null;
   let halted = false;
 
@@ -116,10 +120,12 @@ export function createKit(env) {
       // ----- talking -----
       async say(who, text, secs = reading(text)) {
         speak(who, text);
+        acting.listen = who?.root ? who : null;
         talk.classList.add('is-key');
         R.skip = false;
         await wait((dt) => (secs -= dt) <= 0 || R.skip);
         R.skip = false;
+        acting.listen = null;
         hush(who);
       },
       // over whatever you're doing: it doesn't wait
@@ -132,7 +138,7 @@ export function createKit(env) {
       // ----- questions -----
       // cards side by side, or answers one under another; gives back which
       async pick({ who, q, options, secs = 0, late = 0, tall = false, onLook }) {
-        if (who) speak(who, q);
+        if (who) speak(who, q), (acting.listen = who.root ? who : null);
         talk.classList.remove('is-key');
         R.lineId = (R.lineId || 0) + 1;
         ask.className = `is-on ${tall ? 'is-tall' : ''}`;
@@ -175,6 +181,9 @@ export function createKit(env) {
         const timedOut = got < 0;
         if (timedOut) got = late;
         R.ask = null;
+        // (and it's you who says it: a hand out, or both of them on your head)
+        acting.listen = null;
+        if (!acting.hands && R.cam) acting.do(timedOut ? 'cNo' : 'cReply', 1.1);
         cards.forEach((c, k) => c.classList.add(k === got ? 'is-got' : 'is-no'));
         sfx(timedOut ? 'time' : 'stamp');
         let hold = 0.45;
@@ -231,7 +240,6 @@ export function createKit(env) {
       hud(o) {
         hud.classList.toggle('is-on', !!o);
         if (!o) return void ((R.hud = null), (hint.className = ''));
-        name.className = ''; // (its title gets out of the way of anything you have to read, and stays out)
         const s = R.hud || {};
         const [a, b] = hud.querySelector('.ch__a').children;
         const clock = o.time === undefined ? o.big ?? '' : `${Math.floor(Math.max(0, o.time) / 60)}:${String(Math.floor(Math.max(0, o.time) % 60)).padStart(2, '0')}`;
@@ -255,6 +263,8 @@ export function createKit(env) {
         word.className = '';
         void word.offsetWidth;
         word.className = `is-on ${good ? 'is-good' : 'is-bad'}`;
+        // how it went is on you, too
+        if (!acting.hands && !acting.one && !env.driver.S.on && state.speed < 0.3) acting.do(good ? 'cYes' : 'cNo', 0.95);
       },
       // the one thing to press; tapping it works too
       action(label, key = 'e', fn = null) {
@@ -295,21 +305,24 @@ export function createKit(env) {
       },
       view(html, cls = '') {
         if (html === null) return void ((view.className = ''), (view.innerHTML = ''));
-        name.className = '';
         view.innerHTML = html;
         view.className = `is-on ${cls}`;
         return view;
       },
+      // (whatever a scene brings with it is made ready in the dark, so it never stutters into view)
       fade: (fn) => new Promise((ok, no) => {
         const go = async () => {
           try {
             await fn?.();
+            if (R.dead) return no(STOP);
+            await warm(R);
+            if (R.loading) await lift(R);
             ok();
           } catch (e) {
             no(e);
           }
         };
-        if (ui.fade(go) === false) go();
+        if (R.loading || ui.fade(go) === false) go();
       }),
       sky(a, b, u, over) {
         R.sky = true;
@@ -388,7 +401,7 @@ export function createKit(env) {
       const w = who || {};
       if (mouth && mouth !== w) mouth.talk?.(false);
       mouth = w;
-      w.talk?.(true);
+      w.talk?.(true, text);
       talk.style.setProperty('--c', w.color || '#ffcf4a');
       talk.children[0].textContent = w.name || '';
       talk.children[1].textContent = text;
@@ -403,11 +416,64 @@ export function createKit(env) {
       talk.classList.remove('is-on', 'is-key');
     }
     R.hush = hush;
+    R.mouth = () => mouth;
     return m;
   }
 
   // ---------- starting and stopping ----------
-  async function play(def) {
+  // getting the shaders and pictures of what's in front of the camera on to the graphics card
+  async function warm(R) {
+    if (!env.renderer?.compileAsync) return;
+    const c = R.cam;
+    const q = c?.shot(0, 0);
+    if (q) {
+      state.shot = q;
+      env.camera.position.fromArray(q.pos);
+      env.camera.lookAt(...q.look);
+      env.camera.updateMatrixWorld();
+    }
+    try {
+      await Promise.race([env.renderer.compileAsync(env.scene, env.camera), later(5000)]);
+    } catch {
+      /* the first frames will do whatever's left */
+    }
+  }
+  // the loading screen: what it is, what you'll be doing, and how far along everything really is
+  const filled = (k, text) => {
+    load.querySelector('.cl__f s').style.transform = `scaleX(${k})`;
+    if (text) load.querySelector('.cl__f em').textContent = text;
+  };
+  function curtain(def) {
+    const b = env.brief(def.id);
+    const touch = matchMedia('(pointer: coarse)').matches;
+    const name = (k) => (touch ? '' : pad.on ? { E: 'X', Space: 'A' }[k] || 'Stick' : k || '');
+    load.style.setProperty('--c', def.color);
+    load.innerHTML = `<img src="${env.cover(def.id)}" alt=""><div class="cl__t"><p>${esc(def.kind)}</p><h2>${esc(def.name)}</h2></div>
+      <ol>${b.do.map(([t, how, k]) => `<li><b>${esc(t)}</b><span>${esc(how)}</span>${name(k) ? `<kbd>${esc(name(k))}</kbd>` : ''}</li>`).join('')}</ol>
+      <div class="cl__f"><em></em><button class="btn" hidden>Start ${touch ? '' : `<kbd>${pad.on ? 'A' : 'E'}</kbd>`}</button><u><s></s></u></div>`;
+    load.className = 'is-on';
+    void load.offsetWidth;
+  }
+  async function lift(R) {
+    filled(1, 'Ready');
+    const b = load.querySelector('button');
+    b.hidden = false;
+    let go = false;
+    // it starts by itself once there's been time to read it; or when you say so
+    await new Promise((ok, no) => {
+      let t = 9 - (R.t - R.loadAt);
+      R.ask = { key: (k) => (k === 'e' || k === 'enter' || k === ' ' ? ((go = true), true) : k !== 'escape') };
+      b.onclick = () => (go = true);
+      R.tasks.push({ test: (dt) => (t -= dt) <= 0 || go, ok, no });
+    });
+    R.ask = null;
+    R.loading = false;
+    sfx('whoosh');
+    if (R.cam) R.cam.t = 0;
+    load.className = 'is-on is-off';
+    setTimeout(() => load.className === 'is-on is-off' && ((load.className = ''), (load.innerHTML = '')), 650);
+  }
+  async function play(def, before) {
     if (run) stop();
     const m = script(def);
     run = m.R;
@@ -416,15 +482,34 @@ export function createKit(env) {
     document.body.dataset.shoot = def.id;
     talk.className = ask.className = '';
     down.clear();
-    // its name, over the first shot
-    name.style.setProperty('--c', def.color);
-    name.children[0].textContent = def.name;
-    name.children[1].textContent = def.kind;
-    name.className = '';
-    void name.offsetWidth;
-    name.className = 'is-on';
+    const R = run;
+    R.loading = true;
+    R.loadAt = 0;
     let again = false;
     try {
+      curtain(def);
+      const stop = () => {
+        if (R.dead) throw STOP;
+      };
+      // (each step gets a frame, so the bar can be seen to move)
+      await later(60);
+      stop();
+      before?.();
+      const b = env.brief(def.id);
+      const art = [env.cover(def.id), ...b.pics.map((q) => env.img(q))];
+      let got = 0;
+      filled(0.08, 'Hanging the pictures');
+      await Promise.race([Promise.all(art.map((q) => picture(q).then(() => filled(0.08 + (++got / art.length) * 0.3)))), later(6000)]);
+      await Promise.race([document.fonts?.ready, later(2000)]);
+      stop();
+      filled(0.42, 'Dressing the set');
+      await later(30);
+      stop();
+      env.stage.show(def.id);
+      filled(0.68, 'Calling the crew');
+      await later(30);
+      stop();
+      filled(0.82, 'Setting the lights');
       again = (await def.play(m)) === 'again';
     } catch (e) {
       if (e !== STOP) {
@@ -432,7 +517,7 @@ export function createKit(env) {
         C.toast('<b>That production fell apart.</b> Try it again from its marker.', 4000);
       }
     }
-    if (run === m.R || m.R.dead) clean(m.R);
+    if (run === R || R.dead) clean(R);
     if (again) play(def);
   }
   function clean(R) {
@@ -452,7 +537,8 @@ export function createKit(env) {
     state.shot = null;
     state.glance = state.lift = 0;
     if (R.sky) setSky(null);
-    for (const e of [talk, ask, hud, word, doing, view, end, halt, name, hint]) e.className = '';
+    for (const e of [talk, ask, hud, word, doing, view, end, halt, hint, load]) e.className = '';
+    env.stage.clear();
     view.innerHTML = '';
     document.body.classList.remove('is-shoot', 'is-cine', 'is-film');
     delete document.body.dataset.shoot;
@@ -493,7 +579,7 @@ export function createKit(env) {
       return true;
     }
     if (run.ask?.key(k)) return true;
-    if (k === 'escape') return pause(true), true;
+    if (k === 'escape') return run.loading ? stop() : pause(true), true;
     if (run.ask) return true;
     if (talk.classList.contains('is-key') && (k === 'e' || k === 'enter' || k === ' ')) return (run.skip = true), true;
     if (run.keys[k]) return run.keys[k](), true;
@@ -515,6 +601,7 @@ export function createKit(env) {
     } else if (hit(2) && run.doing) run.doing.fn?.();
   }
 
+  const mouthOf = (R) => (R.mouth()?.root ? R.mouth() : null);
   function update(dt) {
     buttons();
     beds.update(halted);
@@ -528,6 +615,7 @@ export function createKit(env) {
       const s = c.shot(clamp(c.t / c.secs, 0, 1), c.t);
       if (s) state.shot = s;
     }
+    acting.eye(R.cam || acting.listen ? mouthOf(R) : null, dt);
     for (const f of R.each) f(dt);
     for (const q of [...R.tasks]) {
       if (R.dead) break;
@@ -541,7 +629,7 @@ export function createKit(env) {
     beds,
     play, stop, pause, key, update,
     get run() { return run; },
-    get hold() { return !!run && (halted || (!!run.cam && !run.cam.walk) || !!run.hold || !!run.ask); },
+    get hold() { return !!run && (halted || run.loading || acting.still || (!!run.cam && !run.cam.walk) || !!run.hold || !!run.ask); },
     get film() { return !!run?.cam && !run.cam.open; },
     get music() { return run?.music || null; },
     get halted() { return halted; },

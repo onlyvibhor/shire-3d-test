@@ -285,6 +285,18 @@ export const thursday = {
     m.line(mercy === 1 ? guy : maker, mercy === 1 ? 'I’m pressing it! I’m PRESSING it! Mum, look!' : 'Eleven years. …Go on, then.');
     m.music('festival', 0.95);
     await m.wait(1.6);
+    // the button, and you on it
+    const btn = m.add(new Model().use('metal').cyl(0.2, 0.26, 0.86, 0, 0.43, 0, '#c9ccd6').cyl(0.24, 0.24, 0.05, 0, 0.88, 0, '#2b2b33').done());
+    btn.position.set(...at(0, 0.4, 0.42));
+    const cap = m.add(new Model().use('gloss').cyl(0.17, 0.18, 0.1, 0, 0, 0, '#ff3048').done());
+    cap.position.set(...at(0, 1.35, 0.42));
+    m.cut((u, t) => ({ pos: at(1.75 - t * 0.12, 1.95, -1.5), look: at(0, 1.55, 0.85), fov: 36 }));
+    env.acting.do('cPress', 1.25, true);
+    await m.wait(0.68);
+    cap.position.y -= 0.06;
+    m.sfx('stamp');
+    m.rumble(0.8, 160);
+    await m.wait(1.3);
     // the light that runs from one to the next
     const spark = m.add(new THREE.Mesh(new THREE.SphereGeometry(0.55, 16, 12), new THREE.MeshBasicMaterial({ color: new THREE.Color('#35f0ff').multiplyScalar(2.4), toneMapped: false })));
     spark.material.userData.looked = true;

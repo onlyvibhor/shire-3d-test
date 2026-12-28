@@ -158,7 +158,7 @@ export function buildPlaces(C) {
       s.post(0.7, a * (W / 2 + 2.4), 0, 4, b * (W / 2 + 2.4));
     }
     sign(B, text(name, { fg: '#ffe9c4', bg: '#2a1838' }), 1.2, 0, 2.1, -W / 2 - 2.44, s.F, { max: W * 0.7 });
-    s.act(0, -tiers * Tn, 3.4, { kind: 'call', verb: 'Float a lamp on', label: 'the water', r: 5.4, fn: () => {
+    s.act(0, -tiers * Tn, 3.4, { kind: 'call', verb: 'Float a lamp on', label: 'the water', r: 5.4, to: [0, 0], fn: () => {
       const d = new THREE.Group();
       d.add(M3(new THREE.CylinderGeometry(0.22, 0.12, 0.12, 10), solid('#c96a3a')), new THREE.Mesh(new THREE.ConeGeometry(0.07, 0.22, 6).translate(0, 0.16, 0), glowing('#ffc04a', 2)));
       const a = r() * TAU;
@@ -198,7 +198,7 @@ export function buildPlaces(C) {
       B.put(neon(NEON[i % 5]), g, s.F);
       s.post(0.45, Math.sin(a) * 7, 0, 1, Math.cos(a) * 7);
     });
-    s.act(0, 0, 2.4, { kind: 'call', verb: 'Shake', label: 'the jamun tree', r: 2.6, fn: () => (C.sfx('rustle'), C.confetti(x, z, '#5a2d82', 8), C.toast('<b>🫐 Jamuns!</b> They fall all round you.')) });
+    s.act(0, 0, 2.4, { kind: 'call', verb: 'Shake', label: 'the jamun tree', r: 2.6, to: [0, 0], fn: () => (C.sfx('rustle'), C.confetti(x, z, '#5a2d82', 8), C.toast('<b>🫐 Jamuns!</b> They fall all round you.')) });
   }
   {
     // home: the pink house, open upstairs, its door leads inside
@@ -295,7 +295,7 @@ export function buildPlaces(C) {
       hologram(g, s, X, 2.25, -5.6, 0.8);
       s.act(X, 1, -4.4, { kind: 'toast', verb: 'Read', label: a.name, text: `<b>🏆 ${a.name}</b><br>${a.detail}`, r: 1.6 });
     });
-    s.act(0, 1, -7.6, { kind: 'call', verb: 'Take', label: 'a bow', r: 2.2, fn: () => (C.sfx('cheer'), C.confetti(...s.at(0, -5), '#ffd45e', 60), C.pose('cheer', 3)) });
+    s.act(0, 1, -7.6, { kind: 'call', verb: 'Take', label: 'a bow', r: 2.2, fn: () => (C.sfx('cheer'), C.confetti(...s.at(0, -5), '#ffd45e', 60)) });
   }
   {
     const s = C.claim([-70, -120], 15, 'awards');
@@ -450,7 +450,7 @@ export function buildPlaces(C) {
       for (const x of [-2.2, 2.2]) B.cyl(metal('#4b3a55'), 0.05, 0.05, 3.2, x, 0, -0.6, q.F, 5);
       B.box(neon(c), 4.6, 0.06, 0.06, 0, 2.5, 1.8, q.F);
       if (i % 2 === 0 || i === 3) q.npc(0, 0, -0.7, 0, i % 4 ? 'wave' : 'talk', { role: 'Vendor', lines: ['Fresh this morning!', 'Take two, the second one’s for the road.'] });
-      if (i < 4) q.act(0, 0, 2, { kind: 'food', verb: 'Try', label: ['an orange', 'a mango', 'a guava', 'a sugarcane juice'][i], r: 1.8 });
+      if (i < 4) q.act(0, 0, 2, { kind: 'food', verb: 'Try', label: ['an orange', 'a mango', 'a guava', 'a sugarcane juice'][i], r: 1.8, to: [0, 0] });
     }
     s.stringLights(-5, 4.6, -11, 5, 4.6, 11);
     s.stringLights(5, 4.6, -11, -5, 4.6, 11, 0.7, '#ff9a5a');
@@ -555,7 +555,7 @@ export function buildPlaces(C) {
     let col = 0;
     const paint = [];
     for (let i = 0; i < 6; i++) B.cyl(matt(['#ff4f9e', '#22b8d0', '#ffb02e', '#7a4bd0', '#4fae5c', '#2b2230'][i]), 0.24, 0.24, 0.5, -2.4 + i * 0.9, 0, 6, s.F, 10);
-    s.act(0, 0, 5.2, { kind: 'call', verb: 'Throw paint at', label: 'the wall', r: 3.4, fn: (P) => {
+    s.act(0, 0, 5.2, { kind: 'call', verb: 'Throw paint at', label: 'the wall', r: 3.4, to: [0, 60], fn: (P) => {
       const lx = (P.x - s.x) * s.c - (P.z - s.z) * s.s;
       const px = 256 - (lx / 7.8) * 512 + (Math.random() - 0.5) * 90;
       const py = 60 + Math.random() * 110;
@@ -570,7 +570,6 @@ export function buildPlaces(C) {
       c.fillRect(px - 3, py, 6, 30 + Math.random() * 60);
       tex.needsUpdate = true;
       C.sfx('splash');
-      C.pose('wave', 0.8);
       paint.push(1);
     } });
     sign(B, text('Paint this wall', { fg: '#ff8ec4' }), 0.7, 0, 4.1, 6.75, s.F, { yaw: Math.PI });
@@ -748,7 +747,7 @@ export function buildPlaces(C) {
       }
       q.put(set, 0, y, -0.4);
       let fr = 0;
-      q.act(0, y, 1.2, { kind: 'call', verb: 'Shoot', label: 'one frame of clay', r: 2.2, fn: () => {
+      q.act(0, y, 1.2, { kind: 'call', verb: 'Shoot', label: 'one frame of clay', r: 2.2, to: [0, -0.4], fn: () => {
         fr++;
         body.forEach((m, k) => (m.position.y = 1.15 + Math.abs(Math.sin(fr * 0.5 + k)) * 0.4) && (m.rotation.z = Math.sin(fr * 0.7 + k) * 0.6) && m.scale.setScalar(0.85 + Math.abs(Math.cos(fr * 0.4 + k)) * 0.4));
         C.sfx('camera');
@@ -859,7 +858,7 @@ export function buildPlaces(C) {
       B.box(matt('#fff1dc'), 0.7, 0.9, 0.6, -1.8 + i * 0.9, 0, -1.2, a.F);
     }
     let won = 0;
-    a.act(0, 0, 2.4, { kind: 'call', verb: 'Toss', label: 'a ring', r: 2, fn: () => {
+    a.act(0, 0, 2.4, { kind: 'call', verb: 'Toss', label: 'a ring', r: 2, to: [0, -1.4], fn: () => {
       const k = Math.floor(Math.random() * 5);
       const hit = Math.random() < 0.55;
       const m = new THREE.Mesh(new THREE.TorusGeometry(0.24, 0.04, 6, 20).rotateX(Math.PI / 2), glowing('#ffd45e'));
@@ -868,7 +867,6 @@ export function buildPlaces(C) {
       scene.add(m);
       let u = 0;
       const off = hit ? 0 : 0.45;
-      C.pose('wave', 0.6);
       C.each((t, dt) => {
         if (u >= 1) return;
         u = Math.min(1, u + dt * 1.6);
@@ -888,7 +886,7 @@ export function buildPlaces(C) {
       b.put(m, -1.9 + (i % 6) * 0.76, 1.75 + Math.floor(i / 6) * 0.85, -1.6);
       bal.push(m);
     }
-    b.act(0, 0, 2.4, { kind: 'call', verb: 'Burst', label: 'a balloon', r: 2, fn: () => {
+    b.act(0, 0, 2.4, { kind: 'call', verb: 'Burst', label: 'a balloon', r: 2, to: [0, -1.6], fn: () => {
       const up = bal.filter((m) => m.visible);
       const m = up[Math.floor(Math.random() * up.length)];
       if (m) {
@@ -899,7 +897,7 @@ export function buildPlaces(C) {
       if (up.length <= 1) (C.toast('<b>🎈 Every last one!</b>'), setTimeout(() => bal.forEach((q) => (q.visible = true)), 2500));
     } });
     const c = stall(11, -3, -0.6, 'Kulfi & jalebi', '#ffb02e');
-    c.act(0, 0, 2.4, { kind: 'food', verb: 'Try', label: 'a malai kulfi', r: 2 });
+    c.act(0, 0, 2.4, { kind: 'food', verb: 'Try', label: 'a malai kulfi', r: 2, to: [0, 0] });
     for (let i = 0; i < 4; i++) s.table(-6 + i * 4, 0, 6, { umbrella: ['#ff7eb0', '#ffd34d', '#4fc4c0', '#a56bff'][i] });
     s.stringLights(-12, 5.6, -8, 12, 5.6, 9);
     s.stringLights(12, 5.6, -8, -12, 5.6, 9, 1, '#ff9ac4');

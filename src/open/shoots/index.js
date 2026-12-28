@@ -18,6 +18,9 @@ import { line } from '../gps.js';
 import { floorAt, collide } from '../phys.js';
 import { giveProp } from '../../characters.js';
 import { MISSIONS, cover } from '../covers.js';
+import { createActing } from './acting.js';
+import { createStage } from './stage.js';
+import { BRIEF } from './brief.js';
 
 const UP = 0.42; // (what a wheel can climb)
 
@@ -43,7 +46,9 @@ export function createShoots(D) {
   let props = null;
   let way = null;
   let trade = null;
+  const acting = (state.acting = createActing(player, state, C));
   const env = {
+    acting, SETOF: (id) => SHOOTS.find((q) => q.id === id).set,
     stick, skill: (id) => trade?.skill(id) || 1, skills: () => trade?.skills() || [],
     ...D, sets, save, spec: D.spec, line,
     keep: G.keep, xp: G.xp, badges: G.badges,
@@ -66,8 +71,13 @@ export function createShoots(D) {
       state.pitch = 0.2;
     },
     pose(kind) {
-      if (kind === 'phone' && !props) props = giveProp(player, 'phone');
-      if (props) props.visible = kind === 'phone';
+      if (kind === 'phone') kind = 'cCall';
+      const ring = kind === 'cCall' || kind === 'cFilm';
+      if (ring && !props) props = giveProp(player, 'phone');
+      if (props) props.visible = ring;
+      // (what your hands are full of goes with you; anything else, you stand still for)
+      acting.hands = /^[cd][A-Z]/.test(kind || '') ? kind : null;
+      if (acting.hands) kind = null;
       state.pose = kind;
       state.poseUntil = kind ? C.time + 60 : 0;
     },
@@ -128,12 +138,18 @@ export function createShoots(D) {
       player.root.visible = true;
       way = null;
       env.pose(null);
+      acting.clear();
+      state.sway = 0;
+      state.close = 0;
       C.traffic.course = null;
       if (state.indoor?.id === 'prompt' || state.indoor?.id === 'frame') D.leaveRoom(true);
       trade?.ended();
       G.repaint();
     },
   };
+  env.stage = createStage(env, C);
+  env.brief = (id) => BRIEF[id];
+  env.cover = cover;
   const kit = createKit(env);
   trade = createTrade({ env, G, SHOOTS, ART, sets, kit });
 
@@ -141,10 +157,11 @@ export function createShoots(D) {
     const def = SHOOTS.find((q) => q.id === id);
     if (!def) return;
     G.clear();
-    // from wherever you were: the first scene fades in on the set
-    if (state.indoor) D.leaveRoom(true);
-    env.off();
-    kit.play(def);
+    // from wherever you were: a loading screen, and the first scene comes up on the set
+    kit.play(def, () => {
+      if (state.indoor) D.leaveRoom(true);
+      env.off();
+    });
   }
   const near = (x, y, z) => {
     for (const d of SHOOTS) {
@@ -193,6 +210,7 @@ export function createShoots(D) {
         // (nobody by the ring: they look round at whoever walks in)
         if (on && !kit.run && Math.hypot(state.pos.x - S.start.x, state.pos.z - S.start.z) < 6) for (const a of Object.values(S.who)) if (['point', 'wave', 'present'].includes(a.was)) a.face(state.pos.x, state.pos.z);
       }
+      env.stage.update(t, dt, P);
       cone.visible = !!way && !kit.film;
       if (way) {
         cone.position.set(way.x, way.y + 2.6 + Math.sin(t * 4) * 0.15, way.z);

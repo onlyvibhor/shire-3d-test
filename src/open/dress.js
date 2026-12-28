@@ -41,7 +41,7 @@ function setStall(s, r, i) {
   B.box(neon('#ffd27a'), 1, 0.5, 0.04, 0.8, 1, -0.84, s.F);
   s.block(3, 2, 0, 0, 1.2, 0.1);
   s.npc(-0.4, 0, -0.35, 0, i % 3 ? 'talk' : 'wave', { role: name, lines: [LINES[i % LINES.length], LINES[(i + 2) % LINES.length]] });
-  s.act(0, 0, 1.7, { kind: 'food', verb: 'Try', label, r: 1.7 });
+  s.act(0, 0, 1.7, { kind: 'food', verb: 'Try', label, r: 1.7, to: [0, 0] });
 }
 // two humming machines
 const vending = (s, r, i) => s.breakable('machine', 9, 1.6, () => setVending(s, r, i));
@@ -56,7 +56,7 @@ function setVending(s, r, i) {
   }
   B.box(stone('#c67865'), 2.7, 0.14, 1.1, 0, -0.06, 0, s.F);
   s.block(2.4, 0.8, 0, 0, 2.1, 0);
-  s.act(0, 0, 1.2, { kind: 'food', verb: 'Buy', label: 'a fizzy masala soda', r: 1.5 });
+  s.act(0, 0, 1.2, { kind: 'food', verb: 'Buy', label: 'a fizzy masala soda', r: 1.5, to: [0, 0] });
 }
 // a tree in a carved planter you can sit on
 function planter(s, r, i) {

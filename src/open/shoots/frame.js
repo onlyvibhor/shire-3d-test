@@ -240,7 +240,7 @@ export const frame = {
         const reach = u < 0.35 ? mix(16, 4.2, clamp(u / 0.35)) : u < 0.7 ? mix(4.2, -0.6, Math.sin(((u - 0.35) / 0.35) * Math.PI) ** 0.7) : mix(4.2, 16, (u - 0.7) / 0.3);
         paw.position.set(pawX + Math.sin(pawT * 5) * (u > 0.3 && u < 0.7 ? 0.9 : 0.1), u < 0.35 ? 1.2 : 0, reach);
         const d = Math.hypot(paw.position.x - x, paw.position.z - z);
-        if (d < 1.35 && u > 0.33 && u < 0.72) (state.vz = -5), (state.vx = x > paw.position.x ? 5 : -5), m.sfx('bump', { gap: 0.6 });
+        if (d < 1.35 && u > 0.33 && u < 0.72) (state.vz = -5), (state.vx = x > paw.position.x ? 5 : -5), held || env.acting.do('dMiss', 0.6), m.sfx('bump', { gap: 0.6 });
         const hd = Math.hypot(paw.position.x - hero.position.x, paw.position.z - hero.position.z);
         if (!held && hd < 1.25 && u > 0.33 && u < 0.72 && !paw.hit) {
           paw.hit = true;
@@ -299,6 +299,7 @@ export const frame = {
             held = false;
             done = over < 1.6;
             env.pose(null);
+            env.acting.do('cPut', 0.5, true);
             // (near enough snaps the last little bit, the steadier your hand the more)
             const k = clamp(1 - over / (0.62 * m.more('eye', 0.12)));
             hero.position.set(mix(hero.position.x, M.x, 0.35 + k * 0.65), 0, mix(hero.position.z, M.z, 0.35 + k * 0.65));
@@ -306,7 +307,7 @@ export const frame = {
             m.sfx('stamp');
           });
         } else if (near < 1.35 && !paw.fly) {
-          m.action(hero.rotation.z > 1 || hero.rotation.z < -1 ? 'Stand it up' : 'Pick it up', 'e', () => ((held = true), (done = false), env.pose('carry'), m.sfx('collect')));
+          m.action(hero.rotation.z > 1 || hero.rotation.z < -1 ? 'Stand it up' : 'Pick it up', 'e', () => ((held = true), (done = false), (env.player.load = 0.3), env.acting.face(hero.position.x + O.x, hero.position.z + O.z), env.pose('cHold'), env.acting.do('cPick', 0.5, true), m.sfx('collect')));
         } else m.action(null);
         ghost.visible = !done || held;
         const out = !inShot(x, z);

@@ -30,7 +30,7 @@ const COMMENTS = [
   { who: 'meera.k', q: 'My bottle came broken and nobody answers the phone.', a: ['Haha, now THAT’S a fizz', 'Copy, paste: “We value your feedback”', 'That’s on us. A new one’s coming today, I’ll check it myself'], pts: [0, 0.2, 1], re: ['Oh no. Oh no no. Screenshots. SCREENSHOTS.', 'She’s replied “do you, though”. It has more likes than us.', 'She’s come back to say thank you. In public. Gold.'] },
   { who: 'a_rival_cola', q: 'cute dance. who are you again?', a: ['The one they’re all dancing to', 'Call our lawyer', 'Say nothing. Cry a little'], pts: [1, 0, 0.4], re: ['The whole feed has gone “OOOOH”.', 'You’ve lawyered an emoji fight. We’re the joke now.', 'Dignified. Damp, but dignified.'] },
 ];
-const STEPS = { w: ['↑', 'cheer'], a: ['←', 'wave'], s: ['↓', 'box'], d: ['→', 'point'] };
+const STEPS = { w: ['↑', 'dUp'], a: ['←', 'dLeft'], s: ['↓', 'dDown'], d: ['→', 'dRight'] };
 
 function build(id, m, p, face) {
   const g = new THREE.Group();
@@ -291,13 +291,15 @@ export const always = {
         } else if (a === 1) {
           kind = true;
           q.T.up = true;
-          env.pose('box');
-          m.sfx('fruit');
-          await m.wait(1.4);
+          for (let k = 0; k < 2; k++) {
+            env.acting.do('cPick', 0.95, true);
+            await m.wait(0.45);
+            m.sfx('fruit');
+            await m.wait(0.55);
+          }
           c.act = 'cheer';
           m.sfx('cheer');
           await m.say(c, 'Every last one. Here, take a mango. Take two. What’s your drink called? I’ll tell people.');
-          env.pose(null);
           gain(2600);
         } else {
           await m.say(c, 'It’s all right. It’s all right. I’ve got it.');
@@ -307,7 +309,12 @@ export const always = {
         continue;
       }
       // ----- through the phone -----
-      env.pose('phone');
+      // phone up, and then through it
+      const [fx, fz] = [q.x - P.x, q.z - P.z].map((d) => d / (Math.hypot(q.x - P.x, q.z - P.z) || 1));
+      env.acting.face(q.x, q.z);
+      env.pose('cFilm');
+      m.cut((u) => ({ pos: [P.x - fx * (2.1 - u * 0.5) + fz * 0.95, P.y + 1.75, P.z - fz * (2.1 - u * 0.5) - fx * 0.95], look: [P.x + fx * 3, P.y + 1.35, P.z + fz * 3], fov: 46 }), 0.9);
+      await m.wait(0.95);
       env.hide(true);
       m.sfx('camera');
       if (q.id === 'cow') m.sfx('moo');
@@ -420,7 +427,7 @@ export const always = {
       creator.root.visible = true;
       m.music('festival', 0.9);
       m.sky(2, 2, 0);
-      m.cut((_, t) => ({ pos: at(0.4 + Math.sin(t * 0.35) * 4.2, 1.9 + Math.sin(t * 0.2) * 0.5, 15.4), look: at(0.4, 1.7, 6.6), fov: 52 }));
+      m.cut((_, t) => ({ pos: at(0.4 + Math.sin(t * 0.35) * 2.2, 1.7 + Math.sin(t * 0.2) * 0.3, 13.5), look: at(0.4, 1.15, 7.4), fov: 50 }));
     });
     const N = 18;
     const seq = Array.from({ length: N }, (_, i) => 'wdas'[(i * 3 + (i >> 1) + ((i * i) >> 3) + voice.id) % 4]);
@@ -463,12 +470,13 @@ export const always = {
         if (good) {
           hits++;
           streak++;
-          env.pose(STEPS[seq[k]][1]);
-          state.heading = s.yaw + (seq[k] === 'a' ? 0.7 : seq[k] === 'd' ? -0.7 : 0);
+          env.acting.do(STEPS[seq[k]][1], beat * 0.96, true);
+          state.heading = s.yaw;
           join(3 + Math.min(3, streak >> 2));
           if (streak % 5 === 0) m.word(['Lovely!', 'The whole street!', 'They know it!'][(streak / 5) % 3]), C.confetti(P.x, P.z, ['#ff4f9e', '#ffcf4a', '#35c7d6'][k % 3], 40, P.y + 3);
         } else {
           streak = 0;
+          env.acting.do('dMiss', beat * 0.8, true);
           m.sfx('wrong');
           const gone = crowd.list.at(-1);
           if (gone && crowd.list.length > 6) gone.mood = 0;

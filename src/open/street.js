@@ -47,7 +47,7 @@ function noodles(s, r, i) {
     for (let k = 0; k < 8; k++) B.box(neon(c[k % 5]), 0.2, 0.18 + ((k * 3 + i) % 4) * 0.1, 0.02, -1.25 + k * 0.36, 1.8, -0.84, s.F);
     s.block(3.3, 2, 0, 0, 1.2, 0);
     s.npc(0, 0, -0.45, 0, i % 2 ? 'talk' : 'wave', { role: 'Noodle counter', lines: ['Hot, sour, and faster than your render.', 'Sit. The rain’s only light tonight.', 'Everyone from the towers eats here. Everyone.'] });
-    s.act(0, 0, 1.7, { kind: 'food', verb: 'Try', label: 'a bowl of ker sangri noodles', r: 1.7 });
+    s.act(0, 0, 1.7, { kind: 'food', verb: 'Try', label: 'a bowl of ker sangri noodles', r: 1.7, to: [0, 0] });
   }, { cloth: '#ff4f9e', food: true });
 }
 // an arch of light across a road: `half` clear each way

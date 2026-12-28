@@ -1,5 +1,6 @@
 // Things the scripts share: a crowd that costs almost nothing, a light to walk towards, places to put
 // things, and people who are only on the phone.
+import { pad } from '../pad.js';
 import * as THREE from 'three';
 import { Model } from './model.js';
 import { roadGap } from '../plan.js';
@@ -102,9 +103,9 @@ export function pin(m, color = '#ffcf4a') {
   const c = new THREE.Color(color);
   const g = new THREE.Group();
   const beam = new THREE.Mesh(beamGeo, new THREE.ShaderMaterial({
-    transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, uniforms: { c: { value: c.clone().multiplyScalar(1.5) } },
+    transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, uniforms: { c: { value: c.clone().multiplyScalar(1.5) }, k: { value: 1 } },
     vertexShader: 'varying float h; void main(){ h = position.y / 14.0; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-    fragmentShader: 'varying float h; uniform vec3 c; void main(){ gl_FragColor = vec4(c, pow(1.0 - h, 1.8) * 0.55); }',
+    fragmentShader: 'varying float h; uniform vec3 c; uniform float k; void main(){ gl_FragColor = vec4(c, pow(1.0 - h, 1.8) * 0.55 * k); }',
   }));
   const tip = new THREE.Mesh(new THREE.ConeGeometry(0.4, 0.8, 4).rotateX(Math.PI), new THREE.MeshBasicMaterial({ color: c.clone().multiplyScalar(1.3), toneMapped: false }));
   beam.material.userData.looked = tip.material.userData.looked = true;
@@ -122,6 +123,10 @@ export function pin(m, color = '#ffcf4a') {
       tip.material.color.set(k).multiplyScalar(1.3);
     },
     update(t) {
+      // (it's to find the place by: once you're there it's out of your way)
+      const P = m.env.pos;
+      const d = Math.min(Math.hypot(g.position.x - P.x, g.position.z - P.z), Math.hypot(g.position.x - m.env.camera.position.x, g.position.z - m.env.camera.position.z));
+      beam.material.uniforms.k.value = clamp((d - 2.2) / 5);
       (tip.position.y = (this.up || 2.6) + Math.sin(t * 4) * 0.2), (tip.rotation.y = t * 2);
     },
   };
@@ -233,3 +238,20 @@ export const poster = ({ bg, ink, hot, name, line, art }) => (c, w, h) => {
   while (c.measureText(line).width > w * 0.52);
   c.fillText(line, 46, h * 0.86);
 };
+
+// a button you hold: Space, the pad's A, or a thumb on the glass
+export function holdButton(m, label) {
+  const v = m.view(`<button class="cups"><kbd>${pad.on ? 'A' : 'Space'}</kbd>${label}</button>`);
+  v.style.pointerEvents = 'none';
+  const btn = v.firstChild;
+  let thumb = false;
+  btn.onpointerdown = (e) => (e.preventDefault(), (thumb = true));
+  const up = () => (thumb = false);
+  addEventListener('pointerup', up);
+  addEventListener('pointercancel', up);
+  m.after(() => (removeEventListener('pointerup', up), removeEventListener('pointercancel', up)));
+  return {
+    get on() { return thumb || m.held(' ') || !!pad.held[0]; },
+    show: (now, on) => (btn.className = `cups ${now && !on ? 'is-now' : ''} ${on ? 'is-on' : ''}`),
+  };
+}

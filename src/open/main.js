@@ -51,6 +51,7 @@ import { createGarage, createDriver, createTraffic, createPeople } from './life.
 import { createCityMap } from './map.js';
 import { createGame } from './game.js';
 import { CARS, MOTO } from '../carspecs.js';
+import { createBodies } from './bodies.js';
 import { createPace } from './pace.js';
 import { createShell } from './shell.js';
 
@@ -891,16 +892,21 @@ const cups = AWARDS.slice(0, C.golden.length).map((award, i) => {
 });
 
 // ---------- using things ----------
-const eat = (label) => {
+const bodies = createBodies({ C, state, player, driver, scene: world, carrying: () => effects.job && !game?.shoots?.run && !state.indoor });
+const eat = (a) => {
+  const fed = () => {
+    state.fast = 1.25;
+    state.fastUntil = C.time + 40;
+    sfx('sip');
+    toast(`<b>${a.label[0].toUpperCase()}${a.label.slice(1)}.</b> That hit the spot. You’re a bit quicker for a while.`, 2600);
+  };
+  if (bodies.eat(a, fed)) return;
   state.pose = 'coffee';
   state.poseUntil = C.time + 3.2;
   state.cup ||= giveProp(player, 'cup');
   state.cup.visible = true;
   state.prop = C.time + 3.4;
-  state.fast = 1.25;
-  state.fastUntil = C.time + 40;
-  sfx('sip');
-  toast(`<b>${label[0].toUpperCase()}${label.slice(1)}.</b> That hit the spot. You’re a bit quicker for a while.`, 2600);
+  fed();
 };
 const chapterPage = (i) => ui.openCareer(CHAPTERS[i], { chapters: CHAPTERS, go: (k) => game.tellCareer(k), visit: travelTo });
 // a place, introduced: as a scene out in the city, on its card indoors
@@ -908,11 +914,13 @@ function tell(id) {
   const p = PLACES.find((q) => q.id === id);
   if (!game.scenes.room(p) && !game.scenes.place(p)) ui.showPlace(p, { expand: true });
 }
-function act(a) {
-  if (!a || entering) return;
+function act(a, done = false) {
+  if (!a || entering || (!done && bodies.busy)) return;
   if (!['enter', 'exit', 'project', 'call'].includes(a.kind)) sfx('interact');
   const k = a.kind;
-  game?.did(a);
+  if (!done) game?.did(a);
+  // (your hands first, then whatever it is they do)
+  if (!done && ['call', 'find', 'egg'].includes(k) && bodies.act(a, () => act(a, true))) return;
   if (k === 'game') a.fn();
   else if (k === 'project') game?.present(a.slug) || ui.openProject(a.slug);
   else if (k === 'getin') getIn(a.v);
@@ -932,7 +940,7 @@ function act(a) {
   else if (k === 'home' || k === 'fun') tell(k);
   else if (k === 'toast') ui.toast(a.text, 5500);
   else if (k === 'poster') ui.toast(`<b>${a.item.title}</b> ${a.item.year ? `(${a.item.year})` : ''}<br>${a.item.note || ''}`, 6000);
-  else if (k === 'food') eat(a.label);
+  else if (k === 'food') eat(a);
   else if (k === 'scope') state.scope = { yaw: state.heading + Math.PI, pitch: -0.05, fov: 20 };
   else if (k === 'sit') sit(a);
   else if (k === 'enter') enterRoom(a.room);
@@ -1097,7 +1105,7 @@ function cycleCam() {
 document.getElementById('btn-cam').addEventListener('click', cycleCam);
 
 function jump() {
-  if (state.mode !== 'walk' || state.play) return;
+  if (state.mode !== 'walk' || state.play || bodies.busy) return;
   if (state.seat) return void (state.seat = null);
   if (moves.on) return void moves.leap();
   if (player.react) return;
@@ -1145,7 +1153,8 @@ function walk(dt) {
   if (stick.active) (ix += stick.x), (iz += stick.y);
   (ix += pad.lx), (iz += pad.ly);
   // knocked down: nothing to do but get up
-  if (player.react && player.react.type === 'fall') ix = iz = 0;
+  if ((player.react && player.react.type === 'fall') || bodies.busy) ix = iz = 0;
+  bodies.hold();
   const mag = Math.min(1, Math.hypot(ix, iz));
   state.wants = mag > 0.3;
   if (mag > 0.1 && state.scope) state.scope = null;
@@ -1326,7 +1335,8 @@ function walk(dt) {
   }
   const g = floorAt(P.x, P.z, P.y);
   const wasAir = state.air;
-  if (g < SEA - 0.6 && P.y < SEA - 0.9) {
+  // (the bottom of a stepwell is lower than the sea, but it isn't in it)
+  if (g < SEA - 0.6 && P.y < SEA - 0.9 && ground(P.x, P.z) < SEA - 0.5) {
     // in the water: up to the chest, slowly back to the shore
     if (!state.swim) (sfx('splash'), fx.splash(P.x, SEA, P.z));
     state.swim = true;
@@ -1599,6 +1609,7 @@ function createEffects() {
   return {
     api,
     night: () => {},
+    get job() { return !!job; },
     mark: () => (job ? [[job.x, job.z, '#ffd45e', 8]] : []),
     update(t, dt) {
       if (live > 0) {
@@ -1695,7 +1706,7 @@ function camY(y, dt) {
 }
 const hud = createDriveHUD();
 // the eye trails a little behind what it's watching
-const lag = { x: 0, z: 0, side: 0, pull: 0, yaw: 0 };
+const lag = { x: 0, z: 0, side: 0, pull: 0, yaw: 0, close: 0 };
 function aim(dt, t) {
   let fov = 58;
   if (state.shot) {
@@ -1774,9 +1785,14 @@ function aim(dt, t) {
       lag.pull = near(lag.pull, run * 0.5, 3);
       fov = 58 + run * 7;
     }
-    const want = (state.indoor ? Math.min(4.6, state.dist) : state.safe ? Math.max(7.4, state.dist) + lag.pull : state.play ? 7.5 : drive ? CARCAMS[carCam][1] + lag.pull : (moves.on?.kind === 'climb' ? Math.max(5.4, state.dist) : state.dist) + lag.pull);
-    const cp = Math.cos(state.pitch);
-    const dir = tmp.set(Math.sin(state.yaw) * cp, Math.sin(state.pitch), Math.cos(state.yaw) * cp);
+    let want = (state.indoor ? Math.min(4.6, state.dist) : state.safe ? Math.max(7.4, state.dist) + lag.pull : state.play ? 7.5 : drive ? CARCAMS[carCam][1] + lag.pull : (moves.on?.kind === 'climb' ? Math.max(5.4, state.dist) : state.dist) + lag.pull);
+    // (hands doing something you want to see: in close, and round to where you can see them)
+    lag.close = drive || state.indoor ? 0 : near(lag.close, state.close || 0, 4.5);
+    if (lag.close > 0.01) (want += (2.35 - want) * lag.close), (eye.y -= 0.3 * lag.close);
+    const pitch = state.pitch + (0.34 - state.pitch) * lag.close * 0.8;
+    const yaw = state.yaw + lag.close * 1.15;
+    const cp = Math.cos(pitch);
+    const dir = tmp.set(Math.sin(yaw) * cp, Math.sin(pitch), Math.cos(yaw) * cp);
     // come in if something's in the way
     let free = want;
     if (state.indoor) {
@@ -1826,6 +1842,8 @@ function aim(dt, t) {
     player.root.visible = !(drive && driver.car.obj.userData.hide) && camDist > (drive ? 0 : 0.95);
     snap = false;
   }
+  // (a wind strong enough to feel in the picture)
+  if (state.sway) camera.rotateZ((Math.sin(t * 7.3) + Math.sin(t * 11.9)) * 0.006 * state.sway), camera.rotateX(Math.sin(t * 9.1) * 0.004 * state.sway);
   fovNow += (fov - fovNow) * (state.shot ? 1 : Math.min(1, dt * 6));
   if (Math.abs(camera.fov - fovNow) > 0.01) {
     camera.fov = fovNow;
@@ -1920,7 +1938,7 @@ function tick(dt) {
     if (state.prop && state.prop < t) ((state.cup.visible = false), (state.prop = 0));
     const rolling = t - (state.rollAt ?? -9) < 0.62;
     if (rolling) player.mv = { u: (t - state.rollAt) / 0.62 };
-    const pose = state.play ? state.play.pose : state.seat ? 'sit' : moves.pose(player) || (state.swim ? 'swim' : state.air > 0.14 ? (state.vy > -3 ? 'jump' : 'fall') : rolling ? 'roll' : state.landed > t - 0.3 ? 'land' : state.skid > 0.12 ? 'skid' : state.poseUntil > t && state.speed < 1 ? state.pose : state.speed > 0.15 ? 'walk' : 'idle');
+    const pose = state.play ? state.play.pose : state.seat ? 'sit' : moves.pose(player) || (state.swim ? 'swim' : null) || state.acting?.pose(state.speed) || (state.air > 0.14 ? (state.vy > -3 ? 'jump' : 'fall') : rolling ? 'roll' : state.landed > t - 0.3 ? 'land' : state.skid > 0.12 ? 'skid' : state.poseUntil > t && state.speed < 1 ? state.pose : state.speed > 0.15 ? 'walk' : 'idle');
     player.stride = (player.stride || 0) + dt * (4.2 + state.speed * 1.05);
     // one pose melts into the next, and the body leans into its turns
     if (pose !== state.was) (state.from = state.was), (state.was = pose), (state.mix = 0);
@@ -1933,8 +1951,10 @@ function tick(dt) {
     const cy = driver.car.spec.id === 'cycle';
     player.crank = driver.car.obj.userData.crank?.() || 0;
     animate(player, cy ? 'cycle' : 'ride', t, state.speed);
+    state.acting?.ride(dt);
   }
   for (const h of C.hooks) h(t, dt, P);
+  bodies.update(t, dt);
   if (state.indoor) for (const u of state.indoor.updaters) u.update(t, dt);
   else {
     C.garage.update(P, dt);
@@ -2149,7 +2169,7 @@ tick(0.016);
 await finishLoading({ renderer, scene, camera, render: () => renderer.render(scene, camera) });
 game.attach(createShoots({
   filmTo,
-  C, ui, state, driver, player, camera, world, projects: PROJECTS, sets, sfx: say, sting, fx, setSky, goSet, light: lightSet, getIn, getOut, putAt, leaveRoom,
+  C, ui, state, driver, player, camera, scene, renderer, world, projects: PROJECTS, sets, sfx: say, sting, fx, setSky, goSet, light: lightSet, getIn, getOut, putAt, leaveRoom,
   G: game.lend, spec: (id) => [...CARS, MOTO].find((q) => q.id === id), sun: () => sunDir, img: (n) => n,
   backdrop: (c) => state.indoor && (scene.background ||= new THREE.Color()).copy(c),
   openReal: (slug) => ui.openProject(slug),

@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { floorAt } from '../phys.js';
 import { Model } from './model.js';
 import { actor, spot } from './sets.js';
+import { mix } from './kit.js';
 import { Crowd, pin, caller, clamp, turnTo, cue, ARROWS, dress, poster } from './tools.js';
 
 const IDEAS = [
@@ -162,10 +163,37 @@ export const doors = {
       return top.set(x, y, z);
     };
     await m.fade(() => {
-      env.stand(s, 5.6, 8.6, [-12, -7]);
+      env.stand(s, 3.4, 6.4, [-12, -7]);
       m.hold(true);
       m.music('walk:creative:1', 0.55);
       m.cut({ pos: at(9, 6.5, 14), look: at(-4, 5, -6), fov: 54 });
+    });
+    env.pose('cJoy');
+    // you drive it from up on a scaffold, where you can see over everything (and be seen doing it)
+    const PX = 9.15;
+    const PZ = 5.1;
+    const PY = 7.15;
+    const perch = new Model().use('metal');
+    for (const x of [-0.95, 0.95]) for (const z of [-0.95, 0.95]) perch.cyl(0.05, 0.05, PY + (z < 0 ? 0.95 : 0), x, (PY + (z < 0 ? 0.95 : 0)) / 2, z, '#ffcf4a');
+    for (let y = 1.2; y < PY - 0.4; y += 1.45) for (const q of [-0.95, 0.95]) perch.box(1.9, 0.05, 0.05, 0, y, q, '#d9a52c').box(0.05, 0.05, 1.9, q, y + 0.12, 0, '#d9a52c');
+    perch.box(1.9, 0.05, 0.05, 0, PY + 0.92, -0.95, '#ffcf4a').use('matt').box(2.2, 0.12, 2.2, 0, PY - 0.07, 0, '#8a5a3a');
+    const tower = m.add(perch.done());
+    tower.position.set(...at(PX, 0, PZ));
+    tower.rotation.y = s.yaw;
+    let perched = true;
+    m.each(() => {
+      if (!perched) return;
+      state.pos.set(...at(PX, PY, PZ));
+      state.vx = state.vy = state.vz = 0;
+    });
+    // (the box it's all driven from, on a strap)
+    const box = m.add(new Model().box(0.42, 0.15, 0.24, 0, 0, 0, '#ffcf4a', undefined, 0.02).box(0.1, 0.03, 0.1, 0, 0.09, 0.03, '#e8283c').use('metal').cyl(0.014, 0.014, 0.12, -0.13, 0.13, 0, '#2b2b33').cyl(0.014, 0.014, 0.12, 0.13, 0.13, 0, '#2b2b33').done());
+    m.each(() => {
+      box.visible = env.acting.hands === 'cJoy';
+      if (!box.visible) return;
+      env.acting.between(box.position);
+      box.position.y -= 0.13;
+      box.rotation.y = state.heading;
     });
     m.line(rigger, 'Left and right swings the arm. Up and down runs the hook out and in. And let it settle before you drop it!');
     m.keys([['lr', 'Swing the arm'], ['ud', 'Run the hook out and in'], ['e', 'Lower it']]);
@@ -196,7 +224,6 @@ export const doors = {
       m.rig(() => {
 
 
-
         cam.lerp(dir.set((load.x + T.x) / 2, (load.y + T.y) / 2 + 1.2, (load.z + T.z) / 2), 0.08);
         const [px, py, pz] = at(8.5, 10.5, 12.5);
         return { pos: [px, py, pz], look: [cam.x, cam.y, cam.z], fov: 46 };
@@ -208,6 +235,9 @@ export const doors = {
         craneT -= dt;
         light.update(m.t);
         const a = drop ? { x: 0, y: 0 } : m.axis();
+        env.player.jx = mix(env.player.jx || 0, a.x, Math.min(1, dt * 9));
+        env.player.jy = mix(env.player.jy || 0, a.y, Math.min(1, dt * 9));
+        env.acting.face(load.x, load.z);
         vth += ((-a.x * 0.34) - vth) * Math.min(1, dt * 3);
         vr += ((a.y * 4.6) - vr) * Math.min(1, dt * 3);
         const nth = clamp(th + vth * dt, -0.95, 0.75);
@@ -269,6 +299,8 @@ export const doors = {
       await m.wait(0.7);
     }
     line.visible = false;
+    perched = false;
+    env.pose(null);
     m.bed('crane', 0);
     light.at(null);
 
@@ -288,6 +320,7 @@ export const doors = {
     };
     await m.fade(() => {
       m.hud(null);
+      tower.visible = false;
       env.stand(s, 1.2, 8.4, [0, 13]);
       m.sky(1, 'dusk', 0.5);
       m.cut({ pos: at(3.6, 2.4, 5.4), look: at(0, 2, 13), fov: 48 });
@@ -368,6 +401,13 @@ export const doors = {
         busy = false;
         return finish(j);
       }
+      // whatever it is, you do it
+      const w = W(j.at[0] + (j.n > 1 ? 1.1 : 0), 0, j.at[1] - (j.n > 1 ? 2.2 : 0));
+      if (j.n > 1 || Math.hypot(w.x - env.pos.x, w.z - env.pos.z) > 0.5) env.acting.face(w.x, w.z);
+      if (j.n > 1) env.acting.do('cKick', 0.44, true);
+      else if (j.id === 'gate') state.heading = s.yaw, env.acting.do('cPush', 1.1, true);
+      else if (j.id === 'kid') env.acting.do('cReply', 0.9, true);
+      else env.acting.do(j.half ? 'cPut' : 'cPick', 0.7, true);
       if (++mash < j.n) return m.sfx('tin'), m.rumble(0.6, 90), env.fx.puff(...at(j.at[0] + 1, 1.4, j.at[1] - 1), '#5b5b66', 5, 0.8);
       mash = 0;
       if (j.next && !j.half) {
@@ -375,7 +415,7 @@ export const doors = {
         [j.at, j.need] = [j.next.at, j.next.need];
         m.sfx(j.id === 'mic' ? 'feedback' : 'collect');
         if (j.id === 'kid') (follow = true), (kid.act = 'walk'), m.line(kid, 'I was looking at the moon. Are you a moon person?');
-        else (carry = j), env.pose('carry'), (load2.visible = true);
+        else (carry = j), (env.player.load = j.id === 'mic' ? 0.14 : 0.31), env.pose('cHold'), (load2.visible = true);
         return;
       }
       if (j.id === 'kid') (follow = false), (kid.act = 'cheer'), (mum.act = 'cheer');
@@ -425,7 +465,7 @@ export const doors = {
         kid.act = v > 0.4 ? 'walk' : 'idle';
         kid.speed = v;
       }
-      if (carry) load2.position.set(P.x + Math.sin(state.heading) * 0.42, P.y + 1.12, P.z + Math.cos(state.heading) * 0.42), (load2.rotation.y = state.heading);
+      if (carry) load2.scale.setScalar(carry.id === 'mic' ? 0.45 : 1), env.acting.between(load2.position), (load2.rotation.y = state.heading);
       for (const p of crowd.list) if (p.tx === undefined) p.mood = mood > 0.75 && p.off > 3 ? 1 : 0;
       m.hud({ time: T, goal: open.length ? open.map((j) => j.need).join('  /  ') : 'Quiet. Too quiet.', meters: [{ name: 'The crowd’s mood', v: mood, color: mood > 0.5 ? '#58f0a0' : '#ff8d97' }] });
       return T <= 0 || (k >= jobs.length && !open.length) || mood <= 0.02;
@@ -496,7 +536,7 @@ export const doors = {
     producer.at(...at(4.3, 0, 11.0), s.yaw + Math.PI);
     m.after(() => producer.at(...at(2.0, 0, 6.6), s.yaw + 0.4));
     await m.say(producer, 'Here’s the headset. It’s your show, so you call it. Press as the ring closes. Breathe. Stand by…');
-    m.pan({ pos: at(2.4, 6.6, 14.6), look: at(0, 4.2, -7), fov: 54 }, { pos: at(-2.4, 7.4, 13.6), look: at(0, 4.8, -7), fov: 58 }, 24);
+    m.pan({ pos: at(5.2, 2.7, 15.0), look: at(1.0, 3.7, -7), fov: 52 }, { pos: at(1.9, 3.1, 15.0), look: at(0.6, 4.0, -7), fov: 54 }, 24);
     goat.root.position.set(...at(1.6, 1.0, -7.2));
     goat.root.position.y = floorAt(goat.root.position.x, goat.root.position.z, s.y + 3, 1);
     goat.root.rotation.y = s.yaw - 0.3;
@@ -511,9 +551,11 @@ export const doors = {
       }],
     ];
     let show = 0;
+    env.pose('cCue');
     for (const [i, [a, label, color, go]] of cues.entries()) {
       const h = await cue(m, { key: ARROWS[a], label, color, secs: i ? 1.35 - (i > 3 ? 0.2 : 0) : 1.9 });
       show += h / cues.length;
+      env.acting.do('cCue', 0.85, true);
       if (!h) m.sfx('aww');
       if (!h && i !== 4) m.line(producer, ['That was early. Or late. One of those.', 'Go! GO! I said go! You say go!', 'They think it’s on purpose. Keep going.'][i % 3]);
       go();
@@ -521,6 +563,7 @@ export const doors = {
       await m.wait(i > 4 ? 0.7 : 0.45);
     }
     m.view(null);
+    env.pose(null);
     crowd.list.forEach((p) => (p.mood = 1));
     placed.forEach((o) => o.position.y = floorAt(o.position.x, o.position.z, o.position.y + 0.5, 1));
     m.pan({ pos: at(0, 5, 11), look: at(0, 5, -8), fov: 58 }, { pos: at(6, 15, 24), look: at(0, 6, -6), fov: 56 }, 6);

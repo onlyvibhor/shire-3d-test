@@ -493,12 +493,14 @@ function diyaSet(C) {
   s.stringLights(-4.4, 3.3, 9.6, 4.4, 3.3, 9.6, 0.4, '#ffb46a');
   sign(s.B, text('Potters’ lane', { fg: '#ffb46a' }), 1.0, 0, 3.9, 9.6, s.F);
   const who = cast(C, s, {
-    potter: { name: 'Potter', color: '#ffb46a', voice: 0.85, x: 0, z: 0.1, yaw: 0, act: 'type', seed: 0.69, fem: true, hair: '#d9d2cc', hairStyle: 'bun', top: '#a81f45', pants: '#e8dcc6' },
+    potter: { name: 'Potter', color: '#ffb46a', voice: 0.85, x: 0, z: 0.66, yaw: 0, act: 'cWheel', seed: 0.69, fem: true, hair: '#d9d2cc', hairStyle: 'bun', top: '#a81f45', pants: '#e8dcc6' },
     girl: { name: 'Her granddaughter', color: '#ff9fd0', voice: 1.6, x: -2.6, z: 3.2, yaw: 0.6, act: 'wave', seed: 0.25, fem: true, top: '#ffcf4a', pants: '#e2407a' },
     art: { name: 'Art lead', color: '#7fe0d0', voice: 1.0, x: 2.8, z: 4.2, yaw: -0.3, act: 'write', prop: 'book', seed: 0.59, fem: false, top: '#1f6f6a', pants: '#2b2b33' },
   });
   who.girl.root.scale.setScalar(0.78);
   C.npc({ ...world(s, 7.6, 1.2), yaw: s.yaw + 0.5, act: 'box', role: 'Neighbour', lines: ['Forty years I’ve heard that wheel. I can’t sleep without it.', 'Plastic doesn’t smell of rain. Clay does.'] });
+  who.potter.p.clayAt = [0.2, 0.68, 0.66];
+  s.box(matt('#a8683c'), 0.42, 0.36, 0.42, 0, 0, 0.64, { solid: false });
   return { s, who, start: world(s, 0, 6.6), color: '#ffb46a', wheel, lump, spin: 2.4, update(t, dt) { wheel.rotation.y += dt * this.spin; } };
 }
 

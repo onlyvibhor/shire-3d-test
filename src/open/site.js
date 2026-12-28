@@ -146,7 +146,7 @@ export class Site {
   }
   act(x, y, z, a) {
     const [wx, wz] = this.at(x, z);
-    return this.C.act({ r: 2.4, ...a, x: wx, y: this.y + y, z: wz });
+    return this.C.act({ r: 2.4, ...a, to: a.to && this.at(...a.to), x: wx, y: this.y + y, z: wz });
   }
   npc(x, y, z, yaw, act, o = {}) {
     const [wx, wz] = this.at(x, z);
