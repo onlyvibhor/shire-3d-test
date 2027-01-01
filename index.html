@@ -7,12 +7,21 @@
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-    <meta name="apple-mobile-web-app-title" content="Vibhor’s Island" />
+    <meta name="apple-mobile-web-app-title" content="Vibhor’s City" />
     <meta name="format-detection" content="telephone=no" />
     <link rel="manifest" href="manifest.webmanifest" />
     <link rel="apple-touch-icon" href="icon-180.png" />
     <title>Vibhor Mathur · Creative director</title>
-    <meta name="description" content="Vibhor Mathur's portfolio as a walkable 3D village: every department is a community, and the work we shipped together sits on its streets." />
+    <meta name="description" content="Vibhor Mathur's portfolio as an open 3D city: walk it, drive it, make campaigns in it, and find the work on its streets." />
+    <link rel="canonical" href="https://www.onlyvibhor.com/" />
+    <meta property="og:type" content="website" />
+    <meta property="og:url" content="https://www.onlyvibhor.com/" />
+    <meta property="og:title" content="Vibhor Mathur · Creative director" />
+    <meta property="og:description" content="A portfolio you can walk through: an open 3D city of brand, film, social and AI work." />
+    <meta property="og:image" content="https://www.onlyvibhor.com/share.jpg" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta name="twitter:card" content="summary_large_image" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500..800&family=DM+Mono&family=Inter+Tight:wght@400;500;600;700&family=Instrument+Serif:ital@1&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
@@ -62,7 +71,15 @@
       .city.load-failed .ls__i div { display: none; }
       @media (prefers-reduced-motion: reduce) { .ls__i img { animation: none; } }
     </style>
-    <script>if (/[?&]look=city/.test(location.search)) document.documentElement.classList.add('city');</script>
+    <script>
+      // the open city is the front page; ?look=island and ?look=pink open the earlier islands. Devices that get
+      // the light island (the same test as src/boot.js) never see the city's loading screen
+      (function () {
+        var q = new URLSearchParams(location.search), look = q.get('look'), n = navigator;
+        var small = /iP(hone|od|ad)/.test(n.userAgent) || (n.platform === 'MacIntel' && n.maxTouchPoints > 1) || (n.deviceMemory && n.deviceMemory <= 2) || (n.hardwareConcurrency && n.hardwareConcurrency <= 2);
+        if ((!look || look === 'city') && !q.has('mini') && (q.has('full') || !small)) document.documentElement.classList.add('city');
+      })();
+    </script>
   </head>
   <body data-mode="intro">
     <div id="loader" role="status" aria-live="polite">
@@ -137,7 +154,7 @@
             <button class="mcta mcta--primary" data-explore-island>Explore the 3D island <span aria-hidden="true">→</span></button>
             <button class="mcta" data-browse-work>Browse my work</button>
             <nav class="title__m-links" aria-label="More"><button data-about-full>About Vibhor</button><button data-hire-full>Work with me</button></nav>
-            <p class="title__m-note only-mini">You’re on the light island, made for phones. <button data-full-island>Open the full island</button> (best on a laptop).</p>
+            <p class="title__m-note only-mini">You’re on the light island, made for phones. <button data-full-island>Open the full city</button> (best on a laptop).</p>
           </div>
         </div>
       </div>

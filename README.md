@@ -1,5 +1,12 @@
 # Vibhor Mathur: a portfolio you can walk through
 
+**Live: [onlyvibhor.com](https://onlyvibhor.com)**
+
+![The open city](public/share.jpg)
+
+The front page is the open city (`src/open`): walk it, drive it, and make campaigns in it. The earlier islands,
+described below, are still here at `?look=island` and `?look=pink`.
+
 A 3D open-world portfolio that plays in the browser. The organisation is a Shire-style village on a small island
 surrounded by sea, styled after the Razorpay Magic Checkout world: a bright cyan sky, lush hills, lavender meadows,
 and shiny white-metal monoliths.
@@ -54,8 +61,9 @@ pages but restyled as a dark, glassy 3D page. All popups use the same frosted-gl
 - **Click or tap** the ground to walk there. Click a billboard (or walk up and press **E**) to open a project.
 - **E** interact, **F** wave, **L** day/night, **O** bird's-eye overview, **T** guided tour, **H** hire-me and contact, **M** objectives, **0–9** fast travel.
 - Add `?lite` to the URL for a lighter mode. Phones get it automatically.
-- Two versions of the island, chosen by the address (nothing is remembered between visits):
-  - the plain address (`http://localhost:5173`) is the earlier island, with its original look and roads;
+- Three versions, chosen by the address (nothing is remembered between visits):
+  - the plain address (`http://localhost:5173`) is the open city;
+  - `?look=island` is the earlier island, with its original look and roads;
   - `?look=pink` is the illustrated Pink City island: painted light in flat bands with crisp shadows, ink
     outlines, a storybook colour grade, hand-painted surfaces (sandstone courses on walls, laid stone roads,
     rangoli mandalas on every plaza, timber grain), puffy painted trees and cypresses, rounded mauve hills, a
@@ -134,7 +142,7 @@ Journal (**J**), and stamps unlock things to wear: a Jaipur safa, sunglasses, bi
   spots, time trials (the grand tour by bike, the race to the lighthouse, the ferry crossing), a different event each
   day, drizzle with puddles and a rainbow, and the T-rex: it sleeps at night, chases you by day, loves jamuns, and
   its footprints lead somewhere.
-- On the Pink City island (`?look=pink`) only; the earlier island at the plain address doesn't have these:
+- On the Pink City island (`?look=pink`) only; the earlier island at `?look=island` doesn't have these:
 - **With your hands:** pick up balls, coconuts, paper planes, clay pots, crates and the watering can, and throw them.
   Balls bounce and float, pots smash, a thrown thing knocks people over, and a ball thrown to someone comes back.
   Run into a ball to kick it.

@@ -1,4 +1,4 @@
-// Which island to open. Everyone gets the full island, except where we know it can't load:
+// What to open. Everyone gets the open city (or the island the address asks for), except where we know it can't load:
 //   - iPhones and iPads: every browser there is Safari underneath, and Safari gives a page less
 //     memory than the full island needs;
 //   - devices that say they have very little memory, or no WebGL2;
@@ -53,14 +53,18 @@ if (q.has('mini')) mini = true;
 else if (q.has('full')) mini = false;
 else mini = ios || lowMemory || noWebGL2 || failedBefore;
 
+const city = document.documentElement.classList.contains('city');
+// (kept as a table: written as if/else, the bundler folds the imports into one and loses the city's stylesheet)
+const OPEN = {
+  mini: () => import('./mini/main.js'),
+  city: () => import('./open/main.js'),
+  island: () => import('./main.js'),
+};
 if (mini) {
-  import('./mini/main.js');
-} else if (q.get('look') === 'city') {
-  // the open city: a land of its own (src/open)
-  document.body.classList.add('can-go-light');
-  import('./open/main.js');
+  document.documentElement.classList.remove('city');
+  OPEN.mini();
 } else {
-  // remember that the full island is loading; cleared once it's ready
+  // remember that the full one is loading; cleared once it's ready
   store.set({ mode: 'full', t: Date.now(), n: (last?.mode === 'full' && age < 864e5 ? last.n || 1 : 0) + 1 });
   new MutationObserver((_, obs) => {
     if (document.body.classList.contains('is-ready')) {
@@ -70,5 +74,6 @@ if (mini) {
   }).observe(document.body, { attributes: true, attributeFilter: ['class'] });
   // if it fails visibly, offer the light island right there
   document.body.classList.add('can-go-light');
-  import('./main.js');
+  // the open city (src/open), or one of the islands
+  OPEN[city ? 'city' : 'island']();
 }

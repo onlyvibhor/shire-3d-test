@@ -17,7 +17,7 @@
   "bugs": {
     "url": "https://github.com/onlyvibhor/shire-3d-test/issues"
   },
-  "homepage": "https://github.com/onlyvibhor/shire-3d-test#readme",
+  "homepage": "https://onlyvibhor.com",
   "dependencies": {
     "@vercel/analytics": "^2.0.1",
     "three": "^0.186.1"
