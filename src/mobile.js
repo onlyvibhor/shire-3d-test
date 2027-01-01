@@ -8,6 +8,7 @@
 //
 // Plus the portrait welcome, "Browse my work" (the same content as a mobile publication, no 3D),
 // and the invitation to turn the phone, which only appears once you choose to explore.
+import { CITY } from './lookmode.js';
 import { socialRow } from './icons.js';
 import { isTouch } from './touch.js';
 
@@ -311,7 +312,7 @@ export function createBrowse({ owner, places, projects, careers, onProject, onAb
     <header class="bw-bar">
       <img src="${esc(owner.portrait)}" alt="" />
       <div><b>${esc(owner.name)}</b><em>${esc(owner.short)}</em></div>
-      <button class="bw-island" data-explore>3D island</button>
+      <button class="bw-island" data-explore>3D ${CITY ? 'city' : 'island'}</button>
       <button class="close" data-close aria-label="Back">×</button>
     </header>
     <nav class="bw-chips" aria-label="Sections">
@@ -352,7 +353,7 @@ export function createBrowse({ owner, places, projects, careers, onProject, onAb
       </section>
       <button class="bw-explore" data-explore>
         <span class="bw-explore__art">${islandSVG(places)}</span>
-        <span><b>Explore the 3D island</b><em>Walk between the teams and find the work where it was made.</em></span>
+        <span><b>Explore the 3D ${CITY ? 'city' : 'island'}</b><em>Walk between the teams and find the work where it was made.</em></span>
       </button>
     </div>`;
   document.body.appendChild(el);

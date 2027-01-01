@@ -1,9 +1,9 @@
-// What to open. Everyone gets the open city (or the island the address asks for), except where we know it can't load:
+// What to open. Everyone gets the open city, except where we know it can't load; there it's the light island:
 //   - iPhones and iPads: every browser there is Safari underneath, and Safari gives a page less
-//     memory than the full island needs;
+//     memory than the city needs;
 //   - devices that say they have very little memory, or no WebGL2;
-//   - a phone or tablet where the full island already failed to load (the page was killed or
-//     reloaded before it was ready) - the next visit opens the light island instead of failing again.
+//   - a phone or tablet where the city already failed to load (the page was killed or reloaded
+//     before it was ready) - the next visit opens the light island instead of failing again.
 //     Computers don't do this: there a reload while loading is just a reload, and a real failure
 //     shows its message with a button to the light island.
 // ?full or ?mini in the address overrides all of this.
@@ -53,17 +53,13 @@ if (q.has('mini')) mini = true;
 else if (q.has('full')) mini = false;
 else mini = ios || lowMemory || noWebGL2 || failedBefore;
 
-const city = document.documentElement.classList.contains('city');
-// (kept as a table: written as if/else, the bundler folds the imports into one and loses the city's stylesheet)
-const OPEN = {
-  mini: () => import('./mini/main.js'),
-  city: () => import('./open/main.js'),
-  island: () => import('./main.js'),
-};
+// (kept apart like this: folded into one line, the bundler loses the city's stylesheet)
+const OPEN = { mini: () => import('./mini/main.js'), city: () => import('./open/main.js') };
 if (mini) {
   document.documentElement.classList.remove('city');
   OPEN.mini();
 } else {
+  document.documentElement.classList.add('city');
   // remember that the full one is loading; cleared once it's ready
   store.set({ mode: 'full', t: Date.now(), n: (last?.mode === 'full' && age < 864e5 ? last.n || 1 : 0) + 1 });
   new MutationObserver((_, obs) => {
@@ -74,6 +70,11 @@ if (mini) {
   }).observe(document.body, { attributes: true, attributeFilter: ['class'] });
   // if it fails visibly, offer the light island right there
   document.body.classList.add('can-go-light');
-  // the open city (src/open), or one of the islands
-  OPEN[city ? 'city' : 'island']();
+  // the big models start downloading now, alongside the code that will ask for them
+  for (const f of ['people.bin', 'kit.glb', 'rose-kit.glb', 'ride.glb', 'cars.glb']) {
+    const l = document.createElement('link');
+    Object.assign(l, { rel: 'preload', as: 'fetch', crossOrigin: 'anonymous', href: `/assets/city/${f}?v=${__ART__}` });
+    document.head.append(l);
+  }
+  OPEN.city();
 }

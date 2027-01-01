@@ -505,7 +505,7 @@ export function createUI({ owner, pillars, places, projects, awards, contact, fa
       <p class="guide__top"><span>${esc(s.title)}</span><b>${reached}/${n}</b><em class="guide__more">${guideEl.classList.contains('is-open') ? 'Hide' : 'View story'}</em></p>
       ${cur ? `<p class="guide__ch">Chapter ${s.current + 1}</p><h3>${esc(cur.title)}</h3><p class="guide__line">${esc(cur.line)}</p>` : `<h3>${esc(s.intro)}</h3><p class="guide__line">Walk through the rooms: each numbered medallion in the floor marks a stop. The floor plan shows the way.</p>`}
       <ol class="guide__dots">${s.chapters.map((c, k) => `<li class="${s.seen.includes(k) ? 'is-seen' : ''} ${k === s.current ? 'is-now' : ''} ${k === s.next ? 'is-next' : ''}" title="${esc(c.title)}">${k + 1}</li>`).join('')}</ol>
-      <p class="guide__next">${nxt ? `Next: <b>${s.next + 1} · ${esc(nxt.title)}</b>` : esc(s.done || 'Story complete. Exit to the island whenever you like.')}</p>`;
+      <p class="guide__next">${nxt ? `Next: <b>${s.next + 1} · ${esc(nxt.title)}</b>` : esc(s.done || `Story complete. Exit to the ${CITY ? 'city' : 'island'} whenever you like.`)}</p>`;
   }
 
   // outdoors, the same card follows the Story Road's gates

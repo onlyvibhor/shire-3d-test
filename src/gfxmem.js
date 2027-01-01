@@ -28,10 +28,10 @@ export function contextLost() {
   const el = document.createElement('div');
   el.setAttribute('role', 'alert');
   el.style.cssText = 'position:fixed;inset:0;z-index:99999;display:grid;place-content:center;gap:14px;justify-items:center;text-align:center;padding:24px;background:#131826;color:#f4f7ff;font:500 16px/1.5 Inter,system-ui,sans-serif';
-  el.textContent = again ? 'Your graphics card ran out of memory. Reopening the island with lighter graphics…' : 'Your graphics card ran out of memory. Closing other tabs and games usually helps.';
+  el.textContent = again ? 'Your graphics card ran out of memory. Reopening the city with lighter graphics…' : 'Your graphics card ran out of memory. Closing other tabs and games usually helps.';
   if (!again) {
     const b = document.createElement('button');
-    b.textContent = 'Reload the island';
+    b.textContent = 'Reload the city';
     b.style.cssText = 'min-height:44px;padding:0 18px;border:0;border-radius:999px;background:#3dd36d;color:#0b2a15;font:600 14px Inter,system-ui,sans-serif;cursor:pointer';
     b.onclick = () => location.reload();
     el.append(b);

@@ -5,7 +5,7 @@
 // light devices or if it fails, `peopleReady()` is false and charbody.js builds its own simpler bodies.
 import * as THREE from 'three';
 
-const BIN = '/assets/city/people.bin';
+const BIN = `/assets/city/people.bin?v=${__ART__}`; // (the mark comes from vite.config.js)
 let kit = null;
 
 export async function loadPeople() {

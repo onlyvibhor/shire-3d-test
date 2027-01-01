@@ -1,10 +1,5 @@
-// Which version to show, from the address alone (nothing is remembered):
-//   http://…/              the open city (src/open): its own land, drawn with the Pink City's art
-//   http://…/?look=pink    the illustrated Pink City island with its avenues
-//   http://…/?look=island  the earlier island: original look and plain roads
-// (the page itself decides on the city, in index.html, so that its loading screen is right from the start)
-// A tiny module of its own so the world builders can ask without importing the look itself.
-const look = new URLSearchParams(location.search).get('look');
+// The open city (src/open), or the light island that iPhones and small devices get (src/mini)? The page decides, in
+// index.html and src/boot.js; the builders the two share ask here which art to use.
 export const CITY = document.documentElement.classList.contains('city');
-export const LOOK = look === 'pink' || CITY ? 'pink' : 'classic';
-export const PINK = LOOK === 'pink';
+export const LOOK = CITY ? 'pink' : 'classic';
+export const PINK = CITY;

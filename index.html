@@ -72,12 +72,12 @@
       @media (prefers-reduced-motion: reduce) { .ls__i img { animation: none; } }
     </style>
     <script>
-      // the open city is the front page; ?look=island and ?look=pink open the earlier islands. Devices that get
-      // the light island (the same test as src/boot.js) never see the city's loading screen
+      // the open city, except on devices that get the light island (the same test as src/boot.js): those never
+      // see the city's loading screen
       (function () {
-        var q = new URLSearchParams(location.search), look = q.get('look'), n = navigator;
+        var q = new URLSearchParams(location.search), n = navigator;
         var small = /iP(hone|od|ad)/.test(n.userAgent) || (n.platform === 'MacIntel' && n.maxTouchPoints > 1) || (n.deviceMemory && n.deviceMemory <= 2) || (n.hardwareConcurrency && n.hardwareConcurrency <= 2);
-        if ((!look || look === 'city') && !q.has('mini') && (q.has('full') || !small)) document.documentElement.classList.add('city');
+        if (!q.has('mini') && (q.has('full') || !small)) document.documentElement.classList.add('city');
       })();
     </script>
   </head>
@@ -89,7 +89,7 @@
         <div class="ld__bar"><i id="ld-fill"></i></div>
         <p class="ld__meta"><span id="ld-step">Loading</span><span id="ld-pct"></span></p>
         <p class="ld__tip" id="ld-tip"></p>
-        <div class="ld__fail" id="ld-fail"><span id="ld-why">The island couldn’t start on this device.</span><code id="ld-err"></code><button type="button" onclick="location.reload()">Try again</button> <button type="button" class="ld__light" onclick="location.search='?mini'">Open the light island</button></div>
+        <div class="ld__fail" id="ld-fail"><span id="ld-why">This couldn’t start on your device.</span><code id="ld-err"></code><button type="button" onclick="location.reload()">Try again</button> <button type="button" class="ld__light" onclick="location.search='?mini'">Open the light version</button></div>
       </div>
     </div>
     <script>

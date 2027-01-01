@@ -89,7 +89,7 @@ export function buildHome(origin) {
   bike.rotation.y = Math.PI / 2;
   g.add(bike);
   addBox(room, 4.2, 13.8, 6.2, 14.6);
-  addThing(room, 4.6, 12.8, { kind: 'ride-out', label: 'Your bicycle: go for a ride on the island', verb: 'Ride out' });
+  addThing(room, 4.6, 12.8, { kind: 'ride-out', label: `Your bicycle: go for a ride ${CITY ? 'in the city' : 'on the island'}`, verb: 'Ride out' });
   // a console table and a mirror by the door
   table(room, -3.6, 14.5, 0, { w: 1.8, d: 0.45, h: 0.85, top: '#7a5232' });
   niche(room, -3.6, 14.98, Math.PI, { w: 1.2, h: 1.5, y: 1.3, depth: 0.12, frame: BRASS_M, back: '#d8e2e6', light: '#fff3d6' });

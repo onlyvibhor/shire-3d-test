@@ -9,6 +9,7 @@ import { HDRLoader } from 'three/addons/loaders/HDRLoader.js';
 import { nightGlow } from './materials.js';
 
 const DIR = '/assets/city/';
+const V = `?v=${__ART__}`; // (from vite.config.js: changes when the files do, so browsers may keep them for good)
 // size in metres of one tile; bay and floor: what a facade must be cut to so no window is sliced
 const TILES = {
   // the rose city's walls (src/rose.js)
@@ -53,7 +54,7 @@ export async function loadCityArt(renderer, worlds = false) {
   const tl = new THREE.TextureLoader();
   const aniso = Math.min(8, renderer.capabilities.getMaxAnisotropy());
   const tex = async (file, srgb, repeat = true) => {
-    const t = await tl.loadAsync(DIR + file);
+    const t = await tl.loadAsync(DIR + file + V);
     if (srgb) t.colorSpace = THREE.SRGBColorSpace;
     if (repeat) t.wrapS = t.wrapT = THREE.RepeatWrapping;
     t.anisotropy = aniso;
@@ -71,7 +72,7 @@ export async function loadCityArt(renderer, worlds = false) {
     });
     const models = {};
     const kits = Object.entries(KITS).map(async ([file, names]) => {
-      const [glb, color, orm, light] = await Promise.all([new GLTFLoader().loadAsync(`${DIR}${file}.glb`), ...['color', 'orm', 'light'].map((p) => tex(`${file}-${p}.webp`, p !== 'orm', false))]);
+      const [glb, color, orm, light] = await Promise.all([new GLTFLoader().loadAsync(`${DIR}${file}.glb${V}`), ...['color', 'orm', 'light'].map((p) => tex(`${file}-${p}.webp`, p !== 'orm', false))]);
       for (const t of [color, orm, light]) t.flipY = false; // (glTF's UVs run down)
       const mat = nightGlow(new THREE.MeshStandardMaterial({ map: color, roughnessMap: orm, metalnessMap: orm, roughness: 1, metalness: 1, emissiveMap: light, emissive: '#ffffff', emissiveIntensity: 1.6, envMapIntensity: 1.2 }));
       mat.userData.looked = true;
@@ -95,7 +96,7 @@ export async function loadCityEnv(renderer) {
   try {
     const pm = new THREE.PMREMGenerator(renderer);
     const one = async (f) => {
-      const t = await new HDRLoader().loadAsync(DIR + f);
+      const t = await new HDRLoader().loadAsync(DIR + f + V);
       t.mapping = THREE.EquirectangularReflectionMapping;
       const e = pm.fromEquirectangular(t).texture;
       t.dispose();

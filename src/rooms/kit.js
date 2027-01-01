@@ -5,7 +5,7 @@
 import * as THREE from 'three';
 import { canvasTexture, mesh, glow, solid } from '../materials.js';
 import { makePerson, animate } from '../characters.js';
-import { PINK } from '../lookmode.js';
+import { PINK, CITY } from '../lookmode.js';
 
 export const LITE = typeof location !== 'undefined' && new URLSearchParams(location.search).has('lite');
 
@@ -76,7 +76,7 @@ export function makeShell({ id, origin, w, d, h, floor, wall, ceiling, trim, doo
     ctx.font = `700 ${ch * 0.52}px Inter, sans-serif`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText('EXIT TO ISLAND', cw / 2, ch / 2 + 2);
+    ctx.fillText(CITY ? 'EXIT TO CITY' : 'EXIT TO ISLAND', cw / 2, ch / 2 + 2);
   });
   exitSign.position.set(0, doorH + 0.62, d / 2 - 0.32);
   exitSign.rotation.y = Math.PI;

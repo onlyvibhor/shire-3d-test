@@ -9,19 +9,20 @@ import { nightGlow } from './materials.js';
 import { CITY } from './lookmode.js';
 
 const DIR = '/assets/city/';
+const V = `?v=${__ART__}`; // (from vite.config.js: changes when the files do, so browsers may keep them for good)
 let kit = null; // the roadster, the café racer and the bicycle
 let garage = null; // the other cars (tools/blender/cars.py), with an atlas of their own
 
 async function loadKit(renderer, name, must) {
   const tl = new THREE.TextureLoader();
   const tex = async (p) => {
-    const t = await tl.loadAsync(`${DIR}${name}-${p}.webp`);
+    const t = await tl.loadAsync(`${DIR}${name}-${p}.webp${V}`);
     if (p !== 'orm') t.colorSpace = THREE.SRGBColorSpace;
     t.flipY = false; // (glTF's UVs run down)
     t.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
     return t;
   };
-  const [glb, color, orm, light] = await Promise.all([new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync(`${DIR}${name}.glb`), tex('color'), tex('orm'), tex('light')]);
+  const [glb, color, orm, light] = await Promise.all([new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync(`${DIR}${name}.glb${V}`), tex('color'), tex('orm'), tex('light')]);
   glb.scene.updateMatrixWorld(true);
   const geo = {};
   glb.scene.traverse((o) => {
