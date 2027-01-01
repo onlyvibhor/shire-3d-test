@@ -16,7 +16,7 @@ import { HELLO } from './voices.js';
 
 const TAU = Math.PI * 2;
 const pick = (a) => a[Math.floor(Math.random() * a.length)];
-const CYCLE = { id: 'cycle', model: 'cycle', name: 'A town bicycle', short: 'bicycle', icon: '🚲', color: '#ff7eb0', colours: ['#ff7eb0', '#4fc4c0', '#ffd34d'], sound: null, drive: { bike: true, electric: true, top: 13, launch: 5.5, grip: 1.2, offroad: 0.8, steer: 0.6, steerRate: 6, a: 0.55, b: 0.55 }, size: { half: 0.3, len: 0.35, r: 0.4 } };
+export const CYCLE = { id: 'cycle', model: 'cycle', name: 'A town bicycle', short: 'bicycle', icon: '🚲', color: '#ff7eb0', colours: ['#ff7eb0', '#4fc4c0', '#ffd34d'], sound: null, drive: { bike: true, electric: true, top: 13, launch: 5.5, grip: 1.2, offroad: 0.8, steer: 0.6, steerRate: 6, a: 0.55, b: 0.55 }, size: { half: 0.3, len: 0.35, r: 0.4 } };
 
 // someone in a seat; a low car asks for a smaller person (the seat's own heights stay as they are)
 function settle(root, m) {

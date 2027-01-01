@@ -6,7 +6,7 @@
 import * as THREE from 'three';
 import { animate, giveProp } from '../characters.js';
 import { buildGrid, findPath } from '../pathfind.js';
-import { playerPos } from '../village.js';
+import { playerPos } from '../playerpos.js';
 
 const WALK = 1.15; // m/s: an unhurried walk round the house
 

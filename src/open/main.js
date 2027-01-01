@@ -47,7 +47,8 @@ import { buildPlaces } from './places.js';
 import { buildSets, createShoots } from './shoots/index.js';
 import { createBoards, SLOTS } from './boards.js';
 import { createSmash } from './smash.js';
-import { createGarage, createDriver, createTraffic, createPeople } from './life.js';
+import { playerPos } from '../playerpos.js';
+import { CYCLE, createGarage, createDriver, createTraffic, createPeople } from './life.js';
 import { createCityMap } from './map.js';
 import { createGame } from './game.js';
 import { CARS, MOTO } from '../carspecs.js';
@@ -553,6 +554,12 @@ async function warm(group) {
 }
 const fetched = {};
 const fetchRoom = (id) => (fetched[id] ??= Promise.all([MAKE[id](), import('../interiors.js')]).catch((e) => (delete fetched[id], Promise.reject(e))));
+// Every room's plans are fetched once the city is up. After that no door needs the site again: a game left open
+// while a new version goes up would be asking for files that are no longer there.
+(function early() {
+  if (!document.body.classList.contains('is-ready')) return setTimeout(early, 1000);
+  setTimeout(() => Object.keys(MAKE).forEach((id, i) => setTimeout(() => fetchRoom(id).catch(() => {}), i * 400)), 1500);
+})();
 async function enterRoom(id) {
   if (entering) return;
   entering = true;
@@ -585,7 +592,7 @@ async function goInside(id) {
     }
   } catch (e) {
     console.error(e);
-    return toast('<b>That door is stuck.</b> Try again in a moment.');
+    return toast('<b>That door is stuck.</b> The city may have been updated, or you’re offline. Refresh the page to get in.', 7000);
   }
   if (driver.S.on) getOut(); // (cars stay outside)
   const room = rooms[id];
@@ -651,7 +658,22 @@ function lightSet(L) {
   renderer.toneMappingExposure = L.exp;
   scene.environmentIntensity = L.env;
 }
-function leaveRoom(now = false) {
+// your bicycle, by the door at home: out to the street and away on it
+function rideOut() {
+  leaveRoom(false, () => {
+    const at = (o) => Math.hypot(o.x - state.pos.x, o.z - state.pos.z);
+    const o = C.openRoofs.reduce((a, b) => (at(b) < at(a) ? b : a));
+    const d = o.d / 2 + 3.5;
+    const [x, z] = [o.x + Math.sin(o.yaw) * d, o.z + Math.cos(o.yaw) * d];
+    const y = floorAt(x, z, 1);
+    const v = (C.myBike ||= C.garage.add(CYCLE, x, z, o.yaw, y));
+    Object.assign(v, { x, z, y, heading: o.yaw });
+    state.pos.set(x, y, z);
+    state.yaw = o.yaw + Math.PI;
+    getIn(v);
+  });
+}
+function leaveRoom(now = false, then = null) {
   const room = state.indoor;
   if (!room) return;
   const go = () => {
@@ -659,6 +681,7 @@ function leaveRoom(now = false) {
     room.onLeave?.();
     room.group.visible = false;
     state.indoor = null;
+    playerPos.set(1e6, 0, 1e6);
     state.seat = null;
     world.visible = true;
     world.add(player.root);
@@ -673,6 +696,7 @@ function leaveRoom(now = false) {
     document.getElementById('map-title').textContent = 'Vibhor’s city';
     applyTime(true);
     snap = true;
+    then?.();
   };
   if (now === true) go();
   else {
@@ -948,6 +972,7 @@ function act(a, done = false) {
   else if (k === 'sit') sit(a);
   else if (k === 'enter') enterRoom(a.room);
   else if (k === 'exit') leaveRoom();
+  else if (k === 'ride-out') rideOut();
   else if (k === 'call') a.fn?.({ x: state.pos.x, y: state.pos.y, z: state.pos.z });
   else if (k === 'find') {
     found(a.e.id);
@@ -1958,7 +1983,10 @@ function tick(dt) {
   }
   for (const h of C.hooks) h(t, dt, P);
   bodies.update(t, dt);
-  if (state.indoor) for (const u of state.indoor.updaters) u.update(t, dt);
+  if (state.indoor) {
+    playerPos.copy(state.pos); // (the cat, the ball and whoever's home go by this)
+    for (const u of state.indoor.updaters) u.update(t, dt);
+  }
   else {
     C.garage.update(P, dt);
     C.traffic.update(t, dt, P);
@@ -2180,6 +2208,7 @@ game.attach(createShoots({
   backdrop: (c) => state.indoor && (scene.background ||= new THREE.Color()).copy(c),
   openReal: (slug) => ui.openProject(slug),
 }));
+window.__shire = { ui }; // (how the rooms speak: src/rooms)
 window.__city = { audio: audioDebug, nextStation, game, shell, player, moves, phys, dressed, streets, C, state, driver, map, scene, camera, renderer, ui, act, putAt, travelTo, tick, enterRoom, leaveRoom, getIn, getOut, floorAt, collide, ground, PLACES, STOPS, keys, setMode, cycleTime, time: (i) => ((day.auto = false), setTime(i)), day, runClock, skyAt, get near() { return near; } };
 renderer.setAnimationLoop(frame);
 hideLoader();

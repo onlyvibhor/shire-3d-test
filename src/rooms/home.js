@@ -14,7 +14,7 @@ import { solid, mesh, canvasTexture, WHITE_METAL, BRUSHED, DARK, GOLD } from '..
 import { FONT, fit, wrap, fillFit } from '../type.js';
 import { makePerson } from '../characters.js';
 import { makeBicycle } from '../jaipur.js';
-import { playerPos } from '../village.js';
+import { playerPos } from '../playerpos.js';
 import { sfx } from '../audio.js';
 import { CITY } from '../lookmode.js';
 import { rng } from '../world.js';

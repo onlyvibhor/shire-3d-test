@@ -1,3 +1,4 @@
+import { playerPos } from './playerpos.js';
 import * as THREE from 'three';
 import { HAMLETS, DEPARTMENTS, PILLARS, CENTER, LAB, PROJECTS, AWARDS, HOME, FUN, FAVOURITES, OWNER, AIHUB, HALL, BELIEFS } from './data.js';
 import { groundAt, walkY, rng, PATHS, ROAD_HALF, distToPath, SURFACE, BAZAAR, ringPath, spokeFootpath } from './world.js';
@@ -15,7 +16,7 @@ import { ARENAS, P, faceTo, furnishArena, makeExhibitFrame, TOKENS, makeLantern,
 import { WHITE_METAL, BRUSHED, CHROME, GLASS, GOLD, WOOD, DARK, MOUND, WINDOW_GLOW, CONCRETE, solid, glow, mesh, canvasTexture, deepMerge, mergeStatic } from './materials.js';
 
 // The player's position, shared so walking villagers can step aside.
-export const playerPos = new THREE.Vector3(1e6, 0, 1e6);
+export { playerPos };
 const spV = new THREE.Vector3();
 const _wp = new THREE.Vector3();
 const _lp = new THREE.Vector3();
